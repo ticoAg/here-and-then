@@ -7,6 +7,7 @@ import {
   clearCorrection,
   effectiveHeading,
   effectiveLocation,
+  nearestLocatedPhotoQuery,
   photosForFixQuery,
   photosTakenBetweenQuery,
   SQL_IN_CHUNK,
@@ -238,5 +239,26 @@ describe('photosTakenBetweenQuery', () => {
     const bare = r.find((x) => x[0] === 'bare')!;
     // id, takenAt, takenOffsetMin, make, model, lat, lng, placeName
     expect(bare.slice(5, 7)).toEqual([7, 8]);
+  });
+});
+
+describe('nearestLocatedPhotoQuery', () => {
+  it('finds the closest located photo in time on any day', () => {
+    const { db, exec } = setup();
+    seedPhoto(db, { id: 'far', takenAt: 90_000, lat: 1, lng: 1 });
+    seedPhoto(db, { id: 'no-time', lat: 2, lng: 2 });
+    // 'exif' (1_000) has a position; 'bare' (2_000) has none yet, so it is not a candidate.
+    expect(rows(db, nearestLocatedPhotoQuery(builder, 2_000))).toEqual([['exif', 35.68, 139.76]]);
+    expect(rows(db, nearestLocatedPhotoQuery(builder, 80_000))).toEqual([['far', 1, 1]]);
+    // A corrected position counts.
+    applyCorrection(exec, { ids: ['bare'], now: 1, patch: { location: { lat: 7, lng: 8 } } });
+    expect(rows(db, nearestLocatedPhotoQuery(builder, 2_100))).toEqual([['bare', 7, 8]]);
+  });
+
+  it('is empty when no photo has both a position and a time', () => {
+    const db = openMigrated();
+    seedSource(db);
+    seedPhoto(db, { id: 'a', lat: 1, lng: 1 });
+    expect(rows(db, nearestLocatedPhotoQuery(builder, 5))).toEqual([]);
   });
 });

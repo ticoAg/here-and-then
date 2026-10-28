@@ -1,6 +1,6 @@
-import { and, between, inArray, isNull } from 'drizzle-orm';
+import { and, between, inArray, isNull, sql } from 'drizzle-orm';
 import { chunked, SQL_IN_CHUNK, type SyncSqliteDb } from './db-types';
-import { effectiveHeadingSql, effectiveLatSql, effectiveLngSql } from './effective';
+import { effectiveHeadingSql, effectiveLatSql, effectiveLngSql, hasLocationSql } from './effective';
 import { photoRecords } from './schema';
 
 // User corrections (screen 08). They are written only to the `corrected*` columns and
@@ -178,4 +178,18 @@ export function photosTakenBetweenQuery(db: SyncSqliteDb, range: { from: number;
     })
     .from(c)
     .where(and(isNull(c.deletedAt), between(c.takenAt, range.from, range.to)));
+}
+
+/**
+ * The photo with a position whose capture time is closest to `takenAt` (any day): zero or one
+ * row with the effective `lat` and `lng`. The fix screen centers its map there when nothing
+ * better is known. Photos without a capture time are not considered.
+ */
+export function nearestLocatedPhotoQuery(db: SyncSqliteDb, takenAt: number) {
+  return db
+    .select({ id: c.id, lat: effectiveLatSql, lng: effectiveLngSql })
+    .from(c)
+    .where(and(isNull(c.deletedAt), sql`${c.takenAt} IS NOT NULL`, hasLocationSql))
+    .orderBy(sql`abs(${c.takenAt} - ${takenAt})`, c.id)
+    .limit(1);
 }
