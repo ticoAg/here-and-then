@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Foreground location only: the app never asks for ACCESS_BACKGROUND_LOCATION. -->
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <!-- A foreground service of type "location"; API 34+ also needs the type-specific permission. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <!-- Android 13+: the notification of the service is only shown when this is granted. Recording works without it. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+  <application>
+    <service
+      android:name="expo.modules.trackrecorder.TrackRecorderService"
+      android:exported="false"
+      android:foregroundServiceType="location" />
+  </application>
+</manifest>

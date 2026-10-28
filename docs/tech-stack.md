@@ -123,8 +123,9 @@ Android 读取照片的要求：
 | 领域 | 选型 | 说明 |
 |---|---|---|
 | 前台定位 | expo-location 58（只用 `expo-location/next`，MIT，Expo 官方维护，Android 和 iOS 通用）。`src/platform/location/` 的 `LocationProvider` 包装它：一次定位、权限、定位开关；config plugin 明确关闭后台定位和前台服务权限（`track-recorder` 自带前台服务），App 只声明 `ACCESS_FINE_LOCATION` 和 `ACCESS_COARSE_LOCATION` | 自动识别 POI、实地打卡判定。经典 API（默认导出）只走 Google 的 fused 客户端，在没有 Google 服务的手机上取不到位置；`next` API 的默认提供者是「Google Play 服务 → Android 框架 `LocationManager`」的回退链（源码：`FallbackLocationProvider`，`GmsLocationProvider` 先检查 `isGooglePlayServicesAvailable`）。Google 的库仍然被编译进 APK，但运行时不是必需的；`AppConfig.features.locationFrameworkOnly` 可以强制只用框架提供者。真机上是否可用仍要在 S7 中验证；不通过时由 `track-recorder` 模块提供单次定位 |
-| 行程轨迹 | **自写模块 `track-recorder`**。Android 用前台服务（`foregroundServiceType="location"`），旅行模式期间常驻通知；定位来源为系统 `LocationManager`，设备支持时用 `FUSED_PROVIDER`（API 31+），否则用 GPS 和网络定位 | 不依赖 Google Play 服务，同一个 APK 在所有 Android 手机上行为一致。前台服务由用户在 App 内开启，只需要前台定位权限 |
-| 国产手机保活 | 在旅行模式开启流程中引导用户关闭电池优化，并按品牌给出设置说明 | 国内品牌的后台限制比原生 Android 严格 |
+| 行程轨迹 | **自写模块 `track-recorder`**。Android 用前台服务（`foregroundServiceType="location"`），旅行模式期间常驻通知（标题和文字由 JS 传入）；定位来源为系统 `LocationManager`：API 31 及以上且设备有 `FUSED_PROVIDER` 时只监听它，否则监听 GPS，再否则监听网络；提供者连续 2 分钟没有回调就升级为监听全部可用提供者。默认每 10 秒、10 米记一个点（可配置），静止时每 5 分钟仍记一个点，精度差于 150 米的点被丢弃（5 分钟内没有其他点时例外）。清单声明 `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_LOCATION`、`POST_NOTIFICATIONS`，不声明 `ACCESS_BACKGROUND_LOCATION` | 不依赖 Google Play 服务，同一个 APK 在所有 Android 手机上行为一致。前台服务由用户在 App 内开启，只需要前台定位权限；Android 13 及以上先请求通知权限，被拒绝时仍然记录，只是通知不显示，App 给出提示。**数据流**：数据库只由 JS 写入。服务把每个点先追加到应用私有目录的文本文件（`files/track-recorder/points.log`），再作为 `onPoints` 事件发给 JS；JS 写入 `track_points`（按 (trip, t) 插入或忽略）后调用 `acknowledgePoints` 才会从文件中删除，所以 JS 或进程在中途死掉只会导致重复投递，不会丢点；App 启动和回到前台时 `drainPoints()` 取回未确认的点。**存活**：`START_STICKY`，系统杀掉进程后会用空 intent 重启服务，服务从 SharedPreferences 恢复会话；Android 12 及以上从后台启动前台服务、位置类型的前台服务在后台启动都受限，重启可能被系统拒绝（未在真机上验证），这时服务停止，状态保持「用户要求记录」，`getStatus()` 报告 `interrupted`，App 下次打开时提示并可一键续录（计数延续）。划掉最近任务不会停止服务；部分厂商的系统会把划掉当成强制停止，这类手机在 S5 中验证。不使用唤醒锁，GPS 回调会唤醒 CPU |
+| 国产手机保活 | 在旅行模式开启流程中引导用户关闭电池优化，并按品牌给出设置说明。`getBatteryOptimization()` 读取 `isIgnoringBatteryOptimizations` 和 `Build.MANUFACTURER`；`openBatteryOptimizationSettings()` 打开 `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`（应用列表，失败时退回应用详情页）。说明页 `routes.batteryGuide`（`/track/battery-guide`）按品牌给出步骤：小米/红米/POCO、华为/荣耀、OPPO/realme、vivo/iQOO、三星、一加、原生 Android，品牌从 `Build.MANUFACTURER` 预选 | 国内品牌的后台限制比原生 Android 严格。不用 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`：它需要 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 权限，Google Play 只允许后台运行是核心功能的应用使用，路线记录属于边界情况，列表方式不需要权限也不需要审核，代价是用户要自己在列表里找到 App，说明页就是为此准备的 |
+| S5 测量工具 | 「我的」→ S5 页面（`/me/s5`）：不关联旅程，用 `s5-benchmark-` 开头的临时 ID 记录一次测试，显示持续时间、点数、超过阈值的中断、系统重启服务的次数、电量起止和每小时耗电，可以把结果导出为文字。电量由 `track-recorder` 直接读取 `ACTION_BATTERY_CHANGED`，不引入 expo-battery | 点只在测试页统计，不写入 `track_points`。S5 的结论（8 小时是否被杀、耗电率、国产手机的表现）由人在真机上跑完后记入第 9 节 |
 
 ### 3.6 游记编辑器
 
@@ -191,7 +192,7 @@ M2 的能力接口已经建好，各占 `src/platform/` 下的一个目录，目
 | 能力 | 目录 | 现在的实现 |
 |---|---|---|
 | `LocationProvider` | `platform/location/` | expo-location（见 3.5） |
-| `TrackRecorder` | `platform/track-recorder/` | 空实现（`isSupported()` 为假），由 `track-recorder` 模块替换 `adapter.ts` |
+| `TrackRecorder` | `platform/track-recorder/` | `track-recorder` 模块的适配器（见 3.5）；没有原生模块时 `isSupported()` 为假 |
 | `PoiProvider` | `platform/poi-provider/` | 空实现，由 Worker 代理的客户端替换 `adapter.ts` |
 | `Transcriber` | `platform/transcriber/` | 空实现，由 whisper.rn 适配器替换 `adapter.ts` |
 | `AppConfig` | `platform/app-config.ts` | `appConfig`：环境（`EXPO_PUBLIC_APP_ENV`，默认由 `__DEV__` 决定）、`apiBaseUrl`（`EXPO_PUBLIC_API_BASE_URL`；开发环境默认 `http://10.0.2.2:8787`，即模拟器访问本机 `wrangler dev`；正式环境没有默认值，要在 EAS 构建配置里设置，因为 Workers 的域名在 Cloudflare 账号部署之后才存在）、功能开关 `remotePoi`（无 API 地址时关闭）、`trackRecording`、`transcription`、`locationFrameworkOnly`；`apiUrl(path)` 拼接地址 |
