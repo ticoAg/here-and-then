@@ -3,24 +3,41 @@ import {
   GeoJSONSource,
   Images,
   Layer,
-  Map,
+  Map as MapView,
+  Marker,
   type CameraRef,
   type GeoJSONSourceRef,
+  type MapRef,
 } from '@maplibre/maplibre-react-native';
-import { useMemo, useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
-import type { MapPhoto, PhotoMapProps } from './types';
+import { thumbnailUri } from '../thumbnails';
+import type { MapBounds, MapPhoto, PhotoMapProps } from './types';
 
 // Public OpenFreeMap instance (OpenStreetMap data): free, no key, no availability promise.
 // Fallback is a PMTiles style on R2; only this URL changes (docs/tech-stack.md, section 3.4).
 const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-const DEFAULT_VIEWPORT = { center: { lat: 35.68, lng: 139.76 }, zoom: 4 };
+const DEFAULT_CAMERA = { center: { lat: 35.68, lng: 139.76 }, zoom: 4 };
 
+/** Photos in view that get a real thumbnail. Everything else is a dot. */
+const MAX_THUMBNAILS = 80;
+const THUMB_SIZE = 30;
+const THUMB_REQUEST_PX = 96;
+const SETTLE_MS = 150;
+const MIN_SPAN_DEG = 0.004;
+
+// All images are @2x files, so MapLibre draws them at half their pixel size.
 const ICONS = {
-  'heading-fan': require('../../../assets/map/heading.png'),
-  'heading-unknown': require('../../../assets/map/unknown-heading.png'),
+  fan: require('../../../assets/map/fan.png'),
+  'unknown-ring': require('../../../assets/map/unknown-ring.png'),
+  'cluster-1': require('../../../assets/map/cluster-1.png'),
+  'cluster-2': require('../../../assets/map/cluster-2.png'),
+  'cluster-3': require('../../../assets/map/cluster-3.png'),
+  'cluster-4': require('../../../assets/map/cluster-4.png'),
 };
+
+const UNCLUSTERED: ['!', ['has', 'point_count']] = ['!', ['has', 'point_count']];
 
 function toFeatureCollection(
   photos: readonly MapPhoto[],
@@ -40,33 +57,141 @@ function toFeatureCollection(
   };
 }
 
+const toBounds = ([west, south, east, north]: [number, number, number, number]): MapBounds => ({
+  south,
+  west,
+  north,
+  east,
+});
+
 /**
- * The only map component features use. Photos with a heading are drawn as a fan that rotates
- * with the map; photos without one as a dashed circle. Dense areas are clustered natively.
- * MapLibre is an implementation detail: swapping the map provider means adding another
- * implementation of this component (docs/tech-stack.md, sections 3.4 and 5).
+ * The only map component features use. Marker rules (prototype 03):
+ * - a circular thumbnail for each photo in view, up to `MAX_THUMBNAILS`; further photos and
+ *   photos without a readable original are plain circles;
+ * - an orange sector under photos with a known heading, pointing the shooting direction and
+ *   rotating with the map; a dashed ring for photos with an unknown heading;
+ * - dense areas are clustered natively into numbered capsules.
+ *
+ * Thumbnails are React views (`Marker`) because MapLibre cannot clip an image to a circle. Only
+ * the few photos in view get one, found by querying the rendered dots after the view settles;
+ * the 20k-point benchmark data stays on native layers. MapLibre is an implementation detail:
+ * swapping the map provider means adding another implementation of this component
+ * (docs/tech-stack.md, sections 3.4 and 5).
  */
 export function PhotoMap({
   photos,
   onSelectPhoto,
-  initialViewport = DEFAULT_VIEWPORT,
+  initialViewport = DEFAULT_CAMERA,
+  cameraTarget,
   onViewportChange,
   onReady,
+  bottomInset = 0,
 }: PhotoMapProps) {
   const data = useMemo(() => toFeatureCollection(photos), [photos]);
+  const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
+  const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
   const source = useRef<GeoJSONSourceRef>(null);
+  const [visible, setVisible] = useState<readonly MapPhoto[]>([]);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    };
+  }, []);
+
+  /** Finds the unclustered photos currently drawn and keeps the first `MAX_THUMBNAILS`. */
+  const refreshVisible = useCallback(async () => {
+    try {
+      const features = await map.current?.queryRenderedFeatures({ layers: ['photo-dots'] });
+      if (!features || !mounted.current) return;
+      const seen = new Set<string>();
+      const next: MapPhoto[] = [];
+      for (const f of features) {
+        const id = f.properties?.id;
+        const photo = typeof id === 'string' ? byId.get(id) : undefined;
+        if (!photo?.source || seen.has(photo.id)) continue;
+        seen.add(photo.id);
+        next.push(photo);
+        if (next.length >= MAX_THUMBNAILS) break;
+      }
+      setVisible((prev) =>
+        prev.length === next.length && prev.every((p, i) => p.id === next[i]!.id) ? prev : next,
+      );
+    } catch {
+      // The map may be gone or not ready; the dots stay.
+    }
+  }, [byId]);
+
+  const scheduleRefresh = useCallback(
+    (delay = SETTLE_MS) => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+      settleTimer.current = setTimeout(() => void refreshVisible(), delay);
+    },
+    [refreshVisible],
+  );
+
+  // New or changed photos: the source needs a moment to re-tile before they can be queried.
+  useEffect(() => {
+    scheduleRefresh(500);
+  }, [data, scheduleRefresh]);
+
+  const lastTarget = useRef<string | number | null>(null);
+  useEffect(() => {
+    if (!cameraTarget || lastTarget.current === cameraTarget.key) return;
+    lastTarget.current = cameraTarget.key;
+    const { bounds, center, zoom } = cameraTarget;
+    if (bounds) {
+      // A box around one place has no size to fit; give it about a street's width.
+      const grow = (lo: number, hi: number) =>
+        hi - lo < MIN_SPAN_DEG ? [lo - MIN_SPAN_DEG / 2, hi + MIN_SPAN_DEG / 2] : [lo, hi];
+      const [west, east] = grow(bounds.west, bounds.east);
+      const [south, north] = grow(bounds.south, bounds.north);
+      camera.current?.fitBounds([west!, south!, east!, north!], {
+        padding: { top: 120, right: 48, bottom: 300, left: 48 },
+        duration: 600,
+      });
+    } else if (center) {
+      camera.current?.flyTo({ center: [center.lng, center.lat], zoom, duration: 600 });
+    }
+  }, [cameraTarget]);
+
+  const emitViewport = useCallback(
+    (v: {
+      center: [number, number];
+      zoom: number;
+      bounds: [number, number, number, number];
+    }) => {
+      onViewportChange?.({
+        center: { lat: v.center[1], lng: v.center[0] },
+        zoom: v.zoom,
+        bounds: toBounds(v.bounds),
+      });
+    },
+    [onViewportChange],
+  );
 
   return (
     <View style={styles.container}>
-      <Map
+      <MapView
+        ref={map}
         style={styles.map}
         mapStyle={MAP_STYLE_URL}
-        attribution
-        onDidFinishLoadingMap={() => onReady?.()}
+        attribution={false}
+        onDidFinishLoadingMap={() => {
+          onReady?.();
+          map.current
+            ?.getViewState()
+            .then((v) => mounted.current && emitViewport(v))
+            .catch(() => {});
+        }}
         onRegionDidChange={(e) => {
-          const { center, zoom } = e.nativeEvent;
-          onViewportChange?.({ center: { lat: center[1], lng: center[0] }, zoom });
+          emitViewport(e.nativeEvent);
+          scheduleRefresh();
         }}
       >
         <Camera
@@ -102,68 +227,104 @@ export function PhotoMap({
           }}
         >
           <Layer
-            id="photo-clusters"
-            type="circle"
-            filter={['has', 'point_count']}
-            paint={{
-              'circle-color': [
-                'step',
-                ['get', 'point_count'],
-                '#51a2ff',
-                100,
-                '#1d6fe0',
-                1000,
-                '#0b3d91',
-              ],
-              'circle-radius': ['step', ['get', 'point_count'], 16, 100, 22, 1000, 30],
-              'circle-stroke-width': 2,
-              'circle-stroke-color': '#ffffff',
-            }}
-          />
-          <Layer
-            id="photo-cluster-count"
-            type="symbol"
-            filter={['has', 'point_count']}
-            layout={{
-              'text-field': ['get', 'point_count_abbreviated'],
-              'text-font': ['Noto Sans Regular'],
-              'text-size': 12,
-              'text-allow-overlap': true,
-            }}
-            paint={{ 'text-color': '#ffffff' }}
-          />
-          <Layer
             id="photo-heading"
             type="symbol"
-            filter={['all', ['!', ['has', 'point_count']], ['==', ['get', 'hasHeading'], 1]]}
+            filter={['all', UNCLUSTERED, ['==', ['get', 'hasHeading'], 1]]}
             layout={{
-              'icon-image': 'heading-fan',
+              'icon-image': 'fan',
               'icon-rotate': ['get', 'heading'],
               'icon-rotation-alignment': 'map',
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
-              'icon-size': 0.6,
             }}
           />
           <Layer
             id="photo-heading-unknown"
             type="symbol"
-            filter={['all', ['!', ['has', 'point_count']], ['==', ['get', 'hasHeading'], 0]]}
+            filter={['all', UNCLUSTERED, ['==', ['get', 'hasHeading'], 0]]}
             layout={{
-              'icon-image': 'heading-unknown',
+              'icon-image': 'unknown-ring',
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
-              'icon-size': 0.4,
             }}
           />
+          <Layer
+            id="photo-dots"
+            type="circle"
+            filter={UNCLUSTERED}
+            paint={{
+              'circle-radius': THUMB_SIZE / 2,
+              'circle-color': '#D8D3C8',
+              'circle-stroke-width': 2.5,
+              'circle-stroke-color': '#FFFFFF',
+            }}
+          />
+          <Layer
+            id="photo-clusters"
+            type="symbol"
+            filter={['has', 'point_count']}
+            layout={{
+              // The capsule image is as wide as the count has characters.
+              'icon-image': [
+                'match',
+                ['length', ['to-string', ['get', 'point_count_abbreviated']]],
+                1,
+                'cluster-1',
+                2,
+                'cluster-2',
+                3,
+                'cluster-3',
+                'cluster-4',
+              ],
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+              'text-field': ['get', 'point_count_abbreviated'],
+              'text-font': ['Noto Sans Regular'],
+              'text-size': 13,
+              // The photo circle takes the left of the capsule, so the number sits right of center.
+              'text-offset': [0.85, 0],
+              'text-allow-overlap': true,
+              'text-ignore-placement': true,
+            }}
+            paint={{ 'text-color': '#FFFFFF' }}
+          />
         </GeoJSONSource>
-      </Map>
+        {visible.map((photo) => (
+          <Marker
+            key={photo.id}
+            id={`thumb-${photo.id}`}
+            lngLat={[photo.lng, photo.lat]}
+            onPress={() => onSelectPhoto?.(photo.id)}
+          >
+            <MarkerThumb photo={photo} />
+          </Marker>
+        ))}
+      </MapView>
       {/* Always visible: the ODbL requires OpenStreetMap attribution on the map itself. */}
-      <View pointerEvents="none" style={styles.attribution}>
+      <View pointerEvents="none" style={[styles.attribution, { bottom: 4 + bottomInset }]}>
         <Text style={styles.attributionText}>
-          © OpenStreetMap contributors · OpenFreeMap · MapLibre
+          © OpenStreetMap contributors · OpenFreeMap © OpenMapTiles · MapLibre
         </Text>
       </View>
+    </View>
+  );
+}
+
+function MarkerThumb({ photo }: { photo: MapPhoto }) {
+  const [uri, setUri] = useState<string | null>(null);
+  const source = photo.source;
+  useEffect(() => {
+    let live = true;
+    if (source) {
+      void thumbnailUri(source, THUMB_REQUEST_PX).then((u) => live && setUri(u));
+    }
+    return () => {
+      live = false;
+    };
+  }, [source]);
+  return (
+    <View style={styles.thumb}>
+      {uri ? <Image source={{ uri }} style={styles.thumbImage} fadeDuration={0} /> : null}
     </View>
   );
 }
@@ -171,10 +332,20 @@ export function PhotoMap({
 const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { flex: 1 },
+  thumb: {
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: THUMB_SIZE / 2,
+    borderWidth: 2.5,
+    borderColor: '#FFFFFF',
+    backgroundColor: '#D8D3C8',
+    overflow: 'hidden',
+    elevation: 3,
+  },
+  thumbImage: { width: '100%', height: '100%' },
   attribution: {
     position: 'absolute',
     left: 8,
-    bottom: 4,
     backgroundColor: 'rgba(255,255,255,0.75)',
     paddingHorizontal: 6,
     paddingVertical: 2,
