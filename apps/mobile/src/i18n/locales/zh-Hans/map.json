@@ -1,0 +1,48 @@
+{
+  "search": {
+    "placeholder": "搜索我的照片",
+    "clear": "清除搜索",
+    "noResults": "没有找到匹配的照片"
+  },
+  "menu": {
+    "button": "图层与筛选",
+    "layers": "图层",
+    "mine": "我的照片",
+    "public": "公开照片",
+    "publicBadge": "M3",
+    "heading": "朝向",
+    "all": "全部",
+    "known": "有朝向",
+    "unknown": "方向未知",
+    "close": "关闭"
+  },
+  "legend": {
+    "known": "方向已知",
+    "unknown": "方向未知"
+  },
+  "side": {
+    "heading": "按朝向查看"
+  },
+  "panel": {
+    "label": "当前视野的照片",
+    "here": "当前视野",
+    "count": "{{n}} 张",
+    "countOne": "{{n}} 张",
+    "all": "全部",
+    "empty": "这片区域没有照片",
+    "emptyLibrary": "还没有带位置的照片。扫描完成后会显示在这里。",
+    "noMatch": "没有符合当前搜索或筛选的照片",
+    "viewByHeading": "按朝向查看",
+    "share": "共享这片区域",
+    "shareBadge": "M5",
+    "photoKnown": "照片，朝向 {{deg}}°",
+    "photoUnknown": "照片，方向未知",
+    "unknownShort": "未知"
+  },
+  "bench": {
+    "synthetic": "S2 基准：{{n}} 个合成点",
+    "points": "{{n}} 个点",
+    "pointsIndexed": "{{n}} 个点（已索引，有位置）",
+    "loaded": "样式加载 {{ms}} ms · JS {{fps}} fps"
+  }
+}

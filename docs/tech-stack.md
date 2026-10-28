@@ -49,13 +49,16 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 语言 | TypeScript（strict）；原生模块用 Kotlin，以后加 Swift | — |
 | 路由 | Expo Router | 底部五个入口：地图、旅程、＋、图库、我的 |
 | 状态 | 本地数据用 Drizzle `useLiveQuery`；服务端数据用 TanStack Query；纯界面状态用 Zustand | 不引入 Redux |
-| 动画和手势 | react-native-reanimated、react-native-gesture-handler | — |
-| 底部面板 | @gorhom/bottom-sheet | 地图底部面板、图层与筛选菜单 |
-| 列表 | @shopify/flash-list | 图库网格、时间轴、事件列表 |
-| 图片 | expo-image | 支持 `content://`（Android）和以后的 `ph://`（iOS），带磁盘缓存 |
-| 国际化 | i18next + react-i18next + expo-localization；日期和数字格式用 `Intl` | 首批语言为英文、简体中文、日文；距离单位按地区切换（美国用英里和英尺） |
+| 动画和手势 | react-native-reanimated 4.7（配 react-native-worklets 0.13）、react-native-gesture-handler 2.33 | M1 已接入，为底部面板而装。gesture-handler 固定在 2.x（npm 的 `legacy` 标签）：Expo SDK 58 默认的 3.x 去掉了 `Gesture.Pan()` 和 `GestureDetector` 的旧接口，而 @gorhom/bottom-sheet 5.2 仍然使用它们；底部面板升级到支持 3.x 的版本后再换。根组件由使用手势的页面自己包一层 `GestureHandlerRootView`（目前只有地图页） |
+| 底部面板 | @gorhom/bottom-sheet 5.2 | 地图底部面板（两档高度：只显示标题 / 完整）和图层与筛选菜单（`BottomSheetModal`）。M1 已接入 |
+| 矢量图形 | react-native-svg 15.16 | MIT，Android 和 iOS 通用，Expo 内置版本。M1 已接入：按朝向查看的罗盘扇形（环形扇面无法用普通 View 画出）和地图图例 |
+| 列表 | @shopify/flash-list（2.x，仅新架构） | 图库网格、时间轴、事件列表。M1 已接入：图库和时间轴把分组结果拍平成一维列表（月份标题、一行四格、日期标题），长的一天也能虚拟化 |
+| 图片 | expo-image | 支持 `content://`（Android）和以后的 `ph://`（iOS），带磁盘缓存。M1 已接入：缩略图 URI 来自 `mediaIndex.getThumbnailUri`（256 px），`features/gallery/thumbnails.ts` 限制同时请求数（4 个，后请求的先处理）、格子滑出屏幕时撤回请求，并在内存中记住已解析的 URI（LRU，4000 条） |
+| 国际化 | i18next + react-i18next + expo-localization；日期和数字格式用 `Intl` | 首批语言为英文、简体中文、日文；距离单位按地区切换（美国用英里和英尺）。资源按功能分命名空间，约定见第 7.1 节。M1 已接入 |
 | 包管理 | pnpm workspaces 单仓库 | 见第 7 节。pnpm 12 默认拦截依赖的安装脚本，需要运行脚本的包（esbuild、workerd、unrs-resolver）登记在 `pnpm-workspace.yaml` 的 `allowBuilds` |
 | 图标 | @expo/vector-icons | 底部标签栏图标；MIT；Expo 官方维护，Android 和 iOS 通用 |
+| 界面状态 | zustand | 扫描进度、应用设置等与界面无关的内存状态；MIT，Android 和 iOS 通用，无原生代码。M1 已接入 |
+| 字体 | IBM Plex Mono（SIL OFL 1.1），数字和技术文本用 | 不是 npm 依赖：两个字重的 TTF 放在 `apps/mobile/assets/fonts`，由 expo-font 的 config plugin 在构建时嵌入原生工程（`app.json`）。没有采用 `@expo-google-fonts/ibm-plex-mono`：它最近一次发布是 2025-09，不满足第 8 节第 4 条。中文和日文用系统字体 |
 
 ### 3.2 数据与本地存储
 
@@ -65,9 +68,11 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 全文与模糊搜索 | SQLite FTS5，并预先计算搜索列：中文用 pinyin-pro 生成全拼和首字母；日文用 wanakana 统一平假名和片假名，并生成罗马字；所有文字都做 Unicode NFKC 和大小写归一化 | 「nnh → 牛奶海」这类搜索只在本机已缓存的 POI 和自定义地点中生效（见第 3.4 节） |
 | 地点名称 | 多语言名称字段（例如 `en`、`ja`、`zh-Hans`），按界面语言选择显示 | OpenStreetMap 的 `name:*` 标签提供多语言名称 |
 | 主键 | UUIDv7，`packages/core` 自写（约 60 行，同一毫秒内用 12 位计数器保证单调递增）；随机数在 Workers 和 Node 中用 `crypto.getRandomValues`，在 App 中由 `expo-crypto` 注入 | 离线生成、按时间排序，便于同步。没有采用 npm 的 `uuidv7`：它最近一次发布是 2026-03-22，不满足第 8 节第 4 条（6 个月内有发布） |
+| 用户修正 | `photo_records` 的 `corrected_*` 列（坐标、朝向、地点名称）与从原图读到的 EXIF 列分开存放，扫描从不改写前者；显示和筛选用「修正优先，否则原图」的值（`packages/db` 的 `effective*`，坐标成对生效）。`heading_reviewed` 记录用户是否在补充流程中明确确认过朝向（包括「未知」） | 修正只写入索引，不改写原图 |
+| 数据源与扫描记录 | `sources` 保存文件夹的持久授权句柄（`grant_ref`，Android 上是 SAF 树 URI；它是文件夹来源的身份，照片的身份仍是 `sourceKind` + `sourceId`）、显示路径、访问状态（`ok`/`revoked`）；`scan_runs` 保存每次扫描的新增、源文件删除、元数据变化数量；`app_settings` 是键值表（自动扫描开关、是否完成首次引导） | 访问失效只改状态：来源标为 `revoked`，其照片标为 `noAccess`，索引保留 |
 | 同步准备 | 每张表都有 `updated_at`、`deleted_at`（软删除）和 `owner_id` | Cloud 阶段（M3）实现同步。默认方案是自写增量同步：按 `updated_at` 拉取和推送，同一行以最后写入为准，删除用软删除标记传播 |
 | 迁移打包 | drizzle-kit 生成迁移（`driver: 'expo'`），App 启动时用 `useMigrations` 执行；Metro 通过 babel-plugin-inline-import 把 `.sql` 内联为字符串 | babel-plugin-inline-import 是 Drizzle 官方 Expo 文档指定的构建期插件，MIT，最近发布 2026-09 |
-| 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者。每条 INSERT 最多 50 行，避免旧版 SQLite 每条语句 999 个变量的上限 |
+| 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者。每条 INSERT 最多 40 行（每行 20 个绑定值），避免旧版 SQLite 每条语句 999 个变量的上限；新增列时要重新核对这个数 |
 
 ### 3.3 照片、媒体与设备能力
 
@@ -75,7 +80,7 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 |---|---|---|
 | 相册只读索引 | **自写模块 `media-index`**。Android 用 MediaStore、`ContentResolver.loadThumbnail`、`androidx.exifinterface`；iOS 以后用 PhotoKit 和 ImageIO | 没有成熟组件能高效地批量读取 GPS 和 GPSImgDirection。只依赖 AOSP |
 | 相册授权 | 在 `media-index` 中处理 | 归一化为 `full`、`limited`、`denied`、`notDetermined`；Android 14+ 的部分授权对应 `limited` |
-| 本地文件夹 | 自写模块（同属 `media-index`）。Android 用 SAF 持久授权；iOS 以后用 security-scoped bookmark | — |
+| 本地文件夹 | 自写模块（同属 `media-index`）。Android 用 SAF：`ACTION_OPEN_DOCUMENT_TREE` 选目录，`takePersistableUriPermission` 只申请读权限并跨重启保留；用 `DocumentsContract` 遍历目录，用 ExifInterface 从文档流读取 EXIF（SAF 不对 GPS 做脱敏）；iOS 以后用 security-scoped bookmark | 文件夹照片的 `sourceId` 是 `<provider authority>/<document id>`，不是 URI；每次全量遍历，用 `size:lastModified` 指纹跳过未变化文件的 EXIF 读取 |
 | 拍照与扫码 | expo-camera | 同时负责扫描 P2P 二维码 |
 | 选择照片 | expo-image-picker | 用于随手记的图文 |
 | 录音 | expo-audio | — |
@@ -86,7 +91,7 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 Android 读取照片的要求：
 
 - 要读到未脱敏的 GPS，必须申请 `ACCESS_MEDIA_LOCATION`，并对每个 URI 调用 `MediaStore.setRequireOriginal()`，再用 ExifInterface 读取。
-- 增量扫描用 `MediaStore.getGeneration()` 和 `GENERATION_MODIFIED` 列，二者需要 API 30。`scanCursor` 保存每个存储卷的 generation，在扫描开始前读取，因此扫描期间发生的改动会在下一次增量扫描中出现。MediaStore 不报告删除：全量扫描结束后，JS 把本次未重写的记录标为 `missing`；增量扫描不检测删除。
+- 增量扫描用 `MediaStore.getGeneration()` 和 `GENERATION_MODIFIED` 列，二者需要 API 30。`scanCursor` 保存每个存储卷的 generation，在扫描开始前读取，因此扫描期间发生的改动会在下一次增量扫描中出现。游标扫描返回新增和有变化的照片，JS 对照索引区分「新增」和「元数据变化」（`packages/core` 的 `classifyBatch`）。MediaStore 不报告删除：每次扫描结束后，JS 用原生的 `listIds()`（只返回 id，不读 EXIF）取当前可见的全部 id，与索引比对（`diffPresence`），把消失的记录标为 `missing`，重新出现的标回 `available`，记录从不删除。`listIds()` 在扫描之后读取，避免把扫描期间新增的照片当成已删除；它返回空而索引非空时视为读取异常，不标记。授权级别改变（例如部分授权时重新选择照片）后，游标扫描看不到新变得可见的照片，要做一次全量扫描。
 - API 30–32 没有 `READ_MEDIA_*`，使用 `READ_EXTERNAL_STORAGE`（Manifest 中限定 `maxSdkVersion=32`）。EXIF 中的 GPS 恰为 (0, 0) 时按无定位处理。
 - 需要申请 `READ_MEDIA_IMAGES` 和 `READ_MEDIA_VIDEO`。以后上架 Google Play 时，要提交 Photo and Video Permissions 声明；前期用内部分发安装包，不涉及这项声明。
 
@@ -99,8 +104,9 @@ Android 读取照片的要求：
 | 地图 SDK | @maplibre/maplibre-react-native v11 | v11 只支持 New Architecture，要求 RN ≥ 0.80 |
 | 底图 | OpenFreeMap 公共实例的矢量瓦片（OpenStreetMap 数据，例如 `liberty` 样式） | 免费，不需要 key，可以商用；但服务是「按现状提供」，没有可用性承诺。地图上必须显示 OpenStreetMap 署名 |
 | 底图备选 | 用 Protomaps 把 OpenStreetMap 底图打包成 PMTiles，放在 R2 上，由 Worker 提供瓦片 | OpenFreeMap 不稳定或用量变大时切换；只需要修改样式 JSON 的地址 |
-| 照片点渲染 | GeoJSON source + MapLibre 原生 cluster + symbol layer | 不使用 View 型 Marker。缩略图图标只为当前视野内未聚合的点加载，上限约 200 个，其余点画成圆点 |
-| 朝向扇形 | symbol 图标 + `icon-rotate` + `icon-rotation-alignment: map` | 方向未知的点用虚线圈图标 |
+| 照片点渲染 | GeoJSON source + MapLibre 原生 cluster + symbol layer | 聚合点是原生 symbol（深色胶囊图标，宽度随位数分四档，数字由 text 图层画），2 万个点的基准数据完全走原生图层。M1 实现的例外：MapLibre 不能把图片裁成圆形，所以视野内未聚合的照片（上限 80 张，取视野稳定后对 `photo-dots` 图层的 `queryRenderedFeatures` 结果）额外画成 `Marker` 视图叠在圆点上，圆形缩略图用 `borderRadius` 裁剪；其余照片和读不到缩略图的照片保持灰色圆点。缩略图尺寸 96 px，经 `src/platform/thumbnails.ts` 缓存 |
+| 朝向扇形 | symbol 图标 + `icon-rotate` + `icon-rotation-alignment: map` | 橙色扇形，顶点在照片位置，指向拍摄方向；方向未知的点用虚线圈图标。图标 PNG（@2x）由 `apps/mobile/assets/map/generate-icons.py` 生成 |
+| 署名 | `PhotoMap` 自己在地图左下角画一条始终可见的署名（© OpenStreetMap contributors · OpenFreeMap © OpenMapTiles · MapLibre），并随底部面板高度上移；MapLibre 自带的署名按钮关闭 | ODbL 要求署名显示在地图上；原生按钮会被底部面板盖住 |
 | 路线与轨迹 | line layer，按天分段并高亮 | — |
 | 按朝向统计、隐私区域命中、事件聚类 | 纯 TypeScript，放在 `packages/core` | 与平台无关，Worker 中可以复用 |
 | POI 接口 | 定义 `PoiProvider` 接口：附近列表、搜索、详情。实现为 App → 自己的 Worker → Photon（komoot 的公共实例，基于 OpenStreetMap） | App 不直接调用第三方服务；Worker 负责缓存和限速（约 1 次/秒，搜索输入需要防抖），以后可以换成自建 Photon 而不改 App |
@@ -181,7 +187,7 @@ Workers Paid 每月 5 美元，D1、R2、KV 和 Queues 在小规模使用时大�
 
 | 概念 | 中立表示 | Android 现在 | iOS 以后 |
 |---|---|---|---|
-| 原图引用 | `{ sourceKind, sourceId }`，例如 `mediastore` 加 `volume:id` | MediaStore 卷名加 `_ID`；不要把 `content://` URI 当作身份，URI 每次运行时生成 | `photokit` 加 `localIdentifier` |
+| 原图引用 | `{ sourceKind, sourceId }`，例如 `mediastore` 加 `volume:id`，`folder` 加 `authority/documentId` | MediaStore 卷名加 `_ID`；不要把 `content://` URI 当作身份，URI 每次运行时生成 | `photokit` 加 `localIdentifier` |
 | 原图状态 | `available`、`cloudOnly`、`missing`、`noAccess` | 不会出现 `cloudOnly` | iCloud 中未下载到本机时为 `cloudOnly` |
 | 增量扫描游标 | 不透明字符串 `scanCursor` | MediaStore generation | `PHPersistentChangeToken` 的序列化值 |
 | 相册授权 | `full`、`limited`、`denied`、`notDetermined` | Android 14+ 部分授权对应 `limited` | iOS limited library 对应 `limited` |
@@ -229,6 +235,18 @@ here-and-then/
 
 `packages/core` 不能依赖 React Native、Expo 或 Cloudflare 专有 API，这样它可以同时在 App、Workers 和测试中运行。
 
+### 7.1 应用层约定（M1）
+
+**国际化。** 文案在 `apps/mobile/src/i18n/locales/<语言>/<命名空间>.json`，语言为 `en`、`zh-Hans`、`ja`。每个功能一个命名空间，文件名就是命名空间名（`sources`、`map`、`gallery`、`photo`、`fix`、`heading`）；`common` 放多个功能共用的词，`tabs` 放标签栏文案。新增命名空间只需新增三个文件：Metro 的 `require.context` 在构建时收集全部文件，没有需要手工登记的共享列表。页面用 `useTranslation('<命名空间>')`，跨命名空间写 `t('common:cancel')`；句子中需要等宽数字时用 `<Trans>`（文案里写 `<num>{{n}}</num>`）。带数量的文案用 `src/i18n/count.ts` 的 `tCount`（键 `<key>` 和 `<key>One`，每种语言都要有），不用 i18next 的复数键：后者依赖 `Intl.PluralRules`，Hermes 不一定提供。设备语言由 `packages/core` 的 `resolveLanguage` 决定，所有中文变体都落到 `zh-Hans`。
+
+**主题。** 颜色、圆角、间距、字体和文字样式只从 `src/ui/theme.ts` 取；通用小组件（`Card`、`PrimaryButton`/`OutlineButton`、`Notice`、`MonoText`）在 `src/ui/`。M1 只做浅色主题，`app.json` 中 `userInterfaceStyle` 为 `light`。
+
+**路由。** 路由参数和跳转函数集中在 `src/navigation/routes.ts`，功能之间用它互相跳转，不拼文件名。保留的页面文件现在是占位，由所属功能替换：`app/photo/[id].tsx`（参数 `id`）、`app/fix.tsx`（参数 `ids`，逗号分隔的照片 id）、`app/heading.tsx`（可选参数 `bbox`）、`app/(tabs)/gallery.tsx`（图库和时间轴同一页，右上角切换；筛选参数 `sourceId` 和 `status`，对应 `PhotoFilter` 的 `dataSourceId` 和 `statuses`）。
+
+**引导。** `app/_layout.tsx` 用 `Stack.Protected` 做引导门：设置 `onboardingComplete` 为真之前只存在 `sources/select`（01 选择数据源）和 `sources/scan`（02 建立索引），App 从 01 打开；之后才有标签页和各功能页面。01 在用户点「授权并开始扫描」时创建数据源并把 `onboardingComplete` 置真；「我的」里的「添加来源」用 `sources/select?mode=add` 复用同一个页面。
+
+**扫描。** 所有扫描结果只通过 `src/features/sources/scan-session.ts` 写入索引。进度存在 zustand 的 `scan-store.ts` 里，不属于任何页面，所以离开 02 页面扫描继续。每次 App 启动（完成引导之后）先检查各数据源的访问状态，再按「打开 App 时自动扫描」开关决定是否做增量扫描。
+
 ## 8. 依赖准入标准
 
 新增依赖必须满足以下全部条件，并在本文第 3 节登记。不满足时，要写明理由和退出方案。
@@ -247,6 +265,7 @@ here-and-then/
 | androidx.exifinterface | Android | 读取 EXIF | ImageIO |
 | `LocationManager`（含 `FUSED_PROVIDER`） | Android | 行程轨迹 | Core Location |
 | `WifiManager.startLocalOnlyHotspot` | Android | P2P 临时热点 | 用 `NEHotspotConfiguration` 加入热点，以及局域网传输 |
+| Storage Access Framework（`DocumentsContract`、`takePersistableUriPermission`） | Android | 本地文件夹来源 | security-scoped bookmark 和 `UIDocumentPickerViewController` |
 
 ## 9. 开工前的技术验证
 

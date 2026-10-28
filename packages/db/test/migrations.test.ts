@@ -52,7 +52,16 @@ describe('db migrations', () => {
       .all()
       .map((r) => r.name);
     expect(names).toEqual(
-      expect.arrayContaining(['sources', 'photo_records', 'trips', 'notes', 'pois', 'events']),
+      expect.arrayContaining([
+        'sources',
+        'photo_records',
+        'trips',
+        'notes',
+        'pois',
+        'events',
+        'scan_runs',
+        'app_settings',
+      ]),
     );
   });
 
@@ -90,5 +99,42 @@ describe('db migrations', () => {
     insertTrip(db, 't3', 'ended');
     insertTrip(db, 't4', 'active', now);
     expect(() => insertTrip(db, 't5', 'active')).toThrow(/UNIQUE/);
+  });
+
+  it('default the M1 columns: access ok, heading not reviewed, no correction', () => {
+    const db = openMigrated();
+    insertSource(db);
+    insertPhoto(db, 'p1', 'external_primary:1');
+    expect(db.prepare('SELECT access_state, grant_ref, display_path FROM sources').get()).toEqual({
+      access_state: 'ok',
+      grant_ref: null,
+      display_path: null,
+    });
+    expect(
+      db
+        .prepare(
+          'SELECT heading_reviewed, corrected_place_name, fingerprint, corrected_lat FROM photo_records',
+        )
+        .get(),
+    ).toEqual({
+      heading_reviewed: 0,
+      corrected_place_name: null,
+      fingerprint: null,
+      corrected_lat: null,
+    });
+  });
+
+  it('identify a folder source by its grant and allow many sources without one', () => {
+    const db = openMigrated();
+    const add = (id: string, grant: string | null) =>
+      db
+        .prepare(
+          "INSERT INTO sources (id, kind, name, grant_ref, updated_at) VALUES (?, 'folder', 'F', ?, 0)",
+        )
+        .run(id, grant);
+    add('a', 'tree://one');
+    add('b', null);
+    add('c', null);
+    expect(() => add('d', 'tree://one')).toThrow(/UNIQUE/);
   });
 });

@@ -1,0 +1,68 @@
+{
+  "title": "Add location and heading",
+  "close": "Close",
+  "notFound": "The photo to fix was not found.",
+  "photos": "{{n}} photos",
+  "photosOne": "{{n}} photo",
+  "timeUnknown": "Capture time unknown",
+  "tag": {
+    "located": "Has location",
+    "none": "No location",
+    "added": "Location added",
+    "heading": "Heading {{deg}}°",
+    "headingUnknown": "Heading unknown"
+  },
+  "suggestion": {
+    "withDevice": "A {{device}} photo from {{time}} the same day is at",
+    "plain": "A photo from {{time}} the same day is at",
+    "use": "Use this location"
+  },
+  "placed": {
+    "label": "Placed at",
+    "undo": "Undo"
+  },
+  "current": {
+    "label": "Current location"
+  },
+  "map": {
+    "hint": "Drag the map so the pin is on the spot, then tap “Place here”",
+    "placeHere": "Place here",
+    "moveHere": "Move here",
+    "pinned": "Drag the map to fine-tune"
+  },
+  "coords": {
+    "lat": "Latitude",
+    "lng": "Longitude",
+    "apply": "Apply coordinates",
+    "invalid": "Invalid coordinates: latitude -90 to 90, longitude -180 to 180."
+  },
+  "heading": {
+    "title": "Lens heading",
+    "unknown": "Unknown",
+    "slider": "Lens heading (degrees)",
+    "ccw": "Rotate 15 degrees counter-clockwise",
+    "cw": "Rotate 15 degrees clockwise",
+    "keepUnknown": "Keep unknown",
+    "keepUnknownNote": "No heading is set: the photo stays on the map with a dashed circle.",
+    "restore": "Use original heading",
+    "restoreNote": "Drops your correction and uses the heading recorded in the original."
+  },
+  "placeName": {
+    "label": "Place name",
+    "placeholder": "For example: Wukang Mansion"
+  },
+  "group": {
+    "label": "Also apply to the {{n}} photos in this group without a location",
+    "labelOne": "Also apply to the {{n}} photo in this group without a location",
+    "hint": "Photos from the same day without a location. Only the location and place name are applied, not the heading."
+  },
+  "note": "Corrections are written to the app index only. The original EXIF is never changed.",
+  "save": "Save correction",
+  "saveFailed": "Could not save. Please try again.",
+  "clear": {
+    "button": "Clear existing correction",
+    "title": "Clear the correction?",
+    "message": "Location, heading and place name go back to the values of the original. The original is not affected.",
+    "confirm": "Clear"
+  }
+}

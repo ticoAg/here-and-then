@@ -1,0 +1,48 @@
+{
+  "search": {
+    "placeholder": "Search my photos",
+    "clear": "Clear search",
+    "noResults": "No matching photos"
+  },
+  "menu": {
+    "button": "Layers and filters",
+    "layers": "Layers",
+    "mine": "My photos",
+    "public": "Public photos",
+    "publicBadge": "M3",
+    "heading": "Heading",
+    "all": "All",
+    "known": "Heading known",
+    "unknown": "Heading unknown",
+    "close": "Close"
+  },
+  "legend": {
+    "known": "Heading known",
+    "unknown": "Heading unknown"
+  },
+  "side": {
+    "heading": "View by heading"
+  },
+  "panel": {
+    "label": "Photos in view",
+    "here": "This area",
+    "count": "{{n}} photos",
+    "countOne": "{{n}} photo",
+    "all": "All",
+    "empty": "No photos in this area",
+    "emptyLibrary": "No photos with a location yet. They appear here once the scan has finished.",
+    "noMatch": "No photos match the current search or filter",
+    "viewByHeading": "View by heading",
+    "share": "Share this area",
+    "shareBadge": "M5",
+    "photoKnown": "Photo, heading {{deg}}°",
+    "photoUnknown": "Photo, heading unknown",
+    "unknownShort": "Unknown"
+  },
+  "bench": {
+    "synthetic": "S2 benchmark: {{n}} synthetic points",
+    "points": "{{n}} points",
+    "pointsIndexed": "{{n}} points (indexed, with location)",
+    "loaded": "Style loaded {{ms}} ms · JS {{fps}} fps"
+  }
+}

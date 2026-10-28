@@ -1,0 +1,105 @@
+{
+  "back": "Back",
+  "untitled": "Untitled photo",
+  "dateUnknown": "Capture time unknown",
+  "fixLink": "Fix",
+  "notFound": {
+    "title": "Photo not found",
+    "message": "It may have been removed from the index."
+  },
+  "storage": {
+    "localOnly": "Local only",
+    "cloudPrivate": "Cloud private",
+    "cloudPublic": "Cloud public"
+  },
+  "image": {
+    "loading": "Loading…",
+    "unavailable": "This photo cannot be shown",
+    "reason": {
+      "missing": "The source file was deleted. The index entry is kept.",
+      "noAccess": "No access to this photo.",
+      "cloudOnly": "The original is in iCloud and not on this device.",
+      "failed": "The original could not be read.",
+      "unsupported": "This build has no photo index module."
+    }
+  },
+  "map": {
+    "heading": "Heading",
+    "headingUnknown": "Heading unknown",
+    "open": "View on map",
+    "noLocation": "This photo has no location yet",
+    "noLocationHint": "It appears on the map once you add one.",
+    "addLocation": "Add location"
+  },
+  "info": {
+    "title": "Photo info",
+    "takenAt": "Taken",
+    "timezone": "Time zone",
+    "timezoneUnknown": "Not recorded",
+    "coords": "Coordinates",
+    "coordsNone": "No location",
+    "corrected": "Corrected",
+    "heading": "Lens heading",
+    "headingUnknown": "Unknown",
+    "device": "Device",
+    "focal": "Focal length",
+    "size": "Size",
+    "rotation": "Photo rotation",
+    "placeName": "Place name"
+  },
+  "originalHasGps": {
+    "message": "The original now has GPS too ({{coords}}). Your corrected position is shown.",
+    "action": "Use original position"
+  },
+  "compass": {
+    "N": "N",
+    "NE": "NE",
+    "E": "E",
+    "SE": "SE",
+    "S": "S",
+    "SW": "SW",
+    "W": "W",
+    "NW": "NW"
+  },
+  "orientation": {
+    "landscapeDefault": "Landscape",
+    "1": "Landscape",
+    "2": "Landscape · mirrored",
+    "3": "Landscape · rotated 180°",
+    "4": "Landscape · flipped",
+    "5": "Portrait · mirrored",
+    "6": "Portrait · rotated 90° clockwise",
+    "7": "Portrait · mirrored",
+    "8": "Portrait · rotated 90° counter-clockwise"
+  },
+  "source": {
+    "title": "Original",
+    "album": "Phone gallery",
+    "unknown": "Unknown source",
+    "available": "The original is on this device and opens offline",
+    "indexOnly": "Indexed only, the original was not copied",
+    "status": {
+      "available": "On this device",
+      "missing": "Unavailable · source file deleted",
+      "noAccess": "Unavailable · no access",
+      "cloudOnly": "Unavailable · original in iCloud"
+    },
+    "viewSources": "View sources"
+  },
+  "visibility": {
+    "title": "Storage and visibility",
+    "storage": "Stored",
+    "later": "Cloud storage and sharing come in a later version. For now every photo is indexed on this device only."
+  },
+  "membership": {
+    "title": "Themes and places",
+    "topic": "Theme",
+    "poi": "Place",
+    "none": "None yet"
+  },
+  "actions": {
+    "fix": "Fix location / heading",
+    "fixAdd": "Add location / heading",
+    "share": "Add to share"
+  }
+}

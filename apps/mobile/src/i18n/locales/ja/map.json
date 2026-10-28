@@ -1,0 +1,48 @@
+{
+  "search": {
+    "placeholder": "自分の写真を検索",
+    "clear": "検索をクリア",
+    "noResults": "一致する写真がありません"
+  },
+  "menu": {
+    "button": "レイヤーと絞り込み",
+    "layers": "レイヤー",
+    "mine": "自分の写真",
+    "public": "公開写真",
+    "publicBadge": "M3",
+    "heading": "向き",
+    "all": "すべて",
+    "known": "向きあり",
+    "unknown": "向き不明",
+    "close": "閉じる"
+  },
+  "legend": {
+    "known": "向きあり",
+    "unknown": "向き不明"
+  },
+  "side": {
+    "heading": "向きで見る"
+  },
+  "panel": {
+    "label": "表示範囲の写真",
+    "here": "表示範囲",
+    "count": "{{n}} 枚",
+    "countOne": "{{n}} 枚",
+    "all": "すべて",
+    "empty": "この範囲に写真はありません",
+    "emptyLibrary": "位置情報のある写真はまだありません。スキャンが終わるとここに表示されます。",
+    "noMatch": "検索または絞り込みに一致する写真がありません",
+    "viewByHeading": "向きで見る",
+    "share": "このエリアを共有",
+    "shareBadge": "M5",
+    "photoKnown": "写真、向き {{deg}}°",
+    "photoUnknown": "写真、向き不明",
+    "unknownShort": "不明"
+  },
+  "bench": {
+    "synthetic": "S2 ベンチマーク：合成 {{n}} 点",
+    "points": "{{n}} 点",
+    "pointsIndexed": "{{n}} 点（インデックス済み、位置あり）",
+    "loaded": "スタイル読み込み {{ms}} ms · JS {{fps}} fps"
+  }
+}

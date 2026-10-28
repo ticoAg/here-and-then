@@ -1,0 +1,10 @@
+{
+  "appName": "Here & Then",
+  "cancel": "取消",
+  "retry": "重试",
+  "openSettings": "去设置",
+  "back": "返回",
+  "loading": "加载中…",
+  "view": "查看",
+  "unsupportedBuild": "此版本不包含照片索引模块，无法读取照片。"
+}

@@ -6,14 +6,8 @@ import { mediaIndex, type PermissionStatus } from '@/platform/media-index';
 import { newId } from '@/platform/ids';
 
 import { startLagMonitor } from './lag-monitor';
-import {
-  getLibraryStats,
-  listRecentSourceIds,
-  resetIndex,
-  runScan,
-  type LibraryStats,
-  type ScanReport,
-} from './scan';
+import { getLibraryStats, type LibraryStats } from './library-stats';
+import { listRecentSourceIds, resetIndex, runScan, type ScanReport } from './scan';
 
 type Result = {
   report: ScanReport;
@@ -69,10 +63,10 @@ export function S1BenchmarkScreen() {
     guarded('thumbnail probe', async () => {
       const ids = listRecentSourceIds(db, 200);
       const t0 = Date.now();
-      for (const id of ids) await mediaIndex.getThumbnailUri(id, 256);
+      for (const ref of ids) await mediaIndex.getThumbnailUri(ref, 256);
       const cold = Date.now() - t0;
       const t1 = Date.now();
-      for (const id of ids) await mediaIndex.getThumbnailUri(id, 256);
+      for (const ref of ids) await mediaIndex.getThumbnailUri(ref, 256);
       const warm = Date.now() - t1;
       setThumbs(
         `${ids.length} thumbnails (256 px): first pass ${fmt(cold)}, cached pass ${fmt(warm)}`,
