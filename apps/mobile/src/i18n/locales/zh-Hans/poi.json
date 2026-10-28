@@ -1,0 +1,145 @@
+{
+  "title": {
+    "note": "选择地点",
+    "checkIn": "选择打卡地点",
+    "event": "选择事件地点",
+    "photo": "选择照片地点"
+  },
+  "back": "返回",
+  "search": {
+    "label": "搜索地点",
+    "placeholder": "搜索地点，支持拼音首字母",
+    "clear": "清除"
+  },
+  "try": {
+    "label": "试试",
+    "a": "nnh",
+    "b": "洛场",
+    "c": "海"
+  },
+  "auto": {
+    "device": "自动识别 · 根据当前定位",
+    "at": "自动识别 · 根据所选位置",
+    "use": "使用"
+  },
+  "suggest": {
+    "device": "离你最近 · 根据当前定位",
+    "at": "离所选位置最近"
+  },
+  "section": {
+    "nearby": "附近",
+    "recent": "最近使用",
+    "found": "找到 {{n}} 个地点",
+    "foundOne": "找到 {{n}} 个地点",
+    "none": "没有找到「{{q}}」"
+  },
+  "current": {
+    "label": "当前地点",
+    "clear": "清除地点"
+  },
+  "why": {
+    "exact": "名称相同",
+    "prefix": "名称开头",
+    "contains": "名称包含",
+    "initials": "拼音首字母",
+    "pinyin": "拼音",
+    "kana": "假名",
+    "romaji": "罗马字",
+    "phoneticContains": "拼音包含",
+    "subsequence": "模糊匹配",
+    "remote": "在线结果"
+  },
+  "create": {
+    "title": "创建「{{name}}」",
+    "hintDevice": "使用当前位置作为自定义地点",
+    "hintAt": "使用所选位置作为自定义地点",
+    "noPosition": "需要位置才能创建自定义地点",
+    "failed": "无法保存地点，请重试。"
+  },
+  "status": {
+    "searching": "搜索中…",
+    "offline": "离线或地点服务暂不可用，只显示本机已缓存的地点。",
+    "noServer": "未连接地点服务，只显示本机已缓存的地点。",
+    "empty": "附近还没有缓存的地点。连上网络后会自动加载。"
+  },
+  "location": {
+    "loading": "正在定位…",
+    "none": "无法获取当前位置，下面是最近使用的地点。",
+    "allow": "允许定位",
+    "denied": "没有定位权限，下面是最近使用的地点。可以在系统设置中开启。"
+  },
+  "photo": {
+    "none": "未关联",
+    "pick": "选择",
+    "change": "更改"
+  },
+  "type": {
+    "attraction": "景点",
+    "viewpoint": "观景点",
+    "lake": "湖泊",
+    "peak": "山峰",
+    "volcano": "火山",
+    "glacier": "冰川",
+    "waterfall": "瀑布",
+    "beach": "海滩",
+    "bay": "海湾",
+    "island": "岛屿",
+    "cliff": "悬崖",
+    "saddle": "垭口",
+    "ridge": "山脊",
+    "valley": "山谷",
+    "spring": "泉",
+    "hot_spring": "温泉",
+    "cave_entrance": "洞穴",
+    "grassland": "草甸",
+    "wood": "树林",
+    "water": "水域",
+    "river": "河流",
+    "park": "公园",
+    "garden": "花园",
+    "nature_reserve": "自然保护区",
+    "museum": "博物馆",
+    "gallery": "美术馆",
+    "artwork": "艺术品",
+    "monument": "纪念碑",
+    "memorial": "纪念地",
+    "castle": "城堡",
+    "ruins": "遗址",
+    "tower": "塔",
+    "bridge": "桥",
+    "place_of_worship": "宗教场所",
+    "hotel": "酒店",
+    "hostel": "青年旅舍",
+    "guest_house": "民宿",
+    "camp_site": "营地",
+    "restaurant": "餐厅",
+    "cafe": "咖啡馆",
+    "fast_food": "快餐",
+    "bar": "酒吧",
+    "pub": "酒馆",
+    "marketplace": "市场",
+    "supermarket": "超市",
+    "convenience": "便利店",
+    "theatre": "剧院",
+    "cinema": "电影院",
+    "arts_centre": "艺术中心",
+    "zoo": "动物园",
+    "theme_park": "主题乐园",
+    "aquarium": "水族馆",
+    "stadium": "体育场",
+    "university": "大学",
+    "library": "图书馆",
+    "station": "车站",
+    "halt": "车站",
+    "airport": "机场",
+    "aerodrome": "机场",
+    "city": "城市",
+    "town": "城镇",
+    "village": "村庄",
+    "hamlet": "村落",
+    "suburb": "街区",
+    "quarter": "街区",
+    "locality": "地点",
+    "custom": "自定义地点"
+  }
+}
