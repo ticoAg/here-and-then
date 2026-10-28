@@ -10,6 +10,12 @@ export interface AppConfig {
    * configured. Features that need the server (remote POI search) check `features.remotePoi`.
    */
   apiBaseUrl: string;
+  /**
+   * Base URL the whisper.cpp speech models are downloaded from (an R2 bucket path holding
+   * `ggml-<model>.bin`), without a trailing slash, or the empty string when none is configured.
+   * Transcription then reports "not configured" instead of failing.
+   */
+  modelBaseUrl: string;
   features: {
     /** POI nearby/search through the Worker. Off without an API URL: only the local cache works. */
     remotePoi: boolean;
@@ -41,14 +47,18 @@ const apiBaseUrl = (
   process.env.EXPO_PUBLIC_API_BASE_URL ?? (environment === 'dev' ? DEV_API_BASE_URL : '')
 ).replace(/\/+$/, '');
 
+const modelBaseUrl = (process.env.EXPO_PUBLIC_MODEL_BASE_URL ?? '').replace(/\/+$/, '');
+
 /**
  * Values come from the build: `EXPO_PUBLIC_APP_ENV` (`dev` | `prod`, default by `__DEV__`) and
  * `EXPO_PUBLIC_API_BASE_URL` (the deployed Worker; set it in the EAS build profile, because the
- * Workers hostnames only exist once the Cloudflare account has deployed them).
+ * Workers hostnames only exist once the Cloudflare account has deployed them), and
+ * `EXPO_PUBLIC_MODEL_BASE_URL` (the R2 location of the speech models; none until the bucket exists).
  */
 export const appConfig: AppConfig = {
   environment,
   apiBaseUrl,
+  modelBaseUrl,
   features: {
     remotePoi: apiBaseUrl !== '',
     trackRecording: true,

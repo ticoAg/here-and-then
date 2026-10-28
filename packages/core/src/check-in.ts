@@ -76,3 +76,80 @@ export function decideOnSite(args: {
   if (distanceM > ON_SITE_MAX_DISTANCE_M) return refuse('too-far');
   return { onSite: true, distanceM, reason: 'ok' };
 }
+
+/** A place the user may be vouching from: the device's fix, or the GPS of a photo on the note. */
+export type PositionCandidate =
+  | {
+      source: 'device';
+      lat: number;
+      lng: number;
+      accuracyM: number | null;
+      /** UTC milliseconds of the fix itself. */
+      timestamp: number;
+      mocked: boolean;
+    }
+  | {
+      source: 'photo';
+      /** `photo_records.id`, so the caller can tell which photo vouched. */
+      photoId: string;
+      /** GPS read from the original, not a correction. */
+      lat: number;
+      lng: number;
+      /** Capture time, UTC milliseconds. */
+      takenAt: number;
+    };
+
+export type CheckInEvaluation = {
+  onSite: boolean;
+  /** Meters between the chosen position and the POI; null without a POI or a position. */
+  distanceM: number | null;
+  /** The candidate the result is based on: the one that proves it, else the closest. */
+  chosen: PositionCandidate | null;
+  reason: OnSiteReason | 'no-poi' | 'no-position';
+};
+
+/**
+ * Decides the check-in of a note against its POI. `candidates` are in order of preference (the
+ * device fix first); the first one that proves presence wins, otherwise the closest one is
+ * reported so the screen can say how far away the user is.
+ */
+export function evaluateCheckIn(args: {
+  candidates: readonly PositionCandidate[];
+  poi: LatLng | null;
+  now: number;
+}): CheckInEvaluation {
+  const { candidates, poi, now } = args;
+  if (candidates.length === 0) {
+    return { onSite: false, distanceM: null, chosen: null, reason: 'no-position' };
+  }
+  if (!poi) return { onSite: false, distanceM: null, chosen: candidates[0]!, reason: 'no-poi' };
+
+  let closest: { candidate: PositionCandidate; decision: OnSiteDecision } | null = null;
+  for (const candidate of candidates) {
+    const decision = decideOnSite({
+      position: candidate,
+      poi,
+      evidence:
+        candidate.source === 'device'
+          ? {
+              source: 'device',
+              accuracyM: candidate.accuracyM,
+              ageMs: now - candidate.timestamp,
+              mocked: candidate.mocked,
+            }
+          : { source: 'photo', ageMs: now - candidate.takenAt },
+    });
+    if (decision.onSite) {
+      return { onSite: true, distanceM: decision.distanceM, chosen: candidate, reason: 'ok' };
+    }
+    if (!closest || decision.distanceM < closest.decision.distanceM) {
+      closest = { candidate, decision };
+    }
+  }
+  return {
+    onSite: false,
+    distanceM: closest!.decision.distanceM,
+    chosen: closest!.candidate,
+    reason: closest!.decision.reason,
+  };
+}
