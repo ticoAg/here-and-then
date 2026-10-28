@@ -1,0 +1,145 @@
+{
+  "title": {
+    "note": "Choose a place",
+    "checkIn": "Choose a check-in place",
+    "event": "Choose a place for the event",
+    "photo": "Choose a place for the photo"
+  },
+  "back": "Back",
+  "search": {
+    "label": "Search places",
+    "placeholder": "Search places, pinyin initials work too",
+    "clear": "Clear"
+  },
+  "try": {
+    "label": "Try",
+    "a": "tokyo",
+    "b": "eiffel",
+    "c": "lake"
+  },
+  "auto": {
+    "device": "Detected · from your current location",
+    "at": "Detected · from the chosen position",
+    "use": "Use"
+  },
+  "suggest": {
+    "device": "Closest to you · from your current location",
+    "at": "Closest to the chosen position"
+  },
+  "section": {
+    "nearby": "Nearby",
+    "recent": "Recently used",
+    "found": "{{n}} places found",
+    "foundOne": "{{n}} place found",
+    "none": "Nothing found for \"{{q}}\""
+  },
+  "current": {
+    "label": "Current place",
+    "clear": "Clear place"
+  },
+  "why": {
+    "exact": "same name",
+    "prefix": "name starts with it",
+    "contains": "name contains it",
+    "initials": "pinyin initials",
+    "pinyin": "pinyin",
+    "kana": "kana",
+    "romaji": "romaji",
+    "phoneticContains": "pinyin contains it",
+    "subsequence": "fuzzy match",
+    "remote": "online result"
+  },
+  "create": {
+    "title": "Create \"{{name}}\"",
+    "hintDevice": "Use your current position as a custom place",
+    "hintAt": "Use the chosen position as a custom place",
+    "noPosition": "A position is needed to create a custom place",
+    "failed": "Could not save the place. Try again."
+  },
+  "status": {
+    "searching": "Searching…",
+    "offline": "Offline or the place service is unavailable. Only places saved on this phone are shown.",
+    "noServer": "The place service is not connected. Only places saved on this phone are shown.",
+    "empty": "No places are saved nearby yet. They load when you are online."
+  },
+  "location": {
+    "loading": "Finding your position…",
+    "none": "Your position is not available. These are the places you used recently.",
+    "allow": "Allow location",
+    "denied": "Location is not allowed. These are the places you used recently. You can turn it on in system settings."
+  },
+  "photo": {
+    "none": "Not linked",
+    "pick": "Choose",
+    "change": "Change"
+  },
+  "type": {
+    "attraction": "Attraction",
+    "viewpoint": "Viewpoint",
+    "lake": "Lake",
+    "peak": "Peak",
+    "volcano": "Volcano",
+    "glacier": "Glacier",
+    "waterfall": "Waterfall",
+    "beach": "Beach",
+    "bay": "Bay",
+    "island": "Island",
+    "cliff": "Cliff",
+    "saddle": "Pass",
+    "ridge": "Ridge",
+    "valley": "Valley",
+    "spring": "Spring",
+    "hot_spring": "Hot spring",
+    "cave_entrance": "Cave",
+    "grassland": "Meadow",
+    "wood": "Woods",
+    "water": "Water",
+    "river": "River",
+    "park": "Park",
+    "garden": "Garden",
+    "nature_reserve": "Nature reserve",
+    "museum": "Museum",
+    "gallery": "Gallery",
+    "artwork": "Artwork",
+    "monument": "Monument",
+    "memorial": "Memorial",
+    "castle": "Castle",
+    "ruins": "Ruins",
+    "tower": "Tower",
+    "bridge": "Bridge",
+    "place_of_worship": "Place of worship",
+    "hotel": "Hotel",
+    "hostel": "Hostel",
+    "guest_house": "Guest house",
+    "camp_site": "Campsite",
+    "restaurant": "Restaurant",
+    "cafe": "Cafe",
+    "fast_food": "Fast food",
+    "bar": "Bar",
+    "pub": "Pub",
+    "marketplace": "Market",
+    "supermarket": "Supermarket",
+    "convenience": "Convenience store",
+    "theatre": "Theatre",
+    "cinema": "Cinema",
+    "arts_centre": "Arts centre",
+    "zoo": "Zoo",
+    "theme_park": "Theme park",
+    "aquarium": "Aquarium",
+    "stadium": "Stadium",
+    "university": "University",
+    "library": "Library",
+    "station": "Station",
+    "halt": "Station",
+    "airport": "Airport",
+    "aerodrome": "Airport",
+    "city": "City",
+    "town": "Town",
+    "village": "Village",
+    "hamlet": "Hamlet",
+    "suburb": "Neighbourhood",
+    "quarter": "Neighbourhood",
+    "locality": "Place",
+    "custom": "Custom place"
+  }
+}

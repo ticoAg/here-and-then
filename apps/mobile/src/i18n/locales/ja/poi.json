@@ -1,0 +1,145 @@
+{
+  "title": {
+    "note": "場所を選択",
+    "checkIn": "チェックインの場所を選択",
+    "event": "イベントの場所を選択",
+    "photo": "写真の場所を選択"
+  },
+  "back": "戻る",
+  "search": {
+    "label": "場所を検索",
+    "placeholder": "場所を検索（ピンインの頭文字も使えます）",
+    "clear": "クリア"
+  },
+  "try": {
+    "label": "例",
+    "a": "とうきょう",
+    "b": "toukyou",
+    "c": "タワー"
+  },
+  "auto": {
+    "device": "自動認識 · 現在地から",
+    "at": "自動認識 · 選んだ位置から",
+    "use": "使う"
+  },
+  "suggest": {
+    "device": "いちばん近い場所 · 現在地から",
+    "at": "選んだ位置からいちばん近い場所"
+  },
+  "section": {
+    "nearby": "近く",
+    "recent": "最近使った場所",
+    "found": "{{n}} 件の場所",
+    "foundOne": "{{n}} 件の場所",
+    "none": "「{{q}}」は見つかりません"
+  },
+  "current": {
+    "label": "現在の場所",
+    "clear": "場所を解除"
+  },
+  "why": {
+    "exact": "名前が一致",
+    "prefix": "名前の先頭が一致",
+    "contains": "名前に含まれる",
+    "initials": "ピンインの頭文字",
+    "pinyin": "ピンイン",
+    "kana": "かな",
+    "romaji": "ローマ字",
+    "phoneticContains": "ピンインに含まれる",
+    "subsequence": "あいまい一致",
+    "remote": "オンラインの結果"
+  },
+  "create": {
+    "title": "「{{name}}」を作成",
+    "hintDevice": "現在地をカスタム地点として使う",
+    "hintAt": "選んだ位置をカスタム地点として使う",
+    "noPosition": "カスタム地点の作成には位置が必要です",
+    "failed": "場所を保存できませんでした。もう一度お試しください。"
+  },
+  "status": {
+    "searching": "検索中…",
+    "offline": "オフラインか、場所サービスを利用できません。この端末に保存済みの場所のみ表示しています。",
+    "noServer": "場所サービスに接続していません。この端末に保存済みの場所のみ表示しています。",
+    "empty": "近くに保存済みの場所はまだありません。オンラインになると読み込まれます。"
+  },
+  "location": {
+    "loading": "現在地を取得中…",
+    "none": "現在地を取得できません。最近使った場所を表示しています。",
+    "allow": "位置情報を許可",
+    "denied": "位置情報が許可されていません。最近使った場所を表示しています。システム設定で有効にできます。"
+  },
+  "photo": {
+    "none": "未設定",
+    "pick": "選択",
+    "change": "変更"
+  },
+  "type": {
+    "attraction": "名所",
+    "viewpoint": "展望スポット",
+    "lake": "湖",
+    "peak": "山頂",
+    "volcano": "火山",
+    "glacier": "氷河",
+    "waterfall": "滝",
+    "beach": "ビーチ",
+    "bay": "湾",
+    "island": "島",
+    "cliff": "崖",
+    "saddle": "峠",
+    "ridge": "尾根",
+    "valley": "谷",
+    "spring": "泉",
+    "hot_spring": "温泉",
+    "cave_entrance": "洞窟",
+    "grassland": "草原",
+    "wood": "森",
+    "water": "水域",
+    "river": "川",
+    "park": "公園",
+    "garden": "庭園",
+    "nature_reserve": "自然保護区",
+    "museum": "博物館",
+    "gallery": "美術館",
+    "artwork": "アート作品",
+    "monument": "記念碑",
+    "memorial": "慰霊碑",
+    "castle": "城",
+    "ruins": "遺跡",
+    "tower": "タワー",
+    "bridge": "橋",
+    "place_of_worship": "寺社・教会",
+    "hotel": "ホテル",
+    "hostel": "ホステル",
+    "guest_house": "民宿",
+    "camp_site": "キャンプ場",
+    "restaurant": "レストラン",
+    "cafe": "カフェ",
+    "fast_food": "ファストフード",
+    "bar": "バー",
+    "pub": "パブ",
+    "marketplace": "市場",
+    "supermarket": "スーパー",
+    "convenience": "コンビニ",
+    "theatre": "劇場",
+    "cinema": "映画館",
+    "arts_centre": "アートセンター",
+    "zoo": "動物園",
+    "theme_park": "テーマパーク",
+    "aquarium": "水族館",
+    "stadium": "スタジアム",
+    "university": "大学",
+    "library": "図書館",
+    "station": "駅",
+    "halt": "駅",
+    "airport": "空港",
+    "aerodrome": "空港",
+    "city": "市",
+    "town": "町",
+    "village": "村",
+    "hamlet": "集落",
+    "suburb": "地区",
+    "quarter": "地区",
+    "locality": "場所",
+    "custom": "カスタム地点"
+  }
+}
