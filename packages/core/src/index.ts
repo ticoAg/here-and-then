@@ -1,5 +1,6 @@
 export * from './audio-level';
 export * from './check-in';
+export * from './calendar';
 export * from './cluster';
 export * from './duration';
 export * from './gallery';
@@ -18,6 +19,10 @@ export * from './timeline';
 export * from './track';
 export * from './track-benchmark';
 export * from './trip-day';
+export * from './trip-events';
+export * from './trip-route';
+export * from './trip-suggestions';
+export * from './trip-view';
 export * from './uuid';
 export * from './wav';
 export * from './whisper-models';
