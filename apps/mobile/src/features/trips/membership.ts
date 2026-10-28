@@ -71,7 +71,10 @@ export function refreshTripEvents(tripId: string): void {
   regenerateTripEvents(tripId);
 }
 
-function change(tripId: string, build: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => void) {
+function change(
+  tripId: string,
+  build: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => void,
+) {
   const now = Date.now();
   db.transaction((tx) => {
     build(tx);

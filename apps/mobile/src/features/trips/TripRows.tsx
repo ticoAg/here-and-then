@@ -113,7 +113,12 @@ export const EventCardView = memo(function EventCardView({
         {model.stats ? <MonoText style={styles.stats}>{model.stats}</MonoText> : null}
         {model.excerpt ? (
           <View style={styles.excerpt}>
-            <Ionicons name="document-text-outline" size={14} color={colors.inkSoft} style={{ marginTop: 3 }} />
+            <Ionicons
+              name="document-text-outline"
+              size={14}
+              color={colors.inkSoft}
+              style={{ marginTop: 3 }}
+            />
             <Text numberOfLines={3} style={styles.excerptText}>
               “{model.excerpt}”
             </Text>
@@ -202,7 +207,9 @@ export const TimelineRowView = memo(function TimelineRowView({
           ))}
           {model.moreCount ? (
             <View style={[styles.lineThumb, styles.lineMore]}>
-              <MonoText style={styles.lineMoreText}>{t('line.more', { n: model.moreCount })}</MonoText>
+              <MonoText style={styles.lineMoreText}>
+                {t('line.more', { n: model.moreCount })}
+              </MonoText>
             </View>
           ) : null}
         </View>
@@ -254,7 +261,7 @@ const styles = StyleSheet.create({
   thumbs: { flexDirection: 'row', gap: 4 },
   thumb: { flex: 1, height: 56, borderRadius: radii.chip },
   more: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(19, 23, 20, 0.6)',
     alignItems: 'center',
     justifyContent: 'center',

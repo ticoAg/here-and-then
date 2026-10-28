@@ -25,7 +25,9 @@
   },
   "forgotten": {
     "message": "「{{name}}」已经超过 24 小时没有新记录。要结束旅行模式吗？",
-    "end": "结束旅行"
+    "end": "结束旅行",
+    "confirmTitle": "结束旅行模式？",
+    "confirmMessage": "「{{name}}」会在最后一条记录的时间结束。"
   },
   "suggest": {
     "label": "从相册发现的旅程",
@@ -33,7 +35,8 @@
     "summary": "{{range}} · {{place}} · <num>{{photos}}</num> 张照片 · <num>{{places}}</num> 个地点",
     "create": "创建为旅程",
     "dismiss": "忽略",
-    "defaultName": "{{range}}的旅程"
+    "defaultName": "{{range}}的旅程",
+    "summaryNoPlace": "{{range}} · <num>{{photos}}</num> 张照片 · <num>{{places}}</num> 个地点"
   },
   "past": {
     "title": "过去的旅程",
@@ -67,7 +70,7 @@
     "trackUnsupported": "这个版本暂不支持记录行程轨迹。",
     "battery": "系统的电池优化可能会中断轨迹记录。",
     "batteryAction": "去设置",
-    "trackSkippedTitle": "没有记录轨迹",
+    "trackSkippedTitle": "轨迹记录",
     "trackDenied": "没有定位权限，旅行模式已开始，但不会记录轨迹。",
     "trackFailed": "轨迹记录没能启动，旅行模式已开始，但不会记录轨迹。",
     "visibilityTitle": "默认可见范围",
@@ -94,6 +97,9 @@
     "error": "没能创建旅程，请重试。",
     "datePickerTitle": "选择日期",
     "previousMonth": "上个月",
-    "nextMonth": "下个月"
+    "nextMonth": "下个月",
+    "trackNoNotification": "没有通知权限，轨迹仍在记录，但通知栏不会显示记录提示。",
+    "trackLocationOff": "系统的定位开关是关闭的。打开定位后才会开始记录轨迹。",
+    "fullDate": "{{year}}年{{month}}{{day}}日"
   }
 }

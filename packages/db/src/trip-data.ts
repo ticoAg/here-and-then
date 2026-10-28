@@ -138,16 +138,6 @@ export function poisByIdsQuery(db: SyncSqliteDb, ids: readonly string[]) {
     .where(inArray(pois.id, [...ids]));
 }
 
-/** The recorded route of a trip in time order. */
-export function trackPointsQuery(db: SyncSqliteDb, tripId: string) {
-  const p = trackPoints;
-  return db
-    .select({ t: p.t, lat: p.lat, lng: p.lng, accuracyM: p.accuracy })
-    .from(p)
-    .where(eq(p.tripId, tripId))
-    .orderBy(asc(p.t));
-}
-
 /**
  * The newest sign of life of a trip, as three timestamps (null when there is none), in one row (none for an unknown trip): the newest
  * photo's capture time, the newest note's creation time and the newest track point. The forgotten

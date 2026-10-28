@@ -4,7 +4,6 @@ import {
   events,
   notes,
   photoRecords,
-  trackPoints,
   tripSuggestions,
   trips,
   type NewTrip,
@@ -281,43 +280,6 @@ export function replaceTripEventsQueries(
   }
   queries.push(touchTripQuery(db, args.tripId, args.now));
   return queries;
-}
-
-// ---- track points -------------------------------------------------------------------------------
-
-export type TrackPointWrite = {
-  t: number;
-  lat: number;
-  lng: number;
-  accuracyM: number | null;
-  altitudeM: number | null;
-  speedMps: number | null;
-};
-
-/** Rows per INSERT: 7 values each, kept under the 999 variable limit of older SQLite builds. */
-const TRACK_ROWS_PER_INSERT = 100;
-
-/** Stores recorded points; a point that is already stored (same trip and time) is skipped. */
-export function insertTrackPointsQueries(
-  db: SyncSqliteDb,
-  args: { tripId: string; points: readonly TrackPointWrite[] },
-) {
-  return chunked(args.points, TRACK_ROWS_PER_INSERT).map((rows) =>
-    db
-      .insert(trackPoints)
-      .values(
-        rows.map((p) => ({
-          tripId: args.tripId,
-          t: p.t,
-          lat: p.lat,
-          lng: p.lng,
-          accuracy: p.accuracyM,
-          altitude: p.altitudeM,
-          speed: p.speedMps,
-        })),
-      )
-      .onConflictDoNothing(),
-  );
 }
 
 // ---- suggestions --------------------------------------------------------------------------------

@@ -7,13 +7,12 @@ import {
   autoAssignPhotosQuery,
   decideSuggestionQuery,
   decidedSuggestionsQuery,
-  insertTrackPointsQueries,
+  insertTrackPointsQuery,
   insertTripQuery,
   removeNotesFromTripQueries,
   removePhotosFromTripQueries,
   replaceTripEventsQueries,
   setTripStateQuery,
-  trackPointsQuery,
   tripCandidatePhotosQuery,
   tripEventsQuery,
   tripLastActivityQuery,
@@ -384,12 +383,11 @@ describe('reads', () => {
     db.exec("UPDATE photo_records SET trip_id = 't1'");
     addNote(db, 'n', 70);
     db.exec("UPDATE notes SET trip_id = 't1'");
-    runAll(
+    run(
       db,
-      insertTrackPointsQueries(builder, {
-        tripId: 't1',
-        points: [{ t: 55, lat: 1, lng: 2, accuracyM: null, altitudeM: null, speedMps: null }],
-      }),
+      insertTrackPointsQuery(builder, 't1', [
+        { t: 55, lat: 1, lng: 2, accuracyM: null, altitudeM: null, speedMps: null },
+      ]),
     );
     expect(await read(db, (l) => tripLastActivityQuery(l, 't1'))).toEqual([
       { photoAt: 40, noteAt: 70, trackAt: 55 },
@@ -416,27 +414,7 @@ describe('reads', () => {
   });
 });
 
-describe('track points and suggestions', () => {
-  const point = (t: number) => ({
-    t,
-    lat: 1 + t,
-    lng: 2,
-    accuracyM: 5,
-    altitudeM: null,
-    speedMps: 1,
-  });
-
-  it('stores points once, in chunks, and lists them by time', async () => {
-    const db = setup();
-    addTrip(db, 't1', 'active');
-    const points = Array.from({ length: 250 }, (_, i) => point(1000 - i));
-    runAll(db, insertTrackPointsQueries(builder, { tripId: 't1', points }));
-    runAll(db, insertTrackPointsQueries(builder, { tripId: 't1', points: points.slice(0, 10) }));
-    const stored = await read(db, (l) => trackPointsQuery(l, 't1'));
-    expect(stored).toHaveLength(250);
-    expect(stored[0]).toMatchObject({ t: 751, accuracyM: 5 });
-  });
-
+describe('suggestions', () => {
   it('remembers decided suggestions and lets a decision change', async () => {
     const db = setup();
     addTrip(db, 't1');

@@ -1,10 +1,10 @@
 import {
   decidedSuggestionsQuery,
+  trackPointsQuery,
   events,
   notes,
   photoRecords,
   photoListQuery,
-  trackPointsQuery,
   tripLastActivityQuery,
   type Trip,
 } from '@hereandthen/db';
@@ -14,15 +14,14 @@ import {
   suggestTrips,
   type AlbumPhoto,
   type RouteEvent,
-  type TrackSample,
+  type RouteTrackSample,
   type TripRoute,
   type TripSuggestion,
 } from '@hereandthen/core';
 import { and, count, eq, isNull } from 'drizzle-orm';
 import { useFocusEffect } from 'expo-router';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { InteractionManager } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { db } from '@/db';
 import type { PhotoRef, SourceKind } from '@/platform/media-index';
@@ -63,17 +62,26 @@ export function useTripRoute(
   events: readonly RouteEvent[],
   refreshKey = 0,
 ): TripRoute {
-  const [track, setTrack] = useState<TrackSample[]>([]);
   const tripId = trip?.id;
   const live = trip?.status === 'active';
+  // A trip in progress reads its track again every 30 seconds.
+  const [version, setVersion] = useState(0);
   useEffect(() => {
-    if (!tripId) return;
-    const load = () => setTrack(trackPointsQuery(db, tripId).all());
-    load();
     if (!live) return;
-    const timer = setInterval(load, 30_000);
+    const timer = setInterval(() => setVersion((v) => v + 1), 30_000);
     return () => clearInterval(timer);
-  }, [tripId, live, refreshKey]);
+  }, [live]);
+  const track = useMemo<RouteTrackSample[]>(
+    () =>
+      tripId
+        ? trackPointsQuery(db, tripId)
+            .all()
+            .map((p) => ({ t: p.t, lat: p.lat, lng: p.lng, accuracyM: p.accuracy }))
+        : [],
+    // refreshKey and version only force a new read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tripId, refreshKey, version],
+  );
   const startAt = trip?.startAt ?? null;
   return useMemo(
     () =>
@@ -98,16 +106,14 @@ export function useForgottenTravelMode(
   refreshKey: number,
 ): { forgotten: boolean; lastActivityAt: number | null } {
   const now = useNow();
-  const [last, setLast] = useState<number | null>(null);
   const tripId = trip?.id;
   const startAt = trip?.startAt ?? 0;
-  useEffect(() => {
-    if (!tripId) {
-      setLast(null);
-      return;
-    }
+  const last = useMemo(() => {
+    if (!tripId) return null;
     const row = tripLastActivityQuery(db, tripId).all()[0];
-    setLast(Math.max(startAt, row?.photoAt ?? 0, row?.noteAt ?? 0, row?.trackAt ?? 0));
+    return Math.max(startAt, row?.photoAt ?? 0, row?.noteAt ?? 0, row?.trackAt ?? 0);
+    // refreshKey forces a new read when the screen regains focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tripId, startAt, refreshKey]);
   return {
     forgotten: tripId != null && last != null && isTravelModeForgotten(last, now),
@@ -135,12 +141,10 @@ export function useTripSuggestion(
     list: TripSuggestion[];
     refs: Map<string, PhotoRef>;
   }>({ list: [], refs: new Map() });
-  const rangesKey = ranges.map((r) => `${r.startMs}-${r.endMs}`).join(',');
-  const rangesRef = useRef(ranges);
-  rangesRef.current = ranges;
 
   useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
+    // Let the navigation animation finish before reading the whole index.
+    const timer = setTimeout(() => {
       const rows = photoListQuery(db, { location: 'known' }).all();
       const photos: AlbumPhoto[] = rows.map((r) => ({
         id: r.id,
@@ -151,18 +155,19 @@ export function useTripSuggestion(
         placeName: r.placeName,
       }));
       const list = suggestTrips(photos, {
-        excludeRanges: rangesRef.current,
+        excludeRanges: ranges,
         deviceOffsetMinAt: deviceOffsetMin,
       });
       const wanted = new Set(list.flatMap((s) => s.samplePhotoIds));
       const refs = new Map<string, PhotoRef>();
       for (const r of rows) {
-        if (wanted.has(r.id)) refs.set(r.id, { sourceKind: r.sourceKind as SourceKind, sourceId: r.sourceId });
+        if (wanted.has(r.id))
+          refs.set(r.id, { sourceKind: r.sourceKind as SourceKind, sourceId: r.sourceId });
       }
       setFound({ list, refs });
-    });
-    return () => task.cancel();
-  }, [rangesKey, refreshKey]);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [ranges, refreshKey]);
 
   return useMemo(() => {
     const decidedKeys = new Set(decided.map((d) => d.id));
@@ -186,10 +191,7 @@ export function useTrackRecorderStatus(
   const tripId = trip?.id;
   const watch = trip?.status === 'active' && trip.recordTrack && trackRecorder.isSupported();
   useEffect(() => {
-    if (!tripId || !watch) {
-      setStatus(null);
-      return;
-    }
+    if (!tripId || !watch) return;
     let alive = true;
     const load = () =>
       trackRecorder.getStatus().then(
@@ -203,7 +205,7 @@ export function useTrackRecorderStatus(
       clearInterval(timer);
     };
   }, [tripId, watch, refreshKey]);
-  return status;
+  return watch ? status : null;
 }
 
 export type TripCounts = { photos: number; notes: number; events: number };
