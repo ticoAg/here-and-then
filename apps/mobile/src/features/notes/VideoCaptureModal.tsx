@@ -41,9 +41,12 @@ export function VideoCaptureModal({
 
   useEffect(() => {
     if (!visible) return;
+    // Opening the camera starts a new permission round: the state is reset with it.
+    /* eslint-disable react-hooks/set-state-in-effect */
     setPermission('asking');
     setReady(false);
     setError(null);
+    /* eslint-enable react-hooks/set-state-in-effect */
     let alive = true;
     void requestVideoCapturePermission().then((result) => alive && setPermission(result));
     return () => {
@@ -54,6 +57,7 @@ export function VideoCaptureModal({
   useEffect(() => {
     if (!recording) return;
     const started = Date.now();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setElapsedMs(0);
     const timer = setInterval(() => setElapsedMs(Date.now() - started), 250);
     return () => clearInterval(timer);
@@ -113,9 +117,7 @@ export function VideoCaptureModal({
 
         {permission === 'denied' || permission === 'blocked' || error ? (
           <View style={styles.message}>
-            <Text style={styles.messageText}>
-              {error ?? t('video.permissionDenied')}
-            </Text>
+            <Text style={styles.messageText}>{error ?? t('video.permissionDenied')}</Text>
             {permission === 'blocked' ? (
               <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()}>
                 <Text style={styles.messageLink}>{t('common:openSettings')}</Text>

@@ -44,10 +44,20 @@ export function VideoPanel({
         </View>
       )}
       <View style={styles.buttons}>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={onRecord} style={styles.button}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={onRecord}
+          style={styles.button}
+        >
           <Text style={styles.buttonText}>{video ? t('video.retake') : t('video.record')}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={onChoose} style={styles.button}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={onChoose}
+          style={styles.button}
+        >
           <Text style={styles.buttonText}>{t('video.choose')}</Text>
         </Pressable>
       </View>

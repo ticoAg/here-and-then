@@ -29,7 +29,12 @@ import { MonoText } from '@/ui/MonoText';
 import { Notice } from '@/ui/Notice';
 import { colors, radii, spacing, text } from '@/ui/theme';
 
-import { LevelBars, RecordingPlayback, SpokenLanguageChips, type SpokenLanguage } from './VoicePanel';
+import {
+  LevelBars,
+  RecordingPlayback,
+  SpokenLanguageChips,
+  type SpokenLanguage,
+} from './VoicePanel';
 
 const CLIP_SECONDS = 60;
 const SAMPLE_MS = 200;
@@ -86,9 +91,10 @@ export function S4BenchmarkScreen() {
   const [language, setLanguage] = useState<SpokenLanguage>('zh-Hans');
   const [threads, setThreads] = useState<number>(0);
   const [cold, setCold] = useState(true);
-  const [running, setRunning] = useState<{ phase: 'model' | 'transcribe'; progress: number } | null>(
-    null,
-  );
+  const [running, setRunning] = useState<{
+    phase: 'model' | 'transcribe';
+    progress: number;
+  } | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const abort = useRef<AbortController | null>(null);
@@ -101,6 +107,8 @@ export function S4BenchmarkScreen() {
   }, []);
 
   useEffect(() => {
+    // Reads the models on this device once; the state is the result of that read.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refreshModels();
     return () => abort.current?.abort();
   }, [refreshModels]);
@@ -151,12 +159,14 @@ export function S4BenchmarkScreen() {
     recorder.reset();
     setClip(null);
     const result = await recorder.start(clipUri);
-    if (result !== 'ok') setClipError(t(result === 'denied' ? 'voice.micDenied' : 'voice.micError'));
+    if (result !== 'ok')
+      setClipError(t(result === 'denied' ? 'voice.micDenied' : 'voice.micError'));
   };
 
   // The recorder stops by itself at the limit: take the clip then.
   useEffect(() => {
     if (recorder.state === 'stopped' && recorder.durationMs > 0 && clip?.source !== 'file') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setClip({ uri: clipUri, durationMs: recorder.durationMs, source: 'recorded' });
     }
   }, [recorder.state, recorder.durationMs, clip?.source, clipUri]);
@@ -164,7 +174,9 @@ export function S4BenchmarkScreen() {
   const chooseFile = async () => {
     setClipError(null);
     try {
-      const uri = await mediaFiles.pickFileToCache({ mimeTypes: ['audio/wav', 'audio/x-wav', '*/*'] });
+      const uri = await mediaFiles.pickFileToCache({
+        mimeTypes: ['audio/wav', 'audio/x-wav', '*/*'],
+      });
       if (!uri) return;
       const header = parseWavHeader(mediaFiles.readBytes(uri, 4096) ?? new Uint8Array(0));
       if (!header || header.bitsPerSample !== 16) {
@@ -172,7 +184,11 @@ export function S4BenchmarkScreen() {
         return;
       }
       recorder.reset();
-      setClip({ uri, durationMs: wavDurationMs(header, mediaFiles.sizeOfUri(uri)), source: 'file' });
+      setClip({
+        uri,
+        durationMs: wavDurationMs(header, mediaFiles.sizeOfUri(uri)),
+        source: 'file',
+      });
     } catch (e) {
       setClipError(e instanceof Error ? e.message : String(e));
     }
@@ -328,7 +344,11 @@ export function S4BenchmarkScreen() {
           label={recording ? t('voice.stop') : t('s4.record')}
           onPress={() => void toggleRecording()}
         />
-        <OutlineButton label={t('s4.chooseFile')} onPress={() => void chooseFile()} disabled={recording} />
+        <OutlineButton
+          label={t('s4.chooseFile')}
+          onPress={() => void chooseFile()}
+          disabled={recording}
+        />
         {clipError ? <Notice tone="error">{clipError}</Notice> : null}
         {clip ? (
           <>
@@ -417,13 +437,25 @@ function RunCard({ run }: { run: Run }) {
         {run.cold ? ` · ${t('s4.coldTag')}` : ''}
       </Text>
       <Row label={t('s4.rowClip')} value={seconds(run.clipMs)} />
-      <Row label={t('s4.rowLoad')} value={run.result.loadMs > 0 ? seconds(run.result.loadMs) : '—'} />
+      <Row
+        label={t('s4.rowLoad')}
+        value={run.result.loadMs > 0 ? seconds(run.result.loadMs) : '—'}
+      />
       <Row label={t('s4.rowTranscribe')} value={seconds(run.result.elapsedMs)} strong />
-      <Row label={t('s4.rowTarget')} value={run.result.elapsedMs <= 30_000 ? t('s4.within') : t('s4.over')} />
+      <Row
+        label={t('s4.rowTarget')}
+        value={run.result.elapsedMs <= 30_000 ? t('s4.within') : t('s4.over')}
+      />
       <Row label={t('s4.rowRtf')} value={factor == null ? '—' : factor.toFixed(2)} />
       <Row label={t('s4.rowDetected')} value={run.result.language} />
-      <Row label={t('s4.rowThreads')} value={run.threads === 0 ? t('s4.threadsAuto') : String(run.threads)} />
-      <Row label={t('s4.rowFile')} value={run.sizeOnDeviceBytes ? mibText(run.sizeOnDeviceBytes) : '—'} />
+      <Row
+        label={t('s4.rowThreads')}
+        value={run.threads === 0 ? t('s4.threadsAuto') : String(run.threads)}
+      />
+      <Row
+        label={t('s4.rowFile')}
+        value={run.sizeOnDeviceBytes ? mibText(run.sizeOnDeviceBytes) : '—'}
+      />
       <Row label={t('s4.rowRssBefore')} value={mb(run.rssBeforeKb)} />
       <Row label={t('s4.rowRssPeak')} value={mb(run.rssPeakKb)} strong />
       <Row label={t('s4.rowRssAfter')} value={mb(run.rssAfterKb)} />
@@ -463,22 +495,24 @@ function report(runs: readonly Run[]): string {
     'vmhwm_mb',
     'file_mib',
   ].join('\t');
-  const lines = [...runs].reverse().map((r) =>
-    [
-      r.modelId,
-      r.asked,
-      r.result.language,
-      r.threads === 0 ? 'auto' : r.threads,
-      r.cold ? 'cold' : 'warm',
-      (r.clipMs / 1000).toFixed(1),
-      (r.result.loadMs / 1000).toFixed(2),
-      (r.result.elapsedMs / 1000).toFixed(2),
-      realTimeFactor(r.result.elapsedMs, r.clipMs)?.toFixed(2) ?? '',
-      r.rssPeakKb == null ? '' : (r.rssPeakKb / 1024).toFixed(0),
-      r.hwmKb == null ? '' : (r.hwmKb / 1024).toFixed(0),
-      r.sizeOnDeviceBytes ? (r.sizeOnDeviceBytes / MIB).toFixed(0) : '',
-    ].join('\t'),
-  );
+  const lines = [...runs]
+    .reverse()
+    .map((r) =>
+      [
+        r.modelId,
+        r.asked,
+        r.result.language,
+        r.threads === 0 ? 'auto' : r.threads,
+        r.cold ? 'cold' : 'warm',
+        (r.clipMs / 1000).toFixed(1),
+        (r.result.loadMs / 1000).toFixed(2),
+        (r.result.elapsedMs / 1000).toFixed(2),
+        realTimeFactor(r.result.elapsedMs, r.clipMs)?.toFixed(2) ?? '',
+        r.rssPeakKb == null ? '' : (r.rssPeakKb / 1024).toFixed(0),
+        r.hwmKb == null ? '' : (r.hwmKb / 1024).toFixed(0),
+        r.sizeOnDeviceBytes ? (r.sizeOnDeviceBytes / MIB).toFixed(0) : '',
+      ].join('\t'),
+    );
   return [header, ...lines].join('\n');
 }
 

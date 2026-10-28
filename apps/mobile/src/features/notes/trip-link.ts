@@ -1,15 +1,21 @@
 import { initialTripChoice, type NoteTripChoice } from '@hereandthen/core';
 
-// SEAM 2 of 2 with the trips feature (issue #18): how a new note gets into a trip, and what must
-// happen after a note changed a trip's membership. The membership rules are in the schema notes of
-// `trips` and in `@hereandthen/core` (`note-membership.ts`); the trips feature is building its own
-// assignment helper in parallel. To wire it up, replace the bodies below with calls to it.
+import {
+  addNotesToTrip,
+  refreshTripEvents,
+  removeNotesFromTrip,
+} from '@/features/trips/membership';
+
+// The notes feature's side of trip membership. The rules live in the schema notes of `trips`, in
+// `@hereandthen/core` (`note-membership.ts`, used by the form) and in the trips feature
+// (`features/trips/membership.ts`, which writes the membership of stored notes and regenerates
+// the derived events and route).
 
 /**
  * The trip a new note starts in. A trip named by the caller (the note is opened from a trip card)
- * is a manual member; otherwise the active trip, as an automatic member. Notes and check-ins
- * always join the active trip (issue #18); a note that is removed from the trip in the form is
- * saved with `excludedTripId`, which keeps automatic assignment from bringing it back.
+ * is a manual member; otherwise the active trip, as an automatic member. A note that is removed
+ * from the trip in the form is saved with `excludedTripId`, which keeps automatic assignment from
+ * bringing it back.
  */
 export function resolveNoteTrip(args: {
   requestedTripId: string | null;
@@ -18,16 +24,18 @@ export function resolveNoteTrip(args: {
   return initialTripChoice(args);
 }
 
-/**
- * Called after a note was written or its trip membership changed, with the trip it was in and the
- * trip it left (either may be null). The events of a trip are derived data that is regenerated
- * after membership changes (docs/tech-stack.md 3.2); until the trips feature offers that, nothing
- * happens here and the trips screens regenerate when they open.
- */
-export function afterNoteTripChanged(change: {
-  noteId: string;
-  joinedTripId: string | null;
-  leftTripId: string | null;
-}): void {
-  void change;
+/** A note was created or edited (position, place, check-in): its trip's events follow. */
+export function afterNoteChanged(tripId: string | null): void {
+  if (tripId) refreshTripEvents(tripId);
+}
+
+/** 加入旅程 for a stored note (manual; may take it from another trip). */
+export function putNoteInTrip(noteId: string, tripId: string, leftTripId: string | null): void {
+  addNotesToTrip(tripId, [noteId]);
+  if (leftTripId && leftTripId !== tripId) refreshTripEvents(leftTripId);
+}
+
+/** 移出旅程 for a stored note: it is not auto-assigned to that trip again. */
+export function takeNoteOutOfTrip(noteId: string, tripId: string): void {
+  removeNotesFromTrip(tripId, [noteId]);
 }

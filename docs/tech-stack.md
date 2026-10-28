@@ -86,12 +86,26 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 相册只读索引 | **自写模块 `media-index`**。Android 用 MediaStore、`ContentResolver.loadThumbnail`、`androidx.exifinterface`；iOS 以后用 PhotoKit 和 ImageIO | 没有成熟组件能高效地批量读取 GPS 和 GPSImgDirection。只依赖 AOSP |
 | 相册授权 | 在 `media-index` 中处理 | 归一化为 `full`、`limited`、`denied`、`notDetermined`；Android 14+ 的部分授权对应 `limited` |
 | 本地文件夹 | 自写模块（同属 `media-index`）。Android 用 SAF：`ACTION_OPEN_DOCUMENT_TREE` 选目录，`takePersistableUriPermission` 只申请读权限并跨重启保留；用 `DocumentsContract` 遍历目录，用 ExifInterface 从文档流读取 EXIF（SAF 不对 GPS 做脱敏）；iOS 以后用 security-scoped bookmark | 文件夹照片的 `sourceId` 是 `<provider authority>/<document id>`，不是 URI；每次全量遍历，用 `size:lastModified` 指纹跳过未变化文件的 EXIF 读取 |
-| 拍照与扫码 | expo-camera | 同时负责扫描 P2P 二维码 |
-| 选择照片 | expo-image-picker | 用于随手记的图文 |
-| 录音 | expo-audio | — |
-| 视频 | expo-video（播放）；拍摄用 expo-camera | — |
-| 语音转写 | whisper.rn（在本机运行 whisper.cpp），多语言模型按需从 R2 下载 | 不依赖云服务，离线可用；以后也直接支持 iOS |
+| 拍照与扫码 | expo-camera 58.0.13 | 同时负责扫描 P2P 二维码。M2 用它拍视频（`platform/video/`：`VideoCaptureView`，全屏拍摄界面在 `features/notes`），需要相机和麦克风权限，权限在进入拍摄界面时才询问 |
+| 选择照片和视频 | expo-image-picker 58.0.10 | 用于随手记的图文和视频（`platform/media-picker/`）。Android 用系统照片选择器，不需要存储权限；返回的 `assetId` 是 MediaStore 的 `_ID`，用来对上索引中的照片 |
+| 录音 | expo-audio 58.0.10 | `platform/audio/`。录音不用 `AudioRecorder`：Android 的 MediaRecorder 不能输出 PCM，而 whisper.cpp 只读 PCM WAV。改用 expo-audio 的 `AudioStream`（`AudioRecord` 采集 16 kHz 单声道 16 位 PCM）并把它写成 WAV：同一路采样也给出电平条和时长。继续录音是向同一个 WAV 文件追加。播放用 `useAudioPlayer` |
+| 视频 | expo-video 58.0.12（播放和取帧）；拍摄用 expo-camera | `platform/video/`。`VideoPlayer.generateThumbnailsAsync` 返回内存中的图片引用，不是文件 |
+| 视频缩略图落盘 | expo-image-manipulator 58.0.15 | 不在原先的选型里：把 expo-video 的缩略图引用写成 JPEG 文件，存入 `notes.media_thumb_ref`。Expo 官方，MIT，随 SDK 发布，Android 和 iOS 通用。取舍：不引入它，缩略图就只能在显示时现取，事件卡片等列表不能用文件 |
+| 应用文件 | expo-file-system 58.0.12 | 不在原先的选型里：媒体放进文档目录（`platform/media-files/`，路径相对于文档目录），模型下载带进度，读取 `/proc/self/status`。Expo 官方，MIT |
+| 语音转写 | whisper.rn 0.7.4（在本机运行 whisper.cpp），多语言模型按需从 R2 下载 | 不依赖云服务，离线可用；以后也直接支持 iOS。见下面「语音转写」 |
 | 二维码显示 | react-native-qrcode-svg | — |
+
+**随手记与打卡（M2，issue #21）的决定。**
+
+- *图文*：「刚拍的」是索引中最近 6 小时拍摄的照片（`recentPhotosQuery`，随索引实时更新）。切到图文页时做一次增量扫描，让刚拍的照片进入索引。从相册选择的照片用 `assetId` 对上索引（`photoByMediaStoreIdQuery`）；还不在索引里就先扫描一次再对一次；仍然不在的（不在已授权的部分、或不是相册里的照片）不附上，并告诉用户有几张——随手记通过 `note_photos` 链接 `photo_records`，没有索引记录就没有可链接的对象。每条最多 9 张（数据库允许 20）。
+- *视频*：拍摄和选择的文件都移入文档目录 `notes/<noteId>/video-<时间戳>.mp4`，缩略图 `thumb-<时间戳>.jpg`；`media_ref`、`media_thumb_ref` 是相对路径，`duration_ms` 取自播放器。拍摄上限 5 分钟。放弃或取消时整个 `notes/<noteId>/` 一并删除。
+- *语音*：16 kHz 单声道 16 位 PCM WAV（约 1.9 MB/分钟），上限 10 分钟。转写文字存 `notes.transcript`，可编辑，语言存 `transcript_lang`；录音保留。
+- *实地判定*（`packages/core` 的 `decideOnSite`、`evaluateCheckIn`）：位置在 POI 点 100 m 以内；设备定位在保存时不超过 2 分钟、精度半径不超过 100 m、不是模拟定位（`mocked`）；照片 GPS 只认原图 EXIF（不认用户修正的位置），拍摄时间在保存前 30 分钟以内。设备定位优先，不满足再看照片。结果存在 `check_in`、`on_site`、`check_in_distance_m`，位置存在 `lat`/`lng`/`location_source`/`location_accuracy_m`。保存打卡时定位超过 90 秒会重新定位。模拟定位的位置不会存入随手记。事后更换地点时，只有来源是设备定位的打卡会重新判定，照片来源的不再带「实地」。这只是弱防作弊：EXIF 可以改，`mocked` 只是系统标志；公开打卡的校验留到 M3 在 Worker 里做。
+- *离线*：保存从不等待网络。有位置、没有地点、没有得到确定答案（`matchPoi` 的 `remote` 不是 `ok` 且没有高置信度匹配）时保存 `poi_match_pending`；App 启动、回到前台、前台每 5 分钟由 `pending-poi.ts` 补全匹配（查询用部分索引 `notes_poi_pending`）。没有网络状态库，所以用定时重试。
+- *旅程*：新记录取 `useActiveTrip()`（`trip_source = 'auto'`）；从旅程页打开则是手动。表单里的 ✕ 把旅程记入 `excluded_trip_id`。已保存记录的加入和移出走 `features/trips/membership` 的 `addNotesToTrip`/`removeNotesFromTrip`，创建和修改后调用 `refreshTripEvents`。`storage_state` 取旅程的 `default_visibility`，在 M2 只显示。
+
+**语音转写（whisper.rn，issue #5 的 S4 工具）。** `platform/transcriber/` 提供 `ensureModel`/`transcribe`，模型清单在 `packages/core` 的 `whisper-models.ts`（tiny、base、small，各有完整和 q5_1 量化两种，文件名同 Hugging Face 上的 `ggerganov/whisper.cpp`）。下载地址是 `AppConfig.modelBaseUrl`（构建变量 `EXPO_PUBLIC_MODEL_BASE_URL`），R2 桶里放同名的 `ggml-<模型>.bin`；没有配置时转写报「未配置」，不会失败；S4 页可以临时填一个地址。下载先写 `.part` 文件，校验大小后改名，所以中断不会留下半个模型。模型加载后 60 秒无使用就释放。转写要求 WAV 16 位 PCM（whisper.rn 不解码 mp3、m4a）。简体中文时给 whisper 一句简体中文的提示词，避免输出繁体（尚未在真机验证）。默认模型 `base` 只是占位，S4 在真机上跑过之后再定。内存峰值读 `/proc/self/status` 的 `VmRSS`/`VmHWM`，是否能读到要在真机上确认，读不到时用 `adb shell dumpsys meminfo`。
+whisper.rn 没有 config plugin，也不需要：它由 autolinking 接入，CMake 编译 whisper.cpp（`expo prebuild` 已确认会链接它）。它依赖的 `safe-buffer` 要 `require('buffer')`，React Native 没有这个模块，而 npm 的 `buffer` 自 2023 年起没有发布（不满足第 8 节第 4 条），所以 `metro.config.js` 把 `buffer` 指向 `platform/transcriber/buffer-shim.js`（只含 safe-buffer 要找的几个静态方法；whisper.rn 只在 `transcribeData` 里用 Buffer，App 不调用它）。whisper.rn 的 `exports` 没有 `.`，TypeScript 会去检查它的 `.ts` 源码，所以适配器自己声明用到的那一小部分类型，用 `require('whisper.rn/index')` 加载。
 
 Android 读取照片的要求：
 
@@ -195,8 +209,8 @@ M2 的能力接口已经建好，各占 `src/platform/` 下的一个目录，目
 | `LocationProvider` | `platform/location/` | expo-location（见 3.5） |
 | `TrackRecorder` | `platform/track-recorder/` | `track-recorder` 模块的适配器（见 3.5）；没有原生模块时 `isSupported()` 为假 |
 | `PoiProvider` | `platform/poi-provider/` | 空实现，由 Worker 代理的客户端替换 `adapter.ts` |
-| `Transcriber` | `platform/transcriber/` | 空实现，由 whisper.rn 适配器替换 `adapter.ts` |
-| `AppConfig` | `platform/app-config.ts` | `appConfig`：环境（`EXPO_PUBLIC_APP_ENV`，默认由 `__DEV__` 决定）、`apiBaseUrl`（`EXPO_PUBLIC_API_BASE_URL`；开发环境默认 `http://10.0.2.2:8787`，即模拟器访问本机 `wrangler dev`；正式环境没有默认值，要在 EAS 构建配置里设置，因为 Workers 的域名在 Cloudflare 账号部署之后才存在）、功能开关 `remotePoi`（无 API 地址时关闭）、`trackRecording`、`transcription`、`locationFrameworkOnly`；`apiUrl(path)` 拼接地址 |
+| `Transcriber` | `platform/transcriber/` | whisper.rn（见 3.3） |
+| `AppConfig` | `platform/app-config.ts` | `appConfig`：环境（`EXPO_PUBLIC_APP_ENV`，默认由 `__DEV__` 决定）、`apiBaseUrl`（`EXPO_PUBLIC_API_BASE_URL`；开发环境默认 `http://10.0.2.2:8787`，即模拟器访问本机 `wrangler dev`；正式环境没有默认值，要在 EAS 构建配置里设置，因为 Workers 的域名在 Cloudflare 账号部署之后才存在）、`modelBaseUrl`（`EXPO_PUBLIC_MODEL_BASE_URL`，语音模型在 R2 上的位置，没有默认值）、功能开关 `remotePoi`（无 API 地址时关闭）、`trackRecording`、`transcription`、`locationFrameworkOnly`；`apiUrl(path)` 拼接地址 |
 
 功能层只依赖接口，并在用前调用 `isSupported()`；换实现只改对应的 `adapter.ts`。
 

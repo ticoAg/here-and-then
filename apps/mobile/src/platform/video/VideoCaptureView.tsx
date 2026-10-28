@@ -1,18 +1,15 @@
 import { Camera, CameraView } from 'expo-camera';
 import { forwardRef, useImperativeHandle, useRef } from 'react';
 
-import type {
-  VideoCaptureHandle,
-  VideoCapturePermission,
-  VideoCaptureViewProps,
-} from './types';
+import type { VideoCaptureHandle, VideoCapturePermission, VideoCaptureViewProps } from './types';
 
 /** Asks for the camera and the microphone (video has sound). */
 export async function requestVideoCapturePermission(): Promise<VideoCapturePermission> {
   const camera = await Camera.requestCameraPermissionsAsync();
   const microphone = await Camera.requestMicrophonePermissionsAsync();
   if (camera.granted && microphone.granted) return 'granted';
-  const canAskAgain = (camera.granted || camera.canAskAgain) && (microphone.granted || microphone.canAskAgain);
+  const canAskAgain =
+    (camera.granted || camera.canAskAgain) && (microphone.granted || microphone.canAskAgain);
   return canAskAgain ? 'denied' : 'blocked';
 }
 
