@@ -11,13 +11,13 @@ export default tseslint.config(
       '**/build/**',
       '**/.expo/**',
       '**/.wrangler/**',
-      'apps/mobile/android/**',
+      'apps/mobile/**', // linted by its own Expo config
       '**/drizzle/**',
-      'apps/mobile/modules/**/android/**',
     ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { languageOptions: { globals: { ...globals.node } } },
+  { files: ['**/*.{js,cjs}'], rules: { '@typescript-eslint/no-require-imports': 'off' } },
   prettier,
 );

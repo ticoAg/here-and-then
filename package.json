@@ -8,7 +8,7 @@
   "scripts": {
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
     "test": "pnpm -r run test",
-    "lint": "eslint .",
+    "lint": "eslint . && pnpm --filter @hereandthen/mobile lint",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -16,7 +16,6 @@
     "@eslint/js": "^9.39.0",
     "eslint": "^9.39.0",
     "eslint-config-prettier": "^10.1.0",
-    "eslint-config-expo": "~58.0.4",
     "globals": "^16.0.0",
     "prettier": "^3.9.0",
     "typescript": "~6.0.3",
