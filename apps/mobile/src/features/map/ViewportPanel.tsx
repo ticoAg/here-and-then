@@ -84,7 +84,7 @@ export function ViewportPanel({
               onPress={() => onOpenPhoto(p.id)}
               style={styles.cell}
             >
-              <PhotoThumb photo={p.source} requestPx={192} style={StyleSheet.absoluteFill}>
+              <PhotoThumb photo={p.source} style={StyleSheet.absoluteFill}>
                 <View style={styles.degBadge}>
                   <MonoText style={styles.degText}>
                     {p.headingDeg != null

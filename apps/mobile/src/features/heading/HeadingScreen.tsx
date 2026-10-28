@@ -4,16 +4,9 @@ import { photoListQuery, photosInBboxQuery } from '@hereandthen/db';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo, useState } from 'react';
+import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import { Trans, useTranslation } from 'react-i18next';
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-  type ListRenderItemInfo,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -28,6 +21,7 @@ import { colors, radii, spacing, text } from '@/ui/theme';
 import { Compass } from './Compass';
 
 const COLUMNS = 4;
+/** Space between cells; FlashList has no column gap, so each cell pads itself by half. */
 const GAP = 6;
 /** The fix screen takes its photos in the URL, so the list handed to it is capped. */
 const MAX_FIX_IDS = 200;
@@ -86,7 +80,7 @@ export function HeadingScreen() {
     [rows],
   );
 
-  const cell = Math.floor((width - spacing.gutter * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
+  const cell = Math.floor((width - spacing.gutter * 2) / COLUMNS - GAP);
   const place = rows.find((r) => r.placeName)?.placeName;
 
   const selectedName = selected == null ? '' : t(`sectors.${HEADING_SECTORS[selected]}`);
@@ -97,11 +91,9 @@ export function HeadingScreen() {
     return (
       <Pressable
         accessibilityRole="imagebutton"
-        accessibilityLabel={
-          deg == null ? t('photo.unknown') : t('photo.known', { deg })
-        }
+        accessibilityLabel={deg == null ? t('photo.unknown') : t('photo.known', { deg })}
         onPress={() => router.push(routes.photo(item.id))}
-        style={{ width: cell, height: 84 }}
+        style={{ margin: GAP / 2, width: cell, height: 84 }}
       >
         <PhotoThumb
           photo={{ sourceKind: item.sourceKind, sourceId: item.sourceId }}
@@ -118,7 +110,7 @@ export function HeadingScreen() {
   }
 
   const header = (
-    <View style={{ gap: spacing.md }}>
+    <View style={{ gap: spacing.md, marginHorizontal: GAP / 2, marginBottom: GAP }}>
       <View style={styles.bar}>
         <Pressable
           accessibilityRole="button"
@@ -196,19 +188,16 @@ export function HeadingScreen() {
 
   return (
     <View style={styles.screen}>
-      <FlatList
+      <FlashList
         data={inSector}
         keyExtractor={(r) => r.id}
         renderItem={renderItem}
         numColumns={COLUMNS}
-        columnWrapperStyle={{ gap: GAP }}
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 },
         ]}
-        ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
         ListHeaderComponent={header}
-        ListHeaderComponentStyle={{ marginBottom: GAP }}
         ListEmptyComponent={
           <Text style={[text.small, styles.empty]}>
             {knownCount === 0 ? t('empty.none') : t('empty.sector')}
@@ -216,7 +205,7 @@ export function HeadingScreen() {
         }
         ListFooterComponent={
           stats.unknown > 0 ? (
-            <View style={styles.unknownNotice}>
+            <View style={[styles.unknownNotice, { marginHorizontal: GAP / 2 }]}>
               <Svg width={18} height={18} viewBox="0 0 24 24">
                 <Circle
                   cx={12}
@@ -227,7 +216,14 @@ export function HeadingScreen() {
                   strokeWidth={1.5}
                   strokeDasharray="3 2.5"
                 />
-                <Circle cx={12} cy={12} r={4.5} fill="#FFFFFF" stroke={colors.ink} strokeWidth={1.75} />
+                <Circle
+                  cx={12}
+                  cy={12}
+                  r={4.5}
+                  fill="#FFFFFF"
+                  stroke={colors.ink}
+                  strokeWidth={1.75}
+                />
               </Svg>
               <Text style={[text.small, { flex: 1 }]}>
                 {tCount(t, 'unknown.notice', stats.unknown, { n: formatNumber(stats.unknown) })}
@@ -249,7 +245,7 @@ export function HeadingScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.ground },
-  content: { paddingHorizontal: spacing.gutter },
+  content: { paddingHorizontal: spacing.gutter - GAP / 2 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',

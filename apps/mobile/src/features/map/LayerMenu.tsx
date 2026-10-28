@@ -16,7 +16,9 @@ import { colors, radii, text } from '@/ui/theme';
 export type HeadingCounts = { all: number; known: number; unknown: number };
 
 function Backdrop(props: BottomSheetBackdropProps) {
-  return <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.16} />;
+  return (
+    <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.16} />
+  );
 }
 
 function Radio({ on }: { on: boolean }) {
