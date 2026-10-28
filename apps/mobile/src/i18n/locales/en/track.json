@@ -1,0 +1,172 @@
+{
+  "notification": {
+    "title": "Recording your route",
+    "text": "HereAndThen is recording the route of this trip."
+  },
+  "s5": {
+    "screenTitle": "S5: track recorder",
+    "unsupported": "The track-recorder native module is not part of this build.",
+    "intro": "Records a test route in the foreground service without a trip. Nothing is written to your trips. Start it with the screen on, then use the phone normally for hours; come back and read the numbers. Target: 8 hours without the system killing the service, with no background location permission.",
+    "section": {
+      "setup": "Setup",
+      "run": "Test run",
+      "result": "Numbers",
+      "gaps": "Gaps",
+      "battery": "Battery"
+    },
+    "interval": "Point interval",
+    "gapThreshold": "Report gaps longer than",
+    "seconds": "{{n}} s",
+    "minutes": "{{n}} min",
+    "start": "Start test recording",
+    "stop": "Stop test recording",
+    "clear": "Clear results",
+    "share": "Share results as text",
+    "state": {
+      "idle": "Not recording",
+      "recording": "Recording",
+      "interrupted": "Interrupted: the service is not running although it should be. Probably killed by the system."
+    },
+    "resume": "Resume recording",
+    "row": {
+      "state": "State",
+      "started": "Started",
+      "elapsed": "Elapsed",
+      "points": "Points recorded",
+      "pointsPerHour": "Points per hour",
+      "lastPoint": "Last point",
+      "silence": "Silence since the last point",
+      "firstFix": "Time to first point",
+      "maxGap": "Longest gap between points",
+      "gapCount": "Gaps over {{n}} min",
+      "restarts": "Restarts by the system",
+      "batteryStart": "Battery at start",
+      "batteryNow": "Battery now",
+      "drain": "Battery use",
+      "optimization": "Battery optimization",
+      "notifications": "Notifications"
+    },
+    "value": {
+      "none": "none",
+      "unknown": "unknown",
+      "perHour": "{{value}} %/h",
+      "percent": "{{value}} %",
+      "ago": "{{time}} ago",
+      "gapEntry": "{{from}} to {{to}} ({{duration}})",
+      "exempt": "Not restricted",
+      "optimized": "Optimized by the system",
+      "allowed": "Allowed",
+      "blocked": "Blocked"
+    },
+    "warn": {
+      "denied": "Location permission is needed to record. Allow it and try again.",
+      "locationOff": "The system location switch is off. Recording will start delivering points once it is on.",
+      "notifications": "Notifications are blocked: the service still runs, but its notification is hidden.",
+      "charging": "The phone was charging during this run, so the battery use figure is not meaningful.",
+      "optimized": "Battery optimization is on for this app; the system may stop the service. Open the instructions for this phone before a long run.",
+      "failed": "Could not start: {{message}}",
+      "silent": "No point for longer than the gap limit: the service may have been killed."
+    },
+    "openBattery": "Open battery settings",
+    "openGuide": "Instructions for this phone",
+    "export": {
+      "title": "HereAndThen S5 track recorder",
+      "device": "Device",
+      "interval": "Interval: {{value}}",
+      "end": "End"
+    },
+    "note": "Record the result in docs/tech-stack.md section 9 (S5) yourself: this screen only measures. Charging distorts the battery figure; unplug the phone for the run. A phone standing still records one point every 5 minutes, so keep the gap limit above that."
+  },
+  "guide": {
+    "title": "Keep recording in the background",
+    "intro": "Some phones stop apps that are not in front to save battery, which would cut the route short. Allow HereAndThen to keep running and the recording continues with the screen off.",
+    "status": {
+      "exempt": "Battery optimization is off for HereAndThen. Nothing more to do here.",
+      "optimized": "Battery optimization is on for HereAndThen. Recording may be stopped by the system.",
+      "unknown": "This phone does not say whether battery optimization is on."
+    },
+    "openSettings": "Open battery settings",
+    "openSettingsHint": "Opens the list of apps. Find HereAndThen and set it to Not optimized.",
+    "brandLabel": "Your phone",
+    "brandDetected": "Detected",
+    "menuNote": "Menu names differ between system versions. If you cannot find an item, search Settings for \"battery\" or \"autostart\".",
+    "brands": {
+      "xiaomi": {
+        "name": "Xiaomi / Redmi / POCO",
+        "system": "HyperOS, MIUI",
+        "steps": [
+          "Open Settings > Apps > Manage apps > HereAndThen > Battery saver and choose No restrictions.",
+          "On the same page turn on Autostart.",
+          "In the recent apps view, pull down or long-press the HereAndThen card and tap the lock icon, so that Clear all does not end it.",
+          "Turn off Battery saver while you record a trip."
+        ]
+      },
+      "huawei": {
+        "name": "Huawei / Honor",
+        "system": "HarmonyOS, EMUI, Magic UI",
+        "steps": [
+          "Open Settings > Apps > App launch (or Settings > Battery > App launch) and find HereAndThen.",
+          "Switch off Manage automatically, then turn on Auto-launch, Secondary launch and Run in background.",
+          "In the recent apps view, pull down the HereAndThen card to lock it.",
+          "Turn off Power saving mode while you record a trip."
+        ]
+      },
+      "oppo": {
+        "name": "OPPO / realme",
+        "system": "ColorOS, realme UI",
+        "steps": [
+          "Open Settings > Battery > More settings (or App battery management) > HereAndThen. Turn on Allow background activity and turn off Optimize battery usage.",
+          "Open Settings > Apps > App management > HereAndThen > Permissions (or Autostart) and allow auto-launch.",
+          "In the recent apps view, pull down the card (or open its menu) and lock the app.",
+          "Turn off Power saving mode while you record a trip."
+        ]
+      },
+      "vivo": {
+        "name": "vivo / iQOO",
+        "system": "OriginOS, Funtouch OS",
+        "steps": [
+          "Open Settings > Battery > Background power consumption management > HereAndThen and choose Allow high background power consumption.",
+          "Open Settings > Apps & permissions > Permission management > Autostart and turn on HereAndThen.",
+          "In the recent apps view, pull down the card to lock the app.",
+          "Turn off Power saving mode while you record a trip."
+        ]
+      },
+      "samsung": {
+        "name": "Samsung",
+        "system": "One UI",
+        "steps": [
+          "Open Settings > Battery > Background usage limits.",
+          "Turn off Put unused apps to sleep, and add HereAndThen to Never sleeping apps.",
+          "Open Settings > Apps > HereAndThen > Battery and choose Unrestricted.",
+          "In the recent apps view, tap the HereAndThen icon and choose Keep open."
+        ]
+      },
+      "oneplus": {
+        "name": "OnePlus",
+        "system": "OxygenOS, ColorOS",
+        "steps": [
+          "Open Settings > Battery > Battery optimization > HereAndThen > Don't optimize.",
+          "Open Settings > Apps > App management > HereAndThen > Battery usage and allow background activity.",
+          "If the app settings have an Auto-launch item, turn it on too.",
+          "In the recent apps view, pull down the card (or open its menu) and lock the app."
+        ]
+      },
+      "generic": {
+        "name": "Pixel and other Android",
+        "system": "Stock Android",
+        "steps": [
+          "Open Settings > Apps > HereAndThen > App battery usage (or Battery) and choose Unrestricted.",
+          "Or use the button above: it opens the list of apps. Find HereAndThen and set it to Not optimized.",
+          "Keep notifications for HereAndThen on: the recording notification has to stay visible."
+        ]
+      }
+    },
+    "commonTitle": "For every phone",
+    "common": [
+      "Start recording inside the app, with the screen on. Android only lets an app begin location recording while it is in front.",
+      "Do not swipe away the recording notification, and do not use cleaner or booster apps on HereAndThen.",
+      "Keep Location switched on and allow it for HereAndThen. Background location is not needed.",
+      "If the route has holes after a long trip, repeat the steps for your phone and try again."
+    ]
+  }
+}

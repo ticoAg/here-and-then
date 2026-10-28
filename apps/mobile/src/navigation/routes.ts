@@ -23,6 +23,7 @@ import type { Href } from 'expo-router';
  * | `/note/[id]`             | app/note/[id].tsx         | notes (#21)          | `id`: notes.id                      |
  * | `/poi/pick` (modal)      | app/poi/pick.tsx          | poi (#22)            | `lat?`, `lng?`, `purpose`, `requestId`, `poiId?` |
  * | `/me/s4`, `/me/s5`, `/me/s7` | app/(tabs)/me/s*.tsx  | notes, track, poi    | none (benchmark screens, linked from 我的) |
+ * | `/track/battery-guide`   | app/track/battery-guide.tsx | track (#19)        | none (battery optimization guide)   |
  *
  * The gallery's filter params come from the "view deleted" link on a source card in 我的:
  * - `sourceId`: `sources.id`. Only photos of this source.
@@ -219,6 +220,8 @@ export const routes = {
       poiId: params.poiId,
     }),
   }),
+  /** How to keep the app alive in the background, per phone brand. Link it from the "record the route" flow. */
+  batteryGuide: '/track/battery-guide' as Href,
   benchmarkS4: '/me/s4' as Href,
   benchmarkS5: '/me/s5' as Href,
   benchmarkS7: '/me/s7' as Href,
