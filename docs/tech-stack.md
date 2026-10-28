@@ -51,8 +51,8 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 状态 | 本地数据用 Drizzle `useLiveQuery`；服务端数据用 TanStack Query；纯界面状态用 Zustand | 不引入 Redux |
 | 动画和手势 | react-native-reanimated、react-native-gesture-handler | — |
 | 底部面板 | @gorhom/bottom-sheet | 地图底部面板、图层与筛选菜单 |
-| 列表 | @shopify/flash-list | 图库网格、时间轴、事件列表 |
-| 图片 | expo-image | 支持 `content://`（Android）和以后的 `ph://`（iOS），带磁盘缓存 |
+| 列表 | @shopify/flash-list（2.x，仅新架构） | 图库网格、时间轴、事件列表。M1 已接入：图库和时间轴把分组结果拍平成一维列表（月份标题、一行四格、日期标题），长的一天也能虚拟化 |
+| 图片 | expo-image | 支持 `content://`（Android）和以后的 `ph://`（iOS），带磁盘缓存。M1 已接入：缩略图 URI 来自 `mediaIndex.getThumbnailUri`（256 px），`features/gallery/thumbnails.ts` 限制同时请求数（4 个，后请求的先处理）、格子滑出屏幕时撤回请求，并在内存中记住已解析的 URI（LRU，4000 条） |
 | 国际化 | i18next + react-i18next + expo-localization；日期和数字格式用 `Intl` | 首批语言为英文、简体中文、日文；距离单位按地区切换（美国用英里和英尺）。资源按功能分命名空间，约定见第 7.1 节。M1 已接入 |
 | 包管理 | pnpm workspaces 单仓库 | 见第 7 节。pnpm 12 默认拦截依赖的安装脚本，需要运行脚本的包（esbuild、workerd、unrs-resolver）登记在 `pnpm-workspace.yaml` 的 `allowBuilds` |
 | 图标 | @expo/vector-icons | 底部标签栏图标；MIT；Expo 官方维护，Android 和 iOS 通用 |
