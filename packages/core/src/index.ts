@@ -8,5 +8,7 @@ export * from './privacy';
 export * from './scan-diff';
 export * from './suggest-location';
 export * from './timeline';
+export * from './track';
+export * from './track-benchmark';
 export * from './trip-day';
 export * from './uuid';

@@ -5,5 +5,6 @@ export * from './queries';
 export * from './schema';
 export * from './settings';
 export * from './stats';
+export * from './track-points';
 export * from './trips';
 export { chunked, SQL_IN_CHUNK, type SyncSqliteDb } from './db-types';
