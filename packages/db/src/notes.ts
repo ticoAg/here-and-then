@@ -120,7 +120,15 @@ export function photoByMediaStoreIdQuery(db: SyncSqliteDb, assetId: string) {
   // Digits only: the value goes into a LIKE pattern.
   const digits = /^\d{1,19}$/.test(assetId) ? assetId : null;
   return db
-    .select({ id: photoRecords.id, takenAt: photoRecords.takenAt })
+    .select({
+      id: photoRecords.id,
+      sourceKind: photoRecords.sourceKind,
+      sourceId: photoRecords.sourceId,
+      takenAt: photoRecords.takenAt,
+      /** As read from the original. */
+      lat: photoRecords.lat,
+      lng: photoRecords.lng,
+    })
     .from(photoRecords)
     .where(
       and(

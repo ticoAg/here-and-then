@@ -1,6 +1,10 @@
-import { Placeholder } from '@/features/Placeholder';
+import { useLocalSearchParams } from 'expo-router';
 
-// Placeholder for screen 18 (随手记), shown as a modal. Owned by the notes feature (#21).
+import { NewNoteScreen } from '@/features/notes/NewNoteScreen';
+import { parseNewNoteParams } from '@/navigation/routes';
+
+// Screen 18 (随手记), shown as a modal. The feature lives in src/features/notes (#21).
 export default function NewNoteRoute() {
-  return <Placeholder title="Quick note" />;
+  const params = parseNewNoteParams(useLocalSearchParams());
+  return <NewNoteScreen {...params} />;
 }

@@ -38,7 +38,11 @@
           "isAndroidForegroundServiceEnabled": false
         }
       ],
-      "@maplibre/maplibre-react-native"
+      "@maplibre/maplibre-react-native",
+      "expo-audio",
+      "expo-camera",
+      "expo-image-picker",
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true
