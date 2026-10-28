@@ -1,0 +1,10 @@
+{
+  "appName": "Here & Then",
+  "cancel": "キャンセル",
+  "retry": "再試行",
+  "openSettings": "設定を開く",
+  "back": "戻る",
+  "loading": "読み込み中…",
+  "view": "表示",
+  "unsupportedBuild": "このビルドには写真インデックスのモジュールがないため、写真を読み込めません。"
+}

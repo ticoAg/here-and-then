@@ -1,0 +1,124 @@
+{
+  "select": {
+    "badge": "LOCAL",
+    "titleAdd": "ソースを追加",
+    "headline": "手元の写真を、\n探索できる地図に",
+    "lead": "場所・向き・時間で写真を見返せます。アップロードもコピーも登録も不要です。",
+    "legend": "写真のソース · 複数選択可",
+    "album": {
+      "title": "スマートフォンのアルバム",
+      "subtitle": "許可したシステムの写真ライブラリを読み込みます"
+    },
+    "folder": {
+      "title": "ローカルフォルダ",
+      "subtitle": "写真フォルダを1つ以上選び、同じ地図にまとめます",
+      "add": "別のフォルダを追加",
+      "remove": "{{name}} を削除",
+      "pickFailed": "このフォルダを追加できませんでした。もう一度お試しください。"
+    },
+    "readOnly": "読み取り専用のインデックス：元の写真は元の場所のまま、変更・移動・アップロードは行いません。",
+    "continue": "許可してスキャンを開始",
+    "continueAdd": "追加してスキャン",
+    "continueDisabled": "ソースを1つ以上選んでください",
+    "working": "お待ちください…",
+    "denied": {
+      "message": "写真へのアクセスが許可されていません。システム設定で許可してください。"
+    },
+    "limited": {
+      "message": "一部の写真のみ許可されています。インデックスに入るのはその写真だけです。",
+      "action": "写真を選び直す"
+    },
+    "noLocation": {
+      "message": "「写真の位置情報」が許可されていないため、GPS を読み取れません。システム設定で許可してください。"
+    }
+  },
+  "scan": {
+    "titleFirst": "ローカルインデックスを作成中",
+    "titleFirstDone": "インデックスの準備ができました",
+    "titleUpdate": "更新を確認中",
+    "titleUpdateDone": "スキャン完了",
+    "titleError": "スキャンが完了しませんでした",
+    "lead": "撮影日時、GPS、向き、機器情報を読み取ります。元の写真はコピーしません。",
+    "progressLabel": "インデックスの進捗",
+    "reading": "読み取り中 · {{source}}",
+    "readingCounted": "{{n}} 枚読み取り済み · {{source}}",
+    "done": "完了 · 以降は差分のみスキャンします",
+    "total": "合計",
+    "withLocation": "位置あり",
+    "withLocationHint": "地図に表示",
+    "withHeading": "向きあり",
+    "withHeadingHint": "撮影方向を表示",
+    "headingUnknown": "向き不明",
+    "headingUnknownHint": "地図には表示し、区別して表示",
+    "noLocation": "位置なし",
+    "noLocationHint": "タイムラインとギャラリーに表示",
+    "cloudOnly": "{{n}} 枚の元の写真は iCloud にあり、この端末にはダウンロードされていません。インデックスは作成されますが、オフラインでは開けません。",
+    "summary": "追加 {{added}} · 元ファイル削除 {{removed}} · メタデータ変更 {{changed}}",
+    "peek": "先に地図を見る · スキャンはバックグラウンドで継続",
+    "openMap": "地図を開く",
+    "errorGeneric": "スキャンが中断されました：{{message}}",
+    "unsupported": "このビルドには写真インデックスのモジュールがないため、スキャンできません。",
+    "errorAccess": "読み取れるソースがありません：アクセス権がないか、無効になりました。「マイページ」で再度許可してください。"
+  },
+  "me": {
+    "title": "マイページ",
+    "scanNow": "今すぐスキャン",
+    "scanning": "スキャン中…",
+    "overview": "インデックスの概要",
+    "photosSources": "枚の写真 · {{n}} 個のソース",
+    "photosSourcesOne": "枚の写真 · {{n}} 個のソース",
+    "lastScan": "前回の差分スキャン",
+    "never": "未スキャン",
+    "added": "追加",
+    "removed": "元ファイル削除",
+    "changed": "メタデータ変更",
+    "autoScan": "アプリを開いたときに自動スキャン",
+    "sourcesHeading": "写真のソース",
+    "album": {
+      "title": "スマートフォンのアルバム",
+      "scope": "許可の範囲：{{scope}}",
+      "full": "すべての写真",
+      "limited": "選択した写真",
+      "denied": "未許可",
+      "unknown": "不明"
+    },
+    "folderPath": "ファイル › {{path}}",
+    "folderPathRoot": "ファイル",
+    "cloudOnly": "<num>{{n}}</num> 枚の元の写真は iCloud にあり、オフラインでは開けません",
+    "missing": "<num>{{n}}</num> 枚の元ファイルが削除されました。インデックスに印を付けています",
+    "revoked": "アクセス権が無効になりました。<num>{{n}}</num> 件のインデックスは保持され、元の写真は一時的に読み取れません",
+    "restored": "アクセスを復元しました。インデックスと元の写真を再び関連付けました",
+    "regrant": "再許可",
+    "reselect": "選び直す",
+    "limitedHint": "選択した写真だけがインデックスに入ります",
+    "noLocation": "「写真の位置情報」の許可がないため、GPS を読み取れません",
+    "addSource": "ソースを追加",
+    "permissions": {
+      "title": "写真の権限",
+      "subtitle": "クラウドと公開の設定は、今後のバージョンで利用できます",
+      "badge": "M3"
+    },
+    "handling": {
+      "title": "写真の扱い",
+      "original": "元の写真",
+      "originalBody": "元の場所のまま、読み取り専用",
+      "index": "インデックス",
+      "indexBody": "アプリ内のメタデータとサムネイル",
+      "copy": "コピー",
+      "copyBody": "共有・アップロード時のみ作成"
+    },
+    "dev": {
+      "title": "開発者",
+      "s1": "S1：アルバムインデックスのベンチマーク"
+    },
+    "ago": {
+      "now": "たった今",
+      "minute": "{{n}} 分前",
+      "minuteOne": "{{n}} 分前",
+      "hour": "{{n}} 時間前",
+      "hourOne": "{{n}} 時間前",
+      "day": "{{n}} 日前",
+      "dayOne": "{{n}} 日前"
+    }
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "select": {
+    "badge": "LOCAL",
+    "titleAdd": "添加来源",
+    "headline": "把已有的照片，\n变成可探索的地图",
+    "lead": "按地点、朝向和时间浏览你的照片。不用上传，不用复制，不用注册。",
+    "legend": "照片来源 · 可多选",
+    "album": {
+      "title": "手机相册",
+      "subtitle": "读取已授权的系统照片库"
+    },
+    "folder": {
+      "title": "本地文件夹",
+      "subtitle": "选择一个或多个照片目录，聚合到同一张地图",
+      "add": "添加另一个目录",
+      "remove": "移除 {{name}}",
+      "pickFailed": "没能添加这个目录，请再试一次。"
+    },
+    "readOnly": "只读索引：原图保持在原位置，不修改、不移动、不上传。",
+    "continue": "授权并开始扫描",
+    "continueAdd": "添加并扫描",
+    "continueDisabled": "请至少选择一个来源",
+    "working": "请稍候…",
+    "denied": {
+      "message": "没有获得照片权限。请在系统设置中允许读取照片。"
+    },
+    "limited": {
+      "message": "当前只授权了部分照片，只有这些照片会进入索引。",
+      "action": "重新选择照片"
+    },
+    "noLocation": {
+      "message": "没有获得「照片位置」权限，读不到照片的 GPS。请在系统设置中允许。"
+    }
+  },
+  "scan": {
+    "titleFirst": "正在建立本地索引",
+    "titleFirstDone": "索引已就绪",
+    "titleUpdate": "正在检查更新",
+    "titleUpdateDone": "扫描完成",
+    "titleError": "扫描没有完成",
+    "lead": "读取拍摄时间、GPS、朝向与设备信息。原图不会被复制。",
+    "progressLabel": "索引进度",
+    "reading": "正在读取 · {{source}}",
+    "readingCounted": "已读取 {{n}} 张 · {{source}}",
+    "done": "已完成 · 之后只做增量扫描",
+    "total": "总数",
+    "withLocation": "有位置",
+    "withLocationHint": "进入地图",
+    "withHeading": "有朝向",
+    "withHeadingHint": "显示拍摄方向",
+    "headingUnknown": "方向未知",
+    "headingUnknownHint": "照常上图，单独标记",
+    "noLocation": "无位置",
+    "noLocationHint": "在时间轴与图库中",
+    "cloudOnly": "{{n}} 张原图存放在 iCloud，未下载到本机。索引照常建立，离线时无法打开这些原图。",
+    "summary": "新增 {{added}} · 源文件删除 {{removed}} · 元数据变化 {{changed}}",
+    "peek": "先看地图 · 扫描在后台继续",
+    "openMap": "打开地图",
+    "errorGeneric": "扫描中断：{{message}}",
+    "unsupported": "此版本不包含照片索引模块，无法扫描。",
+    "errorAccess": "没有可读取的来源：访问权限已失效或未授权。请在「我的」中重新授权。"
+  },
+  "me": {
+    "title": "我的",
+    "scanNow": "立即扫描",
+    "scanning": "扫描中…",
+    "overview": "索引概况",
+    "photosSources": "张照片 · {{n}} 个来源",
+    "photosSourcesOne": "张照片 · {{n}} 个来源",
+    "lastScan": "上次增量扫描",
+    "never": "尚未扫描",
+    "added": "新增",
+    "removed": "源文件删除",
+    "changed": "元数据变化",
+    "autoScan": "打开 App 时自动扫描",
+    "sourcesHeading": "照片来源",
+    "album": {
+      "title": "手机相册",
+      "scope": "授权范围：{{scope}}",
+      "full": "全部照片",
+      "limited": "部分照片",
+      "denied": "未授权",
+      "unknown": "未知"
+    },
+    "folderPath": "文件 › {{path}}",
+    "folderPathRoot": "文件",
+    "cloudOnly": "<num>{{n}}</num> 张原图在 iCloud，离线时不可打开",
+    "missing": "<num>{{n}}</num> 张源文件已删除，索引已标记",
+    "revoked": "访问权限已失效。保留 <num>{{n}}</num> 条索引，原图暂不可读",
+    "restored": "已恢复访问，索引与原图重新关联",
+    "regrant": "重新授权",
+    "reselect": "重新选择",
+    "limitedHint": "只有已选的照片会进入索引",
+    "noLocation": "没有「照片位置」权限，读不到 GPS",
+    "addSource": "添加来源",
+    "permissions": {
+      "title": "照片权限",
+      "subtitle": "云端与公开设置，后续版本开放",
+      "badge": "M3"
+    },
+    "handling": {
+      "title": "照片如何被处理",
+      "original": "原图",
+      "originalBody": "留在原位置，只读",
+      "index": "索引",
+      "indexBody": "App 内的元数据与缩略图",
+      "copy": "副本",
+      "copyBody": "仅在共享或上云时生成"
+    },
+    "dev": {
+      "title": "开发者",
+      "s1": "S1：相册索引基准测试"
+    },
+    "ago": {
+      "now": "刚刚",
+      "minute": "{{n}} 分钟前",
+      "minuteOne": "{{n}} 分钟前",
+      "hour": "{{n}} 小时前",
+      "hourOne": "{{n}} 小时前",
+      "day": "{{n}} 天前",
+      "dayOne": "{{n}} 天前"
+    }
+  }
+}
