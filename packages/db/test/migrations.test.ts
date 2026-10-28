@@ -61,6 +61,10 @@ describe('db migrations', () => {
         'events',
         'scan_runs',
         'app_settings',
+        'note_photos',
+        'track_points',
+        'trip_suggestions',
+        'pois_fts',
       ]),
     );
   });
