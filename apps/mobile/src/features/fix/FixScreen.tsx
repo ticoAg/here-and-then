@@ -1,26 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { formatCoordinates, localParts, type LatLng } from '@hereandthen/core';
 import { applyCorrection, clearCorrection, type CorrectionPatch } from '@hereandthen/db';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '@/db';
 import { tCount } from '@/i18n/count';
 import { deviceName, formatCaptureDate } from '@/features/photo/format';
-import { usePhotoImage } from '@/features/photo/usePhotoImage';
+import { useThumbnail } from '@/features/gallery/thumbnails';
 import { i18n } from '@/i18n';
+import type { PhotoRef } from '@/platform/media-index';
 import type { MapViewport } from '@/platform/photo-map';
 import { PrimaryButton } from '@/ui/Buttons';
 import { MonoText } from '@/ui/MonoText';
@@ -53,10 +46,6 @@ export function FixScreen({ ids }: { ids: string[] }) {
   const { photos, suggestion, groupIds, fallbackCenter } = useFixContext(ids);
   const first = photos[0];
   const single = photos.length === 1;
-  const image = usePhotoImage(
-    first ? { sourceKind: first.sourceKind, sourceId: first.sourceId } : null,
-    256,
-  );
 
   const initialName = single ? (first?.correctedPlaceName ?? '') : '';
   const [placed, setPlaced] = useState<LatLng | null>(null);
@@ -199,15 +188,7 @@ export function FixScreen({ ids }: { ids: string[] }) {
       >
         <View style={styles.photoRow}>
           <View style={styles.thumb}>
-            {image.status === 'ready' ? (
-              <Image
-                source={{ uri: image.uri }}
-                style={StyleSheet.absoluteFill}
-                resizeMode="cover"
-              />
-            ) : (
-              <Ionicons name="image-outline" size={22} color={colors.muted} />
-            )}
+            <FixThumb sourceKind={first.sourceKind} sourceId={first.sourceId} />
           </View>
           <View style={styles.photoInfo}>
             <Text style={styles.photoTitle}>
@@ -371,6 +352,15 @@ function summary(
 function clock(takenAt: number, offsetMin: number | null): string {
   const p = localParts(takenAt, offsetMin, { fallbackOffsetMin: -new Date().getTimezoneOffset() });
   return `${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+function FixThumb(ref: { sourceKind: PhotoRef['sourceKind']; sourceId: string }) {
+  const thumb = useThumbnail(ref);
+  return thumb.status === 'ready' ? (
+    <Image source={{ uri: thumb.uri }} contentFit="cover" style={StyleSheet.absoluteFill} />
+  ) : (
+    <Ionicons name="image-outline" size={22} color={colors.muted} />
+  );
 }
 
 function Header({ title, closeLabel }: { title: string; closeLabel: string }) {

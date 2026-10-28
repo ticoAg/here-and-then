@@ -95,13 +95,6 @@ export function formatLocalDateTime(
   return `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
 }
 
-/** `UTC+08:00`, `UTC-03:30`, `UTC+00:00`. */
-export function formatUtcOffset(offsetMin: number): string {
-  const sign = offsetMin < 0 ? '-' : '+';
-  const abs = Math.abs(Math.round(offsetMin));
-  return `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
-}
-
 const COMPASS_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 export type Compass8 = (typeof COMPASS_8)[number];
 

@@ -3,7 +3,6 @@ import {
   compass8,
   formatCoordinates,
   formatLocalDateTime,
-  formatUtcOffset,
   isValidLatLng,
   localDayKey,
   localParts,
@@ -54,13 +53,6 @@ describe('local time', () => {
     expect(localDayKey(t, null)).toBe('2026-10-03');
     expect(localDayKey(t, null, { fallbackOffsetMin: 540 })).toBe('2026-10-04');
     expect(localDayKey(t, 0, { fallbackOffsetMin: 540 })).toBe('2026-10-03');
-  });
-
-  it('formats offsets, including half hours and negatives', () => {
-    expect(formatUtcOffset(480)).toBe('UTC+08:00');
-    expect(formatUtcOffset(-210)).toBe('UTC-03:30');
-    expect(formatUtcOffset(0)).toBe('UTC+00:00');
-    expect(formatUtcOffset(345)).toBe('UTC+05:45');
   });
 });
 

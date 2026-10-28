@@ -7,10 +7,11 @@ import {
 } from '@hereandthen/core';
 import { applyCorrection, photoByIdQuery, type SourceStatus } from '@hereandthen/db';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '@/db';
@@ -101,8 +102,8 @@ export function PhotoDetailScreen({ id }: { id: string }) {
           <Image
             source={{ uri: image.uri }}
             style={StyleSheet.absoluteFill}
-            resizeMode="contain"
-            accessibilityIgnoresInvertColors
+            contentFit="contain"
+            transition={150}
           />
         ) : (
           <View style={styles.heroState}>
