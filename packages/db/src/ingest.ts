@@ -1,13 +1,7 @@
-import { and, eq, lt, sql } from 'drizzle-orm';
-import type { BaseSQLiteDatabase, SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import type { AnySqliteDb, Mode, SyncSqliteDb } from './db-types';
 import { photoRecords, type SourceKind } from './schema';
-
-// The drivers differ only in result type and schema, so the helpers accept any of them.
-type Mode = 'sync' | 'async';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnySqliteDb<M extends Mode> = BaseSQLiteDatabase<M, any, any>;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SyncSqliteDb = BaseSQLiteDatabase<'sync', any, any>;
 
 /** A scanned photo as delivered by the media-index module (structurally the same type). */
 export type IngestPhoto = {
@@ -24,13 +18,16 @@ export type IngestPhoto = {
   width: number | null;
   height: number | null;
   orientation: number | null;
+  /** Change token of the original; null when the source has none (MediaStore). */
+  fingerprint: string | null;
 };
 
 /**
- * Rows per INSERT. Each row binds 17 values and older SQLite builds allow 999 variables per
- * statement, so 50 rows (850 variables) is safe everywhere.
+ * Rows per INSERT. Each row binds 20 values (the scanned fields plus the column defaults) and
+ * older SQLite builds allow 999 variables per statement, so 40 rows (800 variables) is safe
+ * everywhere. Check the test "stays under the SQLite variable limit" when adding columns.
  */
-export const INGEST_CHUNK_SIZE = 50;
+export const INGEST_CHUNK_SIZE = 40;
 
 const excluded = (c: SQLiteColumn) => sql.raw(`excluded."${c.name}"`);
 
@@ -64,6 +61,7 @@ export function upsertPhotosQuery<M extends Mode>(
         width: p.width,
         height: p.height,
         orientation: p.orientation,
+        fingerprint: p.fingerprint,
         updatedAt: args.now,
       })),
     )
@@ -83,6 +81,7 @@ export function upsertPhotosQuery<M extends Mode>(
         width: excluded(c.width),
         height: excluded(c.height),
         orientation: excluded(c.orientation),
+        fingerprint: excluded(c.fingerprint),
         updatedAt: excluded(c.updatedAt),
         deletedAt: null,
       },
@@ -98,26 +97,4 @@ export function ingestPhotos(
     upsertPhotosQuery(db, { ...args, photos: args.photos.slice(i, i + INGEST_CHUNK_SIZE) }).run();
   }
   return args.photos.length;
-}
-
-/**
- * After a FULL scan that started at `scanStartedAt`: every available record of the source that
- * the scan did not rewrite (updated_at older than the scan start) is no longer in the library.
- * Incremental scans must not call this: they only return changed items.
- */
-export function markUnseenMissingQuery<M extends Mode>(
-  db: AnySqliteDb<M>,
-  args: { dataSourceId: string; scanStartedAt: number; now: number },
-) {
-  const c = photoRecords;
-  return db
-    .update(c)
-    .set({ sourceStatus: 'missing', updatedAt: args.now })
-    .where(
-      and(
-        eq(c.dataSourceId, args.dataSourceId),
-        eq(c.sourceStatus, 'available'),
-        lt(c.updatedAt, args.scanStartedAt),
-      ),
-    );
 }

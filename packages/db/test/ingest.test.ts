@@ -3,13 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import { describe, expect, it } from 'vitest';
-import {
-  INGEST_CHUNK_SIZE,
-  libraryStatsQuery,
-  markUnseenMissingQuery,
-  upsertPhotosQuery,
-  type IngestPhoto,
-} from '../src';
+import { INGEST_CHUNK_SIZE, libraryStatsQuery, upsertPhotosQuery, type IngestPhoto } from '../src';
 
 // A proxy driver that never executes: it only builds SQL, which is then run on node:sqlite.
 const builder = drizzle(async () => ({ rows: [] }));
@@ -53,6 +47,7 @@ const photo = (n: number, patch: Partial<IngestPhoto> = {}): IngestPhoto => ({
   width: 4000,
   height: 3000,
   orientation: 1,
+  fingerprint: null,
   ...patch,
 });
 
@@ -121,23 +116,6 @@ describe('upsertPhotosQuery', () => {
   });
 });
 
-describe('markUnseenMissingQuery', () => {
-  it('marks only available records not rewritten since the scan started', () => {
-    const db = openMigrated();
-    upsert(db, [photo(1), photo(2), photo(3)], 100); // earlier scan
-    upsert(db, [photo(1)], 500); // full scan started at 400 rewrites only photo 1
-    run(db, markUnseenMissingQuery(builder, { dataSourceId: 'src', scanStartedAt: 400, now: 600 }));
-    const rows = db
-      .prepare('SELECT source_id, source_status, updated_at FROM photo_records ORDER BY source_id')
-      .all();
-    expect(rows).toEqual([
-      { source_id: 'external_primary:1', source_status: 'available', updated_at: 500 },
-      { source_id: 'external_primary:2', source_status: 'missing', updated_at: 600 },
-      { source_id: 'external_primary:3', source_status: 'missing', updated_at: 600 },
-    ]);
-  });
-});
-
 describe('libraryStatsQuery', () => {
   it('counts totals, GPS, heading and no-GPS over available records only', () => {
     const db = openMigrated();
@@ -159,5 +137,30 @@ describe('libraryStatsQuery', () => {
     // drizzle selects by position, so compare values in select order.
     const row = db.prepare(sql).get(...(params as SQLInputValue[]));
     expect(Object.values(row ?? {})).toEqual([4, 2, 2, 2]); // total, GPS, heading, no GPS
+  });
+});
+
+describe('upsertPhotosQuery: fingerprint', () => {
+  it('stores the fingerprint and refreshes it on conflict', () => {
+    const db = openMigrated();
+    upsert(db, [photo(1, { fingerprint: '100:1' })], 100);
+    upsert(db, [photo(1, { fingerprint: '120:2' })], 200);
+    expect(db.prepare('SELECT fingerprint FROM photo_records').get()).toEqual({
+      fingerprint: '120:2',
+    });
+  });
+
+  it('keeps the place name and heading review mark of a corrected photo', () => {
+    const db = openMigrated();
+    upsert(db, [photo(1)], 100);
+    db.prepare(
+      "UPDATE photo_records SET corrected_place_name = 'Home', heading_reviewed = 1",
+    ).run();
+    upsert(db, [photo(1, { lat: 1 })], 200);
+    expect(
+      db
+        .prepare('SELECT corrected_place_name AS p, heading_reviewed AS h FROM photo_records')
+        .get(),
+    ).toEqual({ p: 'Home', h: 1 });
   });
 });
