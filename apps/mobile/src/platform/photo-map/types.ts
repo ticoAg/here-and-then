@@ -1,3 +1,5 @@
+import type { PhotoRef } from '../media-index';
+
 /** A photo to show on the map. Domain data only: no styles, layers or SDK objects. */
 export type MapPhoto = {
   id: string;
@@ -6,18 +8,48 @@ export type MapPhoto = {
   lng: number;
   /** Camera heading in degrees clockwise from north; null when unknown. */
   headingDeg: number | null;
+  /**
+   * The original, so the map can show a thumbnail for the photos in view. Photos without it
+   * (the synthetic benchmark data) are drawn as plain dots.
+   */
+  source?: PhotoRef;
 };
 
-export type MapViewport = {
+/** WGS-84 box. `west > east` means it crosses the antimeridian. */
+export type MapBounds = { south: number; west: number; north: number; east: number };
+
+export type MapCamera = {
   center: { lat: number; lng: number };
   zoom: number;
 };
 
+/** What the map currently shows. `bounds` is the visible area. */
+export type MapViewport = MapCamera & { bounds: MapBounds };
+
+/**
+ * Moves the camera when `key` changes (and once on mount if present). Give either `bounds` to
+ * fit them, or `center` and `zoom`. Changing the other fields without changing `key` does nothing.
+ */
+export type MapCameraTarget = {
+  key: string | number;
+  bounds?: MapBounds;
+  center?: { lat: number; lng: number };
+  zoom?: number;
+};
+
 export type PhotoMapProps = {
   photos: readonly MapPhoto[];
+  /** A photo marker was tapped. */
   onSelectPhoto?: (id: string) => void;
-  initialViewport?: MapViewport;
+  initialViewport?: MapCamera;
+  cameraTarget?: MapCameraTarget;
+  /**
+   * The view changed (pan, zoom, rotate) and has settled, or it is the first view after the map
+   * loaded. Not called while a gesture is in progress.
+   */
   onViewportChange?: (viewport: MapViewport) => void;
   /** Called once after the style has loaded. */
   onReady?: () => void;
+  /** Pixels at the bottom covered by a sheet; the attribution is drawn above them. */
+  bottomInset?: number;
 };

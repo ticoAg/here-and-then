@@ -1,0 +1,68 @@
+{
+  "title": "补充位置与朝向",
+  "close": "关闭",
+  "notFound": "找不到要修正的照片。",
+  "photos": "{{n}} 张照片",
+  "photosOne": "{{n}} 张照片",
+  "timeUnknown": "拍摄时间未知",
+  "tag": {
+    "located": "已有位置",
+    "none": "无位置",
+    "added": "已补充位置",
+    "heading": "朝向 {{deg}}°",
+    "headingUnknown": "方向未知"
+  },
+  "suggestion": {
+    "withDevice": "同一天 {{time}} 的 {{device}} 照片位于",
+    "plain": "同一天 {{time}} 的照片位于",
+    "use": "使用此位置"
+  },
+  "placed": {
+    "label": "已放置在",
+    "undo": "撤销"
+  },
+  "current": {
+    "label": "当前位置"
+  },
+  "map": {
+    "hint": "拖动地图，让图钉对准位置，再点「放置在这里」",
+    "placeHere": "放置在这里",
+    "moveHere": "移到这里",
+    "pinned": "拖动地图可以微调位置"
+  },
+  "coords": {
+    "lat": "纬度",
+    "lng": "经度",
+    "apply": "应用坐标",
+    "invalid": "坐标无效：纬度 -90 到 90，经度 -180 到 180。"
+  },
+  "heading": {
+    "title": "镜头朝向",
+    "unknown": "未知",
+    "slider": "镜头朝向（度）",
+    "ccw": "逆时针旋转 15 度",
+    "cw": "顺时针旋转 15 度",
+    "keepUnknown": "保持未知",
+    "keepUnknownNote": "不设置朝向：照片照常上地图，用虚线圈标记。",
+    "restore": "恢复原图朝向",
+    "restoreNote": "去掉你的修正，使用原图记录的朝向。"
+  },
+  "placeName": {
+    "label": "地点名称",
+    "placeholder": "例如：武康大楼"
+  },
+  "group": {
+    "label": "同时应用到这一组 {{n}} 张无位置照片",
+    "labelOne": "同时应用到这一组 {{n}} 张无位置照片",
+    "hint": "同一天、没有位置的照片。只应用位置和地点名称，不含朝向。"
+  },
+  "note": "修正只写入 App 索引，不会改写原图 EXIF。",
+  "save": "保存修正",
+  "saveFailed": "没能保存，请再试一次。",
+  "clear": {
+    "button": "清除已有修正",
+    "title": "清除修正？",
+    "message": "位置、朝向和地点名称会恢复为原图的值。原图不受影响。",
+    "confirm": "清除"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "title": "向きで見る",
+  "back": "地図に戻る",
+  "area": {
+    "title": "地図上のこのエリア",
+    "titleAll": "位置情報のあるすべての写真",
+    "summary": "向きあり <num>{{known}}</num> · 向き不明 <num>{{unknown}}</num>",
+    "adjust": "調整"
+  },
+  "compass": {
+    "label": "向きを選ぶ",
+    "sector": "{{name}}向き、{{n}} 枚"
+  },
+  "sectors": {
+    "N": "北",
+    "NE": "北東",
+    "E": "東",
+    "SE": "南東",
+    "S": "南",
+    "SW": "南西",
+    "W": "西",
+    "NW": "北西"
+  },
+  "selected": {
+    "title": "{{name}}向き",
+    "range": "{{from}}°–{{to}}°",
+    "count": "{{n}} 枚",
+    "countOne": "{{n}} 枚"
+  },
+  "photo": {
+    "known": "写真、向き {{deg}}°",
+    "unknown": "写真、向き不明"
+  },
+  "empty": {
+    "none": "このエリアに向きのある写真はありません",
+    "sector": "この向きの写真はありません"
+  },
+  "unknown": {
+    "notice": "{{n}} 枚は向きが不明のため、絞り込みの対象外です",
+    "noticeOne": "{{n}} 枚は向きが不明のため、絞り込みの対象外です",
+    "fix": "向きを追加"
+  }
+}

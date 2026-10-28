@@ -1,5 +1,8 @@
+import { useTranslation } from 'react-i18next';
+
 import { Placeholder } from '@/features/Placeholder';
 
 export default function AddScreen() {
-  return <Placeholder title="Add" />;
+  const { t } = useTranslation('tabs');
+  return <Placeholder title={t('addLabel')} />;
 }

@@ -2,12 +2,23 @@ import { migrations } from '@hereandthen/db/migrations';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { db } from '@/db';
+import '@/i18n'; // initialises i18next before the first screen renders
+import { runAppOpenTasks } from '@/features/sources/source-actions';
+import { hydrateSettings, useSettings } from '@/features/sources/settings-store';
+import { listSources } from '@/features/sources/sources-repo';
+import { colors } from '@/ui/theme';
 
 export default function RootLayout() {
   const { success, error } = useMigrations(db, migrations);
+  const hydrated = useSettings((s) => s.hydrated);
+
+  useEffect(() => {
+    if (success) hydrateSettings();
+  }, [success]);
 
   if (error) {
     return (
@@ -16,12 +27,48 @@ export default function RootLayout() {
       </View>
     );
   }
-  if (!success) return null; // migrations run once at startup, before any screen renders
+  // Migrations and the stored settings are read once at startup, before any screen renders.
+  if (!success || !hydrated) return null;
+
+  return <AppShell />;
+}
+
+/**
+ * Onboarding gate. Until onboarding is complete (at least one source was chosen and the first
+ * scan was started on screen 01), only the source screens exist, so the app opens on 01
+ * (选择数据源). After that the tabs and the feature screens exist and the app opens on the map.
+ *
+ * `Stack.Protected` removes the guarded routes while the guard is false; the first route that is
+ * left, `sources/select`, then becomes the initial one.
+ */
+function AppShell() {
+  const onboarded = useSettings((s) => s.onboardingComplete);
+  // Only a launch that starts onboarded runs the app-open tasks; the first scan of a fresh
+  // install is started by the scan screen.
+  const [startedOnboarded] = useState(onboarded);
+
+  useEffect(() => {
+    if (!startedOnboarded) return;
+    const { autoScan } = useSettings.getState();
+    void runAppOpenTasks(autoScan, listSources(db).length > 0);
+  }, [startedOnboarded]);
 
   return (
     <>
-      <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false }} />
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}
+      >
+        <Stack.Screen name="sources/select" />
+        <Stack.Screen name="sources/scan" />
+        <Stack.Protected guard={onboarded}>
+          <Stack.Screen name="(tabs)" />
+          {/* Reserved for later M1 features. See src/navigation/routes.ts. */}
+          <Stack.Screen name="photo/[id]" />
+          <Stack.Screen name="fix" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="heading" />
+        </Stack.Protected>
+      </Stack>
     </>
   );
 }

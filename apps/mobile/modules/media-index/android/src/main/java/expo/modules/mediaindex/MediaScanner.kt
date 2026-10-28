@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
-import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -78,6 +77,24 @@ class MediaScanner(private val context: Context) {
     Result(ScanCursor.encode(generations), count, volumes.size)
   }
 
+  /**
+   * Ids (`<volume>:<_ID>`) of every image MediaStore currently shows to this app. Cheap: no EXIF.
+   * MediaStore reports no deletions, so the app diffs this list with its index. Items the app may
+   * not see (partial photo access) and trashed items are not listed, so they count as gone.
+   */
+  suspend fun listIds(): List<String> = withContext(Dispatchers.IO) {
+    val ids = ArrayList<String>()
+    for (volume in MediaStore.getExternalVolumeNames(context)) {
+      val collection = MediaStore.Images.Media.getContentUri(volume)
+      val cursor = context.contentResolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), null, null, null)
+      cursor?.use {
+        val idColumn = it.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+        while (it.moveToNext()) ids += SourceId.format(volume, it.getLong(idColumn))
+      }
+    }
+    ids
+  }
+
   private fun readRow(c: Cursor, volume: String, collection: Uri): Row {
     val id = c.getLong(c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
     val dateTaken = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_TAKEN).let { if (c.isNull(it)) null else c.getLong(it) }
@@ -97,33 +114,16 @@ class MediaScanner(private val context: Context) {
       rows.map { row -> async { gate.withPermit { toRecord(row, canReadLocation) } } }.awaitAll()
     }
 
-  private fun toRecord(row: Row, canReadLocation: Boolean): Map<String, Any?> {
-    val exif = openExif(row.uri, canReadLocation)
-    val latLong = exif?.latLong
-    val location = ExifParsing.location(latLong?.getOrNull(0), latLong?.getOrNull(1))
-    val (takenAt, offsetMin) = ExifParsing.takenAt(
-      dateTimeOriginal = exif?.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
-      subSecTimeOriginal = exif?.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL),
-      offsetTimeOriginal = exif?.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),
-      mediaStoreDateTakenMs = row.dateTakenMs,
-      deviceOffsetMinutesAt = { wallMs -> TimeZone.getDefault().getOffset(wallMs) / 60_000 },
+  private fun toRecord(row: Row, canReadLocation: Boolean): Map<String, Any?> =
+    ExifRecord.build(
+      sourceKind = "mediastore",
+      sourceId = SourceId.format(row.volume, row.id),
+      exif = openExif(row.uri, canReadLocation),
+      dateTakenMs = row.dateTakenMs,
+      widthHint = row.width,
+      heightHint = row.height,
+      fingerprint = null, // MediaStore has generations; no per-file token is needed
     )
-    return mapOf(
-      "sourceKind" to "mediastore",
-      "sourceId" to SourceId.format(row.volume, row.id),
-      "lat" to location?.first,
-      "lng" to location?.second,
-      "headingDeg" to ExifParsing.heading(exif?.getAttributeDouble(ExifInterface.TAG_GPS_IMG_DIRECTION, -1.0)),
-      "takenAt" to takenAt,
-      "takenOffsetMin" to offsetMin,
-      "make" to ExifParsing.text(exif?.getAttribute(ExifInterface.TAG_MAKE)),
-      "model" to ExifParsing.text(exif?.getAttribute(ExifInterface.TAG_MODEL)),
-      "focalLengthMm" to ExifParsing.focalLength(exif?.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, 0.0)),
-      "width" to (row.width ?: ExifParsing.dimension(exif?.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0))),
-      "height" to (row.height ?: ExifParsing.dimension(exif?.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0))),
-      "orientation" to ExifParsing.orientation(exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)),
-    )
-  }
 
   /**
    * Opens EXIF through a setRequireOriginal URI so the GPS tags are not redacted. That needs

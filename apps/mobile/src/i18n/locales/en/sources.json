@@ -1,0 +1,124 @@
+{
+  "select": {
+    "badge": "LOCAL",
+    "titleAdd": "Add a source",
+    "headline": "Turn the photos you already have\ninto a map you can explore",
+    "lead": "Browse your photos by place, direction and time. No uploading, no copying, no sign-up.",
+    "legend": "Photo sources · choose any",
+    "album": {
+      "title": "Phone gallery",
+      "subtitle": "Reads the system photo library you allow"
+    },
+    "folder": {
+      "title": "Local folders",
+      "subtitle": "Pick one or more photo folders and see them on one map",
+      "add": "Add another folder",
+      "remove": "Remove {{name}}",
+      "pickFailed": "Could not add this folder. Please try again."
+    },
+    "readOnly": "Read-only index: originals stay where they are and are never changed, moved or uploaded.",
+    "continue": "Allow and start scanning",
+    "continueAdd": "Add and scan",
+    "continueDisabled": "Choose at least one source",
+    "working": "One moment…",
+    "denied": {
+      "message": "Photo access was not granted. Allow it in system settings."
+    },
+    "limited": {
+      "message": "Only some photos are allowed. Only those go into the index.",
+      "action": "Choose photos again"
+    },
+    "noLocation": {
+      "message": "The photo location permission was not granted, so GPS cannot be read. Allow it in system settings."
+    }
+  },
+  "scan": {
+    "titleFirst": "Building your local index",
+    "titleFirstDone": "Index ready",
+    "titleUpdate": "Checking for changes",
+    "titleUpdateDone": "Scan complete",
+    "titleError": "The scan did not finish",
+    "lead": "Reads capture time, GPS, heading and device info. Originals are never copied.",
+    "progressLabel": "Index progress",
+    "reading": "Reading · {{source}}",
+    "readingCounted": "{{n}} read · {{source}}",
+    "done": "Done · from now on only changes are scanned",
+    "total": "Total",
+    "withLocation": "With location",
+    "withLocationHint": "Shown on the map",
+    "withHeading": "With heading",
+    "withHeadingHint": "Shows the shooting direction",
+    "headingUnknown": "Heading unknown",
+    "headingUnknownHint": "Still on the map, marked apart",
+    "noLocation": "No location",
+    "noLocationHint": "In the timeline and gallery",
+    "cloudOnly": "{{n}} originals are in iCloud and not downloaded to this device. They are indexed anyway, but cannot be opened offline.",
+    "summary": "Added {{added}} · Source deleted {{removed}} · Metadata changed {{changed}}",
+    "peek": "See the map · scan continues in background",
+    "openMap": "Open map",
+    "errorGeneric": "The scan stopped: {{message}}",
+    "unsupported": "This build has no photo index module, so it cannot scan.",
+    "errorAccess": "No source could be read: access is missing or was lost. Grant it again under Me."
+  },
+  "me": {
+    "title": "Me",
+    "scanNow": "Scan now",
+    "scanning": "Scanning…",
+    "overview": "Index overview",
+    "photosSourcesOne": "photos · {{n}} source",
+    "photosSources": "photos · {{n}} sources",
+    "lastScan": "Last incremental scan",
+    "never": "Not scanned yet",
+    "added": "Added",
+    "removed": "Source deleted",
+    "changed": "Metadata changed",
+    "autoScan": "Scan when the app opens",
+    "sourcesHeading": "Photo sources",
+    "album": {
+      "title": "Phone gallery",
+      "scope": "Access: {{scope}}",
+      "full": "all photos",
+      "limited": "selected photos",
+      "denied": "not allowed",
+      "unknown": "unknown"
+    },
+    "folderPath": "Files › {{path}}",
+    "folderPathRoot": "Files",
+    "cloudOnly": "<num>{{n}}</num> originals are in iCloud and cannot be opened offline",
+    "missing": "<num>{{n}}</num> source files deleted, marked in the index",
+    "revoked": "Access is no longer valid. <num>{{n}}</num> index entries kept; originals cannot be read for now",
+    "restored": "Access restored. The index and originals are linked again",
+    "regrant": "Grant again",
+    "reselect": "Choose again",
+    "limitedHint": "Only the selected photos go into the index",
+    "noLocation": "No photo location permission, so GPS cannot be read",
+    "addSource": "Add a source",
+    "permissions": {
+      "title": "Photo permissions",
+      "subtitle": "Cloud and public settings, coming in a later version",
+      "badge": "M3"
+    },
+    "handling": {
+      "title": "How photos are handled",
+      "original": "Original",
+      "originalBody": "Stays where it is, read-only",
+      "index": "Index",
+      "indexBody": "Metadata and thumbnails in the app",
+      "copy": "Copy",
+      "copyBody": "Made only when sharing or uploading"
+    },
+    "dev": {
+      "title": "Developer",
+      "s1": "S1: gallery index benchmark"
+    },
+    "ago": {
+      "now": "Just now",
+      "minuteOne": "{{n}} minute ago",
+      "minute": "{{n}} minutes ago",
+      "hourOne": "{{n}} hour ago",
+      "hour": "{{n}} hours ago",
+      "dayOne": "{{n}} day ago",
+      "day": "{{n}} days ago"
+    }
+  }
+}

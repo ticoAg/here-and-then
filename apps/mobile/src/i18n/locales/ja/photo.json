@@ -1,0 +1,105 @@
+{
+  "back": "戻る",
+  "untitled": "名前のない写真",
+  "dateUnknown": "撮影日時は不明",
+  "fixLink": "修正",
+  "notFound": {
+    "title": "写真が見つかりません",
+    "message": "インデックスから削除された可能性があります。"
+  },
+  "storage": {
+    "localOnly": "この端末のみ",
+    "cloudPrivate": "Cloud 非公開",
+    "cloudPublic": "Cloud 公開"
+  },
+  "image": {
+    "loading": "読み込み中…",
+    "unavailable": "この写真を表示できません",
+    "reason": {
+      "missing": "元のファイルは削除されました。インデックスは残っています。",
+      "noAccess": "この写真へのアクセス権がありません。",
+      "cloudOnly": "元の写真は iCloud にあり、この端末にはありません。",
+      "failed": "元の写真を読み込めませんでした。",
+      "unsupported": "このビルドには写真インデックスのモジュールがありません。"
+    }
+  },
+  "map": {
+    "heading": "向き",
+    "headingUnknown": "向き不明",
+    "open": "地図で見る",
+    "noLocation": "この写真にはまだ位置がありません",
+    "noLocationHint": "位置を追加すると地図に表示されます。",
+    "addLocation": "位置を追加"
+  },
+  "info": {
+    "title": "撮影情報",
+    "takenAt": "撮影日時",
+    "timezone": "タイムゾーン",
+    "timezoneUnknown": "記録なし",
+    "coords": "座標",
+    "coordsNone": "位置なし",
+    "corrected": "修正済み",
+    "heading": "レンズの向き",
+    "headingUnknown": "不明",
+    "device": "機種",
+    "focal": "焦点距離",
+    "size": "サイズ",
+    "rotation": "写真の回転",
+    "placeName": "場所の名前"
+  },
+  "originalHasGps": {
+    "message": "元の写真にも GPS が入りました（{{coords}}）。現在は修正した位置を表示しています。",
+    "action": "元の位置を使う"
+  },
+  "compass": {
+    "N": "北",
+    "NE": "北東",
+    "E": "東",
+    "SE": "南東",
+    "S": "南",
+    "SW": "南西",
+    "W": "西",
+    "NW": "北西"
+  },
+  "orientation": {
+    "landscapeDefault": "横向き",
+    "1": "横向き",
+    "2": "横向き · 左右反転",
+    "3": "横向き · 180° 回転",
+    "4": "横向き · 上下反転",
+    "5": "縦向き · 反転",
+    "6": "縦向き · 時計回りに 90°",
+    "7": "縦向き · 反転",
+    "8": "縦向き · 反時計回りに 90°"
+  },
+  "source": {
+    "title": "元の写真",
+    "album": "スマートフォンのアルバム",
+    "unknown": "不明なソース",
+    "available": "元の写真は端末内にあり、オフラインで開けます",
+    "indexOnly": "インデックスのみで、元の写真はコピーしていません",
+    "status": {
+      "available": "端末内",
+      "missing": "利用不可 · 元のファイルは削除済み",
+      "noAccess": "利用不可 · アクセス権なし",
+      "cloudOnly": "利用不可 · 元の写真は iCloud"
+    },
+    "viewSources": "データソースを見る"
+  },
+  "visibility": {
+    "title": "保存と公開",
+    "storage": "保存先",
+    "later": "クラウド保存と共有は今後のバージョンで提供します。今はすべての写真がこの端末内のインデックスだけです。"
+  },
+  "membership": {
+    "title": "テーマと場所",
+    "topic": "テーマ",
+    "poi": "場所",
+    "none": "まだありません"
+  },
+  "actions": {
+    "fix": "位置・向きを修正",
+    "fixAdd": "位置・向きを追加",
+    "share": "共有に追加"
+  }
+}
