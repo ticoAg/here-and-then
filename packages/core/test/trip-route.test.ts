@@ -6,7 +6,7 @@ import {
   projectToBox,
   simplify,
   type RouteEvent,
-  type TrackSample,
+  type RouteTrackSample,
 } from '../src';
 
 const H = 3_600_000;
@@ -18,7 +18,12 @@ const ev = (orderIndex: number, day: number, lat: number | null, lng = 120): Rou
   day,
   center: lat === null ? null : { lat, lng },
 });
-const fix = (hours: number, lat: number, lng = 120, accuracyM: number | null = 5): TrackSample => ({
+const fix = (
+  hours: number,
+  lat: number,
+  lng = 120,
+  accuracyM: number | null = 5,
+): RouteTrackSample => ({
   t: START + hours * H,
   lat,
   lng,
@@ -59,7 +64,7 @@ describe('buildTripRoute', () => {
     const route = buildTripRoute({
       tripStartMs: START,
       events: [ev(0, 1, 30), ev(1, 1, 30.1), ev(2, 2, 30.2)],
-      track: [fix(1, 30), fix(2, 30.05), fix(3, 30.1)],
+      track: [fix(1, 30), fix(1.1, 30.05), fix(1.2, 30.1)],
       options: opts,
     });
     expect(route.segments.map((s) => [s.day, s.source])).toEqual([
@@ -78,8 +83,8 @@ describe('buildTripRoute', () => {
         fix(1, 30),
         fix(1.1, 30.0000001), // standing still
         fix(1.2, 31, 120, 500), // too inaccurate
-        fix(2, 30.01),
-        fix(3, 30.02),
+        fix(1.2, 30.01),
+        fix(1.25, 30.02),
       ],
       options: { ...opts, simplifyToleranceM: 0 },
     });
@@ -90,8 +95,23 @@ describe('buildTripRoute', () => {
     );
   });
 
+  it('cuts the line where the recording has a long gap', () => {
+    const route = buildTripRoute({
+      tripStartMs: START,
+      events: [],
+      track: [fix(1, 30), fix(1.1, 30.01), fix(5, 31), fix(5.1, 31.01)],
+      options: { ...opts, simplifyToleranceM: 0 },
+    });
+    expect(route.segments.map((s) => s.points.length)).toEqual([2, 2]);
+    expect(route.distanceM).toBeCloseTo(
+      haversineMeters({ lat: 30, lng: 120 }, { lat: 30.01, lng: 120 }) +
+        haversineMeters({ lat: 31, lng: 120 }, { lat: 31.01, lng: 120 }),
+      0,
+    );
+  });
+
   it('sorts fixes by time and caps the drawn points per day', () => {
-    const track: TrackSample[] = [];
+    const track: RouteTrackSample[] = [];
     for (let i = 0; i < 100; i++) track.push(fix(i / 10, 30 + i * 0.001, 120 + (i % 2) * 0.01));
     track.reverse();
     const route = buildTripRoute({

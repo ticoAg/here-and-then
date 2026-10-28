@@ -40,7 +40,10 @@ export function MiniRoute({
     const lines = segments.map((s) => {
       const pts = projected.slice(at, at + s.points.length);
       at += s.points.length;
-      return { day: s.day, d: pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') };
+      return {
+        day: s.day,
+        d: pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' '),
+      };
     });
     const dots = projected.slice(at);
     return { lines, dots, labels: pickLabels(dots, places, width) };
@@ -68,13 +71,27 @@ export function MiniRoute({
           {drawing.dots.map((p, i) => {
             const last = i === drawing.dots.length - 1;
             return last ? (
-              <Circle key={i} cx={p.x} cy={p.y} r={6} fill="#FB923C" stroke="#131714" strokeWidth={2} />
+              <Circle
+                key={i}
+                cx={p.x}
+                cy={p.y}
+                r={6}
+                fill="#FB923C"
+                stroke="#131714"
+                strokeWidth={2}
+              />
             ) : (
               <Circle key={i} cx={p.x} cy={p.y} r={4} fill="#FFFFFF" />
             );
           })}
           {drawing.labels.map((l) => (
-            <SvgText key={l.index} x={l.x} y={l.y} fontSize={LABEL_SIZE} fill={l.last ? '#FDBA74' : '#C9CEC8'}>
+            <SvgText
+              key={l.index}
+              x={l.x}
+              y={l.y}
+              fontSize={LABEL_SIZE}
+              fill={l.last ? '#FDBA74' : '#C9CEC8'}
+            >
               {l.name}
             </SvgText>
           ))}
@@ -103,7 +120,8 @@ function pickLabels(
   for (const fraction of [0.5, 0.25, 0.75]) wanted.add(Math.round(last * fraction));
   const order = [last, 0, ...[...wanted].filter((i) => i !== 0 && i !== last)];
 
-  const placed: { index: number; name: string; x: number; y: number; last: boolean; box: Box }[] = [];
+  const placed: { index: number; name: string; x: number; y: number; last: boolean; box: Box }[] =
+    [];
   for (const ci of order) {
     const c = candidates[ci];
     if (!c || placed.some((p) => p.name === c.name)) continue;
@@ -114,7 +132,11 @@ function pickLabels(
     const below = dot.y + 18 <= HEIGHT;
     const y = below ? dot.y + 16 : dot.y - 10;
     const box = { x0: x, x1: x + w, y0: y - LABEL_SIZE, y1: y + 2 };
-    if (placed.some((p) => p.box.x0 < box.x1 && box.x0 < p.box.x1 && p.box.y0 < box.y1 && box.y0 < p.box.y1)) {
+    if (
+      placed.some(
+        (p) => p.box.x0 < box.x1 && box.x0 < p.box.x1 && p.box.y0 < box.y1 && box.y0 < p.box.y1,
+      )
+    ) {
       continue;
     }
     placed.push({ index: c.index, name: c.name, x, y, last: ci === last, box });

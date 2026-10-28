@@ -1,4 +1,5 @@
 import { haversineMeters, type LatLng } from './geo';
+import { splitTrackSegments, trackLengthM } from './track';
 import { runtimeOffsetMinAt } from './timeline';
 import { tripDayNumber } from './trip-day';
 
@@ -15,7 +16,7 @@ export type RouteEvent = {
   center: LatLng | null;
 };
 
-export type TrackSample = {
+export type RouteTrackSample = {
   /** UTC milliseconds of the fix. */
   t: number;
   lat: number;
@@ -41,6 +42,8 @@ export type RouteOptions = {
   simplifyToleranceM?: number;
   /** Hard cap of drawn points per day, by even sampling. Default 800. */
   maxPointsPerDay?: number;
+  /** A pause longer than this ends a piece of the track (phone off, recording stopped). Default 15 minutes. */
+  maxTrackGapMs?: number;
   /** The device's UTC offset in minutes east at an instant, to cut the track into days. */
   deviceOffsetMinAt?: (epochMs: number) => number;
 };
@@ -66,7 +69,7 @@ export function pathLengthM(points: readonly LatLng[]): number {
 export function buildTripRoute(args: {
   tripStartMs: number;
   events: readonly RouteEvent[];
-  track: readonly TrackSample[];
+  track: readonly RouteTrackSample[];
   options?: RouteOptions;
 }): TripRoute {
   const o = args.options ?? {};
@@ -74,10 +77,12 @@ export function buildTripRoute(args: {
   const minStepM = o.minStepM ?? 5;
   const tolerance = o.simplifyToleranceM ?? 8;
   const maxPoints = o.maxPointsPerDay ?? 800;
+  const maxGapMs = o.maxTrackGapMs ?? 15 * 60_000;
   const deviceOffset = o.deviceOffsetMinAt ?? runtimeOffsetMinAt;
 
   // Track fixes by day, thinned so standing still does not add length.
-  const byDay = new Map<number, LatLng[]>();
+  type Fix = LatLng & { t: number };
+  const byDay = new Map<number, Fix[]>();
   const fixes = args.track
     .filter(
       (s) =>
@@ -87,10 +92,10 @@ export function buildTripRoute(args: {
         (s.accuracyM == null || s.accuracyM <= maxAccuracyM),
     )
     .sort((a, b) => a.t - b.t);
-  const lastKept = new Map<number, LatLng>();
+  const lastKept = new Map<number, Fix>();
   for (const s of fixes) {
     const day = tripDayNumber(args.tripStartMs, s.t, deviceOffset(s.t));
-    const p = { lat: s.lat, lng: s.lng };
+    const p = { t: s.t, lat: s.lat, lng: s.lng };
     const last = lastKept.get(day);
     if (last && haversineMeters(last, p) < minStepM) continue;
     lastKept.set(day, p);
@@ -117,13 +122,17 @@ export function buildTripRoute(args: {
     const tracked = byDay.get(day);
     const centers = eventsByDay.get(day) ?? [];
     if (tracked && tracked.length >= 2) {
-      distanceM += pathLengthM(tracked);
-      segments.push({
-        day,
-        source: 'track',
-        points: capPoints(simplify(tracked, tolerance), maxPoints),
-      });
-      previousEnd = tracked[tracked.length - 1]!;
+      // A gap in the recording cuts the line: no straight line over ground that was not recorded.
+      for (const piece of splitTrackSegments(tracked, maxGapMs)) {
+        if (piece.length < 2) continue;
+        distanceM += trackLengthM(piece);
+        segments.push({
+          day,
+          source: 'track',
+          points: capPoints(simplify(piece, tolerance), maxPoints).map(toLatLng),
+        });
+      }
+      previousEnd = toLatLng(tracked[tracked.length - 1]!);
       continue;
     }
     const points = previousEnd ? [previousEnd, ...centers] : [...centers];
@@ -135,6 +144,8 @@ export function buildTripRoute(args: {
   }
   return { segments, distanceM };
 }
+
+const toLatLng = (p: LatLng): LatLng => ({ lat: p.lat, lng: p.lng });
 
 /** Even sampling down to `max` points, keeping the first and the last. */
 function capPoints(points: LatLng[], max: number): LatLng[] {

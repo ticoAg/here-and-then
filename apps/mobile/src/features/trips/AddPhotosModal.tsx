@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { tripCandidatePhotosQuery, type Trip } from '@hereandthen/db';
 import { FlashList } from '@shopify/flash-list';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,11 +32,9 @@ type Candidate = {
  * that belong to another trip are marked and can still be taken.
  */
 export function AddPhotosModal({
-  visible,
   trip,
   onClose,
 }: {
-  visible: boolean;
   trip: Pick<Trip, 'id' | 'startAt' | 'endAt'>;
   onClose: () => void;
 }) {
@@ -45,24 +43,20 @@ export function AddPhotosModal({
   const { width } = useWindowDimensions();
   const [scope, setScope] = useState<Scope>('near');
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [items, setItems] = useState<Candidate[]>([]);
-
-  useEffect(() => {
-    if (!visible) return;
-    setSelected(new Set());
-    const now = Date.now();
+  // The modal is mounted while it is open, so the list is read once per opening and scope.
+  const [openedAt] = useState(Date.now);
+  const items = useMemo<Candidate[]>(() => {
     const from = scope === 'all' || trip.startAt == null ? 0 : trip.startAt - 3 * DAY_MS;
-    const to = scope === 'all' ? now + DAY_MS : (trip.endAt ?? now) + 3 * DAY_MS;
-    const rows = tripCandidatePhotosQuery(db, { tripId: trip.id, fromMs: from, toMs: to }).all();
-    setItems(
-      rows.map((r) => ({
+    const to = scope === 'all' ? openedAt + DAY_MS : (trip.endAt ?? openedAt) + 3 * DAY_MS;
+    return tripCandidatePhotosQuery(db, { tripId: trip.id, fromMs: from, toMs: to })
+      .all()
+      .map((r) => ({
         id: r.id,
         sourceKind: r.sourceKind,
         sourceId: r.sourceId,
         tripId: r.tripId,
-      })),
-    );
-  }, [visible, scope, trip.id, trip.startAt, trip.endAt]);
+      }));
+  }, [scope, trip.id, trip.startAt, trip.endAt, openedAt]);
 
   const size = useMemo(() => (width - GAP * (COLUMNS - 1)) / COLUMNS, [width]);
   const toggle = (id: string) =>
@@ -79,7 +73,7 @@ export function AddPhotosModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType="slide" onRequestClose={onClose}>
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
           <Pressable accessibilityRole="button" onPress={onClose} style={styles.side}>
@@ -96,7 +90,9 @@ export function AddPhotosModal({
             style={[styles.side, { alignItems: 'flex-end' }]}
           >
             <Text style={[styles.headerText, selected.size === 0 && { color: colors.placeholder }]}>
-              {selected.size === 0 ? t('add.confirm') : tCount(t, 'add.confirmCount', selected.size)}
+              {selected.size === 0
+                ? t('add.confirm')
+                : tCount(t, 'add.confirmCount', selected.size)}
             </Text>
           </Pressable>
         </View>
@@ -175,7 +171,7 @@ const styles = StyleSheet.create({
   scopeOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   scopeText: { fontSize: 12, fontWeight: '500', color: colors.ink },
   empty: { textAlign: 'center', padding: 32, fontSize: 14, color: colors.muted },
-  selectedWash: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(19, 23, 20, 0.35)' },
+  selectedWash: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(19, 23, 20, 0.35)' },
   check: {
     position: 'absolute',
     top: 4,

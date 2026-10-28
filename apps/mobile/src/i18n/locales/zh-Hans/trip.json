@@ -87,7 +87,8 @@
     "empty": "没有可以加入的照片",
     "inOther": "已在其他旅程",
     "selected": "已选择",
-    "select": "选择"
+    "select": "选择",
+    "confirmCountOne": "加入 {{n}} 张"
   },
   "error": "操作没有成功，请重试。"
 }

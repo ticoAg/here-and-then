@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { localDateParts, monthGrid, shiftMonth } from '@hereandthen/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -18,15 +18,13 @@ const WEEK = [0, 1, 2, 3, 4, 5, 6] as const;
  * Dates are local calendar dates; the caller turns them into instants.
  */
 export function DatePickerModal({
-  visible,
   value,
   min,
   max,
   onSelect,
   onClose,
 }: {
-  visible: boolean;
-  /** The selected date. */
+  /** The selected date. The picker is mounted while it is open. */
   value: PickedDate;
   /** Days before this are disabled. */
   min?: PickedDate;
@@ -38,18 +36,15 @@ export function DatePickerModal({
   const { t } = useTranslation('trips');
   const { t: tTimeline } = useTranslation('timeline');
   const [shown, setShown] = useState({ year: value.year, month: value.month });
-  useEffect(() => {
-    if (visible) setShown({ year: value.year, month: value.month });
-  }, [visible, value.year, value.month]);
 
   const weeks = useMemo(() => monthGrid(shown.year, shown.month, 0), [shown]);
   const key = (d: PickedDate) => d.year * 10_000 + d.month * 100 + d.day;
   const disabled = (d: PickedDate) =>
     (min != null && key(d) < key(min)) || (max != null && key(d) > key(max));
-  const today = localDateParts(Date.now(), -new Date().getTimezoneOffset());
+  const [today] = useState(() => localDateParts(Date.now(), -new Date().getTimezoneOffset()));
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel={t('common:cancel')} style={styles.scrim} onPress={onClose} />
       <View style={styles.sheet}>
         <Text style={text.cardTitle}>{t('new.datePickerTitle')}</Text>
@@ -62,7 +57,9 @@ export function DatePickerModal({
           >
             <Ionicons name="chevron-back" size={22} color={colors.ink} />
           </Pressable>
-          <Text style={styles.monthTitle}>{formatMonthTitle(tTimeline, shown.year, shown.month)}</Text>
+          <Text style={styles.monthTitle}>
+            {formatMonthTitle(tTimeline, shown.year, shown.month)}
+          </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('new.nextMonth')}
@@ -118,7 +115,7 @@ export function DatePickerModal({
 }
 
 const styles = StyleSheet.create({
-  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(19, 23, 20, 0.4)' },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(19, 23, 20, 0.4)' },
   sheet: {
     position: 'absolute',
     left: 0,

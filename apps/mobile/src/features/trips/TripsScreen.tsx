@@ -3,7 +3,7 @@ import { tripDayNumber } from '@hereandthen/core';
 import { tripEventsQuery, tripSummariesQuery, type Trip } from '@hereandthen/db';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -75,7 +75,9 @@ export function TripsScreen() {
       endAt: suggestion.endMs,
       name,
     });
-    router.push(routes.newTrip({ mode: 'backfill', start: suggestion.startMs, end: suggestion.endMs }));
+    router.push(
+      routes.newTrip({ mode: 'backfill', start: suggestion.startMs, end: suggestion.endMs }),
+    );
   };
 
   return (
@@ -113,7 +115,9 @@ export function TripsScreen() {
                 <Trans
                   t={t}
                   i18nKey={
-                    formatPlace(tTimeline, suggestion.place) ? 'suggest.summary' : 'suggest.summaryNoPlace'
+                    formatPlace(tTimeline, suggestion.place)
+                      ? 'suggest.summary'
+                      : 'suggest.summaryNoPlace'
                   }
                   values={{
                     range: formatDateRange(t, suggestion.startMs, suggestion.endMs),
@@ -183,7 +187,10 @@ function ActiveTripSection({ trip, tick }: { trip: Trip; tick: number }) {
       eventRows.map((e) => ({
         orderIndex: e.orderIndex,
         day: e.day,
-        center: e.centerLat != null && e.centerLng != null ? { lat: e.centerLat, lng: e.centerLng } : null,
+        center:
+          e.centerLat != null && e.centerLng != null
+            ? { lat: e.centerLat, lng: e.centerLng }
+            : null,
       })),
     [eventRows],
   );

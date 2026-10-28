@@ -1,9 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { localDateParts, localDayEndMs, localDayStartMs } from '@hereandthen/core';
-import { pois, unassignedPhotoCountQuery, type PlannedPlace, type StorageState } from '@hereandthen/db';
+import {
+  pois,
+  unassignedPhotoCountQuery,
+  type PlannedPlace,
+  type StorageState,
+} from '@hereandthen/db';
 import { eq } from 'drizzle-orm';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -28,7 +33,8 @@ import {
   usePickerResult,
   type PoiPickResult,
 } from '@/navigation/picker-result';
-import { trackRecorder, type BatteryOptimization } from '@/platform/track-recorder';
+import { useBatteryOptimization } from '@/features/track/battery';
+import { trackRecorder } from '@/platform/track-recorder';
 import { Notice } from '@/ui/Notice';
 import { colors, radii, spacing, text } from '@/ui/theme';
 
@@ -36,15 +42,12 @@ import { useActiveTrip } from './active-trip';
 import { DatePickerModal, type PickedDate } from './DatePickerModal';
 import { deviceOffsetMin } from './format';
 import { pickPoiName } from './poi-name';
-import {
-  clearSuggestionHandoff,
-  peekSuggestionHandoff,
-} from './suggestion-handoff';
+import { clearSuggestionHandoff, peekSuggestionHandoff } from './suggestion-handoff';
 import {
   ActiveTripExistsError,
   createBackfillTrip,
   startTravelMode,
-  type TrackOutcome,
+  type TrackStart,
 } from './trip-actions';
 
 type Visibility = StorageState;
@@ -83,7 +86,7 @@ export function NewTripScreen() {
   const [error, setError] = useState<string | null>(null);
 
   // Backfill range, as local calendar days.
-  const today = useMemo(() => localDateParts(Date.now(), offset), [offset]);
+  const [today] = useState(() => localDateParts(Date.now(), deviceOffsetMin()));
   const [start, setStart] = useState<PickedDate>(() =>
     params.start != null ? localDateParts(params.start, offset) : shiftDay(today, -1),
   );
@@ -99,26 +102,17 @@ export function NewTripScreen() {
     return unassignedPhotoCountQuery(db, { fromMs: startMs, toMs: endMs }).all()[0]?.n ?? 0;
   }, [backfill, rangeValid, startMs, endMs]);
 
-  // The track needs the battery optimization off to survive for hours.
-  const [battery, setBattery] = useState<BatteryOptimization | null>(null);
-  useEffect(() => {
-    if (!trackSupported || !recordTrack || backfill) return;
-    let alive = true;
-    trackRecorder.getBatteryOptimization().then(
-      (b) => alive && setBattery(b),
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, [trackSupported, recordTrack, backfill]);
+  // The track needs the battery optimization off to survive for hours; the guide is the track feature's.
+  const battery = useBatteryOptimization();
 
   // Planned places come back from the place picker through the picker-result store.
-  const requestId = useRef(newRequestId()).current;
+  const [requestId] = useState(newRequestId);
   const picked = usePickerResult<PoiPickResult>(requestId);
   useEffect(() => {
     if (!picked) return;
     consumePickerResult(requestId);
+    // Applying the answer of another screen: an external event, so state is set from the effect.
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (!picked.poiId) return;
     const row = db.select().from(pois).where(eq(pois.id, picked.poiId)).get();
     if (!row) return;
@@ -126,6 +120,7 @@ export function NewTripScreen() {
     setPlanned((list) =>
       list.some((p) => p.poiId === row.id) ? list : [...list, { name: placeName, poiId: row.id }],
     );
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [picked, requestId, t]);
 
   const suggestions = useMemo(() => {
@@ -141,13 +136,18 @@ export function NewTripScreen() {
   const blockedByActive = !backfill && active != null;
   const canSubmit = trimmed.length > 0 && !busy && !blockedByActive && (!backfill || rangeValid);
 
-  const trackProblem = (outcome: TrackOutcome) => {
-    if (outcome === 'denied' || outcome === 'failed') {
-      Alert.alert(
-        t('new.trackSkippedTitle'),
-        outcome === 'denied' ? t('new.trackDenied') : t('new.trackFailed'),
-      );
-    }
+  const trackProblem = (track: TrackStart) => {
+    const message =
+      track.outcome === 'denied'
+        ? t('new.trackDenied')
+        : track.outcome === 'failed'
+          ? t('new.trackFailed')
+          : track.outcome === 'recording' && track.notificationsHidden
+            ? t('new.trackNoNotification')
+            : track.outcome === 'recording' && track.locationOff
+              ? t('new.trackLocationOff')
+              : null;
+    if (message) Alert.alert(t('new.trackSkippedTitle'), message);
   };
 
   const submit = async () => {
@@ -244,7 +244,10 @@ export function NewTripScreen() {
         {blockedByActive ? (
           <Notice
             tone="warn"
-            action={{ label: t('new.openActive'), onPress: () => router.replace(routes.trip(active.id)) }}
+            action={{
+              label: t('new.openActive'),
+              onPress: () => router.replace(routes.trip(active.id)),
+            }}
           >
             {t('new.activeExists', { name: active.name })}
           </Notice>
@@ -260,11 +263,7 @@ export function NewTripScreen() {
                 onPress={() => setPicking('start')}
               />
               <View style={styles.divider} />
-              <DateRow
-                label={t('new.rangeEnd')}
-                date={end}
-                onPress={() => setPicking('end')}
-              />
+              <DateRow label={t('new.rangeEnd')} date={end} onPress={() => setPicking('end')} />
             </View>
             {!rangeValid ? (
               <Text style={styles.invalid}>{t('new.rangeInvalid')}</Text>
@@ -293,7 +292,7 @@ export function NewTripScreen() {
                 tone="warn"
                 action={{
                   label: t('new.batteryAction'),
-                  onPress: () => void trackRecorder.openBatteryOptimizationSettings(),
+                  onPress: () => router.push(routes.batteryGuide),
                 }}
               >
                 {t('new.battery')}
@@ -376,7 +375,11 @@ export function NewTripScreen() {
             <Text style={styles.startText}>{backfill ? t('new.create') : t('new.start')}</Text>
           </Pressable>
         ) : (
-          <View accessibilityRole="button" accessibilityState={{ disabled: true }} style={styles.startOff}>
+          <View
+            accessibilityRole="button"
+            accessibilityState={{ disabled: true }}
+            style={styles.startOff}
+          >
             <Text style={styles.startOffText}>
               {trimmed.length === 0
                 ? t('new.needName')
@@ -390,20 +393,21 @@ export function NewTripScreen() {
         )}
       </View>
 
-      <DatePickerModal
-        visible={picking !== null}
-        value={picking === 'end' ? end : start}
-        min={picking === 'end' ? start : undefined}
-        onSelect={(d) => {
-          if (picking === 'start') {
-            setStart(d);
-            if (dateKey(end) < dateKey(d)) setEnd(d);
-          } else {
-            setEnd(d);
-          }
-        }}
-        onClose={() => setPicking(null)}
-      />
+      {picking ? (
+        <DatePickerModal
+          value={picking === 'end' ? end : start}
+          min={picking === 'end' ? start : undefined}
+          onSelect={(d) => {
+            if (picking === 'start') {
+              setStart(d);
+              if (dateKey(end) < dateKey(d)) setEnd(d);
+            } else {
+              setEnd(d);
+            }
+          }}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -413,7 +417,15 @@ function shiftDay(d: PickedDate, delta: number): PickedDate {
   return { year: moved.getUTCFullYear(), month: moved.getUTCMonth() + 1, day: moved.getUTCDate() };
 }
 
-function DateRow({ label, date, onPress }: { label: string; date: PickedDate; onPress: () => void }) {
+function DateRow({
+  label,
+  date,
+  onPress,
+}: {
+  label: string;
+  date: PickedDate;
+  onPress: () => void;
+}) {
   const { t } = useTranslation('trips');
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={styles.row}>

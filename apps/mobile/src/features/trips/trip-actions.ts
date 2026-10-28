@@ -12,14 +12,12 @@ import {
 import { eq } from 'drizzle-orm';
 
 import { db } from '@/db';
-import { i18n } from '@/i18n';
-import { locationProvider } from '@/platform/location';
+import { persistBufferedPoints } from '@/features/track/persist';
+import { startTripRecording, stopTripRecording } from '@/features/track/recording';
 import { newId } from '@/platform/ids';
-import { trackRecorder } from '@/platform/track-recorder';
 
 import { regenerateTripEvents } from './events';
 import { assignToActiveTrip, assignToTrip } from './membership';
-import { ensureTrackSink, flushTrackPoints } from './track-sink';
 
 // Lifecycle of trips: start travel mode, create a trip after the fact, end it, continue it.
 
@@ -33,24 +31,36 @@ export class ActiveTripExistsError extends Error {
 /** What happened to "记录行程轨迹". */
 export type TrackOutcome = 'off' | 'recording' | 'unsupported' | 'denied' | 'failed';
 
+export type TrackStart = {
+  outcome: TrackOutcome;
+  /** Recording runs but its notification is hidden (Android 13+ permission refused). */
+  notificationsHidden: boolean;
+  /** The system location switch is off; recording starts when it is switched on. */
+  locationOff: boolean;
+};
+
+const NOT_RECORDING: TrackStart = {
+  outcome: 'off',
+  notificationsHidden: false,
+  locationOff: false,
+};
+
 /**
- * Starts the recorder for a trip: location permission, then the foreground service with its
- * notification. Never throws; the outcome says what the user should be told.
+ * Starts the recorder for a trip through the track feature (`startTripRecording`: location and
+ * notification permissions, the foreground service). Never throws; the result says what the user
+ * should be told. Also used to resume a recording the system interrupted.
  */
-export async function beginTracking(trip: Pick<Trip, 'id' | 'name'>): Promise<TrackOutcome> {
-  if (!trackRecorder.isSupported()) return 'unsupported';
-  try {
-    const permission = await locationProvider.requestPermission();
-    if (permission.state !== 'granted') return 'denied';
-    await trackRecorder.start(trip.id, {
-      notificationTitle: i18n.t('trips:track.notificationTitle', { name: trip.name }),
-      notificationText: i18n.t('trips:track.notificationText'),
-    });
-    ensureTrackSink();
-    return 'recording';
-  } catch {
-    return 'failed';
+export async function beginTracking(trip: Pick<Trip, 'id'>): Promise<TrackStart> {
+  const result = await startTripRecording(trip.id);
+  if (result.ok) {
+    return {
+      outcome: 'recording',
+      notificationsHidden: !result.notificationsAllowed,
+      locationOff: !result.locationServicesOn,
+    };
   }
+  const outcome = result.reason === 'locationDenied' ? 'denied' : result.reason;
+  return { ...NOT_RECORDING, outcome };
 }
 
 export type StartTripInput = {
@@ -69,7 +79,7 @@ export type StartTripInput = {
  */
 export async function startTravelMode(
   input: StartTripInput,
-): Promise<{ tripId: string; track: TrackOutcome }> {
+): Promise<{ tripId: string; track: TrackStart }> {
   const active = activeTripQuery(db).all()[0];
   if (active) throw new ActiveTripExistsError(active);
   const now = Date.now();
@@ -90,11 +100,14 @@ export async function startTravelMode(
       updatedAt: now,
     }).run();
   });
-  let track: TrackOutcome = 'off';
+  let track: TrackStart = NOT_RECORDING;
   if (input.recordTrack) {
-    track = await beginTracking({ id, name });
-    if (track !== 'recording') {
-      db.update(trips).set({ recordTrack: false, updatedAt: Date.now() }).where(eq(trips.id, id)).run();
+    track = await beginTracking({ id });
+    if (track.outcome !== 'recording') {
+      db.update(trips)
+        .set({ recordTrack: false, updatedAt: Date.now() })
+        .where(eq(trips.id, id))
+        .run();
     }
   }
   return { tripId: id, track };
@@ -168,14 +181,13 @@ export async function endTrip(tripId: string, endAt?: number): Promise<void> {
   if (!trip || trip.status !== 'active') return;
   const now = Date.now();
   const end = Math.max(trip.startAt ?? 0, endAt ?? now);
-  if (trackRecorder.isSupported()) {
+  if (trip.recordTrack) {
     try {
-      const status = await trackRecorder.getStatus();
-      if (status.state === 'recording' && status.tripId === tripId) await trackRecorder.stop();
+      await stopTripRecording();
+      await persistBufferedPoints();
     } catch {
-      // The service may already be gone; the buffered points are still drained below.
+      // The service may already be gone; the points are drained again at the next app start.
     }
-    await flushTrackPoints();
   }
   if (trip.startAt != null) {
     assignToTrip(tripId, { fromMs: trip.startAt, toMs: end, photos: trip.autoAddPhotos, now });
@@ -197,5 +209,5 @@ export async function resumeTrip(tripId: string): Promise<void> {
     setTripStateQuery(tx, { id: tripId, status: 'active', endAt: null, now }).run();
   });
   assignToActiveTrip(now);
-  if (trip.recordTrack) await beginTracking(trip);
+  if (trip.recordTrack) await beginTracking({ id: tripId });
 }
