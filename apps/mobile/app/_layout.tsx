@@ -11,6 +11,7 @@ import { usePendingPoiMatching } from '@/features/notes/pending-poi';
 import { runAppOpenTasks } from '@/features/sources/source-actions';
 import { hydrateSettings, useSettings } from '@/features/sources/settings-store';
 import { listSources } from '@/features/sources/sources-repo';
+import { useTrackPersistence } from '@/features/track/persist';
 import { colors } from '@/ui/theme';
 
 export default function RootLayout() {
@@ -47,6 +48,8 @@ function AppShell() {
   // Only a launch that starts onboarded runs the app-open tasks; the first scan of a fresh
   // install is started by the scan screen.
   const [startedOnboarded] = useState(onboarded);
+  // Moves track points buffered by the native recorder into track_points (JS is the only writer).
+  useTrackPersistence();
 
   // Notes saved offline get their place matched when the app starts, returns to the foreground
   // and every few minutes (src/features/notes/pending-poi.ts).
