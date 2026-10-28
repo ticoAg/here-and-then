@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { PhotoMap, type MapViewport } from '@/platform/photo-map';
+import { PhotoMap, type MapCamera } from '@/platform/photo-map';
 import { colors, radii, text } from '@/ui/theme';
 
 const MAP_HEIGHT = 260;
@@ -14,7 +14,7 @@ const SAME_SPOT_DEG = 0.00001;
 
 export type LocationPickerProps = {
   /** Where the map opens. Changing `viewportKey` re-opens it at `viewport` (a suggestion, typed coordinates). */
-  viewport: MapViewport | undefined;
+  viewport: MapCamera | undefined;
   viewportKey: number;
   /** The position the user placed, if any. */
   placed: LatLng | null;
