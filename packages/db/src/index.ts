@@ -1,6 +1,7 @@
 export * from './corrections';
 export * from './effective';
 export * from './ingest';
+export * from './notes';
 export * from './pois';
 export * from './queries';
 export * from './schema';

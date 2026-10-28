@@ -1,9 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { Placeholder } from '@/features/Placeholder';
+import { NoteDetailScreen } from '@/features/notes/NoteDetailScreen';
 
-// Placeholder for a saved note. Owned by the notes feature (#21).
+// A saved note (text, voice, image-and-text, video, or a check-in). The feature lives in
+// src/features/notes (#21).
 export default function NoteRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <Placeholder title={`Note ${id}`} />;
+  return <NoteDetailScreen id={id} />;
 }
