@@ -65,7 +65,12 @@ export function Compass({
       accessibilityLabel={t('compass.label')}
       style={styles.rose}
     >
-      <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} style={StyleSheet.absoluteFill}>
+      <Svg
+        width={SIZE}
+        height={SIZE}
+        viewBox={`0 0 ${SIZE} ${SIZE}`}
+        style={StyleSheet.absoluteFill}
+      >
         <Circle cx={C} cy={C} r={100} fill={colors.card} />
         <Circle cx={C} cy={C} r={40} fill="none" stroke={colors.tabBorder} />
         <Circle cx={C} cy={C} r={70} fill="none" stroke={colors.tabBorder} />

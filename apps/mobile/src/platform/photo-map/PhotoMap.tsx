@@ -140,9 +140,11 @@ export function PhotoMap({
     scheduleRefresh(500);
   }, [data, scheduleRefresh]);
 
+  const [loaded, setLoaded] = useState(false);
   const lastTarget = useRef<string | number | null>(null);
   useEffect(() => {
-    if (!cameraTarget || lastTarget.current === cameraTarget.key) return;
+    // The camera component throws when it is used before the map exists.
+    if (!loaded || !cameraTarget || lastTarget.current === cameraTarget.key) return;
     lastTarget.current = cameraTarget.key;
     const { bounds, center, zoom } = cameraTarget;
     if (bounds) {
@@ -158,14 +160,10 @@ export function PhotoMap({
     } else if (center) {
       camera.current?.flyTo({ center: [center.lng, center.lat], zoom, duration: 600 });
     }
-  }, [cameraTarget]);
+  }, [cameraTarget, loaded]);
 
   const emitViewport = useCallback(
-    (v: {
-      center: [number, number];
-      zoom: number;
-      bounds: [number, number, number, number];
-    }) => {
+    (v: { center: [number, number]; zoom: number; bounds: [number, number, number, number] }) => {
       onViewportChange?.({
         center: { lat: v.center[1], lng: v.center[0] },
         zoom: v.zoom,
@@ -183,6 +181,7 @@ export function PhotoMap({
         mapStyle={MAP_STYLE_URL}
         attribution={false}
         onDidFinishLoadingMap={() => {
+          setLoaded(true);
           onReady?.();
           map.current
             ?.getViewState()

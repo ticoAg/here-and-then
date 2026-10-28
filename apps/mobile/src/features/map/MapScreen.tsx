@@ -123,21 +123,14 @@ export function MapScreen() {
   );
 
   // --- camera: fit the library once it is known, and the results of a search -----------------
-  const [target, setTarget] = useState<MapCameraTarget>();
-  const fitted = useRef(false);
-  const shownRef = useRef(shown);
-  shownRef.current = shown;
-  useEffect(() => {
-    if (fitted.current || located.length === 0) return;
-    fitted.current = true;
-    const bounds = boxAround(located);
-    if (bounds) setTarget({ key: 'library', bounds });
-  }, [located]);
-  useEffect(() => {
-    if (!search.trim()) return;
-    const bounds = boxAround(shownRef.current);
-    if (bounds) setTarget({ key: `search:${search}`, bounds });
-  }, [search]);
+  // The map moves only when the target's key changes: the first time there are photos, and for
+  // each new search text. Later scans that add photos do not pull the map away.
+  const target = useMemo<MapCameraTarget | undefined>(() => {
+    const found = search.trim() ? boxAround(shown) : null;
+    if (found) return { key: `search:${search}`, bounds: found };
+    const library = boxAround(located);
+    return library ? { key: 'library', bounds: library } : undefined;
+  }, [search, shown, located]);
 
   // --- bottom panel: follows the viewport -------------------------------------------------
   const [viewport, setViewport] = useState<MapViewport | null>(null);
@@ -236,9 +229,7 @@ export function MapScreen() {
                   n: formatNumber(source.length),
                 })}
               </Text>
-              <Text style={text.caption}>
-                {t('bench.loaded', { ms: loadMs ?? '…', fps })}
-              </Text>
+              <Text style={text.caption}>{t('bench.loaded', { ms: loadMs ?? '…', fps })}</Text>
             </View>
           ) : null}
 
@@ -283,7 +274,11 @@ function Legend({ bottom }: { bottom: number }) {
     <View pointerEvents="none" style={[styles.legend, styles.shadow, { bottom }]}>
       <View style={styles.legendItem}>
         <Svg width={16} height={16} viewBox="0 0 24 24">
-          <Path d="M12 12 L6.5 2.5 A11 11 0 0 1 17.5 2.5 Z" fill={colors.accent} fillOpacity={0.6} />
+          <Path
+            d="M12 12 L6.5 2.5 A11 11 0 0 1 17.5 2.5 Z"
+            fill={colors.accent}
+            fillOpacity={0.6}
+          />
           <Circle cx={12} cy={13} r={5} fill="#FFFFFF" stroke={colors.ink} strokeWidth={1.75} />
         </Svg>
         <Text style={styles.legendText}>{t('legend.known')}</Text>
@@ -373,7 +368,12 @@ const styles = StyleSheet.create({
     gap: 4,
     backgroundColor: 'rgba(255,255,255,0.92)',
   },
-  benchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  benchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   legend: {
     position: 'absolute',
     left: 16,

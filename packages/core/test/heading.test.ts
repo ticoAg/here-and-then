@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  headingBucket,
-  headingSector,
-  headingStats,
-  normalizeHeading,
-  sectorRange,
-} from '../src';
+import { headingBucket, headingSector, headingStats, normalizeHeading, sectorRange } from '../src';
 
 describe('normalizeHeading', () => {
   it('wraps into [0, 360)', () => {

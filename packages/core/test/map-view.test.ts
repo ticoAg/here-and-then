@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  boxAround,
-  boxContains,
-  formatYearMonth,
-  photoMatchesQuery,
-  summarizeInBox,
-} from '../src';
+import { boxAround, boxContains, formatYearMonth, photoMatchesQuery, summarizeInBox } from '../src';
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -84,7 +78,15 @@ describe('photoMatchesQuery', () => {
     expect(photoMatchesQuery(p, '雷峰塔')).toBe(false);
   });
   it('matches dates written in several styles', () => {
-    const queries = ['2023', '2023.04', '2023-04', '2023/4', '2023年4月', '2023.04.15', '2023-4-15'];
+    const queries = [
+      '2023',
+      '2023.04',
+      '2023-04',
+      '2023/4',
+      '2023年4月',
+      '2023.04.15',
+      '2023-4-15',
+    ];
     for (const q of queries) expect(photoMatchesQuery(p, q), q).toBe(true);
     expect(photoMatchesQuery(p, '2023.05')).toBe(false);
     expect(photoMatchesQuery(p, '2024')).toBe(false);
