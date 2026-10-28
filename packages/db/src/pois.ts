@@ -7,7 +7,7 @@ import {
   type LatLng,
   type PoiMatch,
 } from '@hereandthen/core';
-import { and, between, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, between, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { chunked, type SyncSqliteDb } from './db-types';
 import { photoRecords, pois, type Poi, type PoiProviderKind } from './schema';
 
@@ -173,6 +173,16 @@ export async function setPhotoPoi(
     .update(photoRecords)
     .set({ poiId: args.poiId, poiSource: args.source, updatedAt: args.now })
     .where(and(eq(photoRecords.id, args.photoId), isNull(photoRecords.deletedAt)));
+}
+
+/** Places the user linked something to, most recent first (the picker's list without a position). */
+export function recentlyUsedPoisQuery(db: SyncSqliteDb, limit = 20) {
+  return db
+    .select()
+    .from(pois)
+    .where(and(isNull(pois.deletedAt), isNotNull(pois.lastUsedAt)))
+    .orderBy(desc(pois.lastUsedAt))
+    .limit(limit);
 }
 
 export type PoiWithDistance = { poi: Poi; distanceM: number | null };

@@ -389,3 +389,11 @@ export function poiDisplayName(names: Record<string, string>, language: string):
   }
   return Object.values(names).find((v) => v) ?? '';
 }
+
+/** A distance for a list row: `35 m`, `3.4 km`, `120 km`. */
+export function formatDistance(meters: number): string {
+  if (!Number.isFinite(meters) || meters < 0) return '';
+  if (meters < 1000) return `${Math.max(1, Math.round(meters))} m`;
+  const km = meters / 1000;
+  return `${km < 100 ? km.toFixed(1) : Math.round(km)} km`;
+}
