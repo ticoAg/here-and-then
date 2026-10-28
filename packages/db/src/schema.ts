@@ -1,5 +1,13 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 // Platform-neutral contract: docs/tech-stack.md section 5.
 // - Primary keys are UUIDv7 strings generated in JS (see @hereandthen/core uuidv7).
@@ -28,9 +36,20 @@ export const SCAN_TRIGGERS = ['manual', 'auto'] as const;
 export const SCAN_RUN_STATUSES = ['succeeded', 'failed'] as const;
 export const STORAGE_STATES = ['localOnly', 'cloudPrivate', 'cloudPublic'] as const;
 export const VISIBILITIES = STORAGE_STATES;
+/**
+ * Trip lifecycle: `created` -> `active` (travel mode) -> `ended`. At most one trip is `active`
+ * (unique index below). `ended` -> `active` is allowed ("继续旅行"); it clears `endAt` again.
+ * A trip made after the fact (backfill) is created directly as `ended` with both times set.
+ */
 export const TRIP_STATUSES = ['created', 'active', 'ended'] as const;
 export const NOTE_KINDS = ['text', 'voice', 'photoText', 'video'] as const;
 export const POI_PROVIDERS = ['osm', 'custom'] as const;
+/** How a photo or note got into its trip (or its POI): by a rule, or by the user's own choice. */
+export const LINK_SOURCES = ['auto', 'manual'] as const;
+/** Where the position of a note came from: the device's location, a photo's GPS, or a picked place. */
+export const LOCATION_SOURCES = ['device', 'photo', 'manual'] as const;
+/** `dismissed`: the user ignored the suggestion. `accepted`: it was turned into a trip. */
+export const TRIP_SUGGESTION_STATUSES = ['dismissed', 'accepted'] as const;
 
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 export type SourceStatus = (typeof SOURCE_STATUSES)[number];
@@ -38,6 +57,15 @@ export type AccessState = (typeof ACCESS_STATES)[number];
 export type ScanKind = (typeof SCAN_KINDS)[number];
 export type ScanTrigger = (typeof SCAN_TRIGGERS)[number];
 export type StorageState = (typeof STORAGE_STATES)[number];
+export type TripStatus = (typeof TRIP_STATUSES)[number];
+export type NoteKind = (typeof NOTE_KINDS)[number];
+export type PoiProviderKind = (typeof POI_PROVIDERS)[number];
+export type LinkSource = (typeof LINK_SOURCES)[number];
+export type LocationSource = (typeof LOCATION_SOURCES)[number];
+export type TripSuggestionStatus = (typeof TRIP_SUGGESTION_STATUSES)[number];
+
+/** A place the user plans to visit. `poiId` is set once the place was matched to a POI. */
+export type PlannedPlace = { name: string; poiId?: string };
 
 /** A connected place photos come from, such as the device gallery. Holds the incremental scan state. */
 export const sources = sqliteTable(
@@ -94,17 +122,48 @@ export const appSettings = sqliteTable('app_settings', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+/**
+ * A trip (主题). The container of one journey; the lifecycle is `TRIP_STATUSES`.
+ *
+ * Decision: a photo or note belongs to at most ONE trip (`photo_records.trip_id`,
+ * `notes.trip_id`). A second trip over the same days would make "which route and which events
+ * is this record in" ambiguous, and the trip screens would have to merge them; if sharing is ever
+ * needed, add a join table then. Removing a record from its trip sets `trip_id` to null and
+ * remembers the trip in `excluded_trip_id` so that auto-assignment does not bring it back.
+ *
+ * Membership rules for code that assigns records (all in JS, there is one writer):
+ * - Auto-assign (travel mode on, `autoAddPhotos` for photos; notes and check-ins always): only
+ *   records with `trip_id IS NULL` and (`excluded_trip_id IS NULL` or `<> this trip`), whose time
+ *   is within [`startAt`, `endAt ?? now`]. Sets `trip_source = 'auto'`.
+ * - Manual add ("把过去的照片加入主题"): sets `trip_id`, `trip_source = 'manual'`, clears
+ *   `excluded_trip_id` when it equals the trip. A manual add may take a record from another trip.
+ * - Remove ("移出主题"): `trip_id = null`, `trip_source = null`, `excluded_trip_id = old trip`.
+ * - The events of a trip are derived and regenerated after membership changes.
+ */
 export const trips = sqliteTable(
   'trips',
   {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
+    /** Start of the trip's time range. Set when travel mode starts, or by the user for a backfill. */
     startAt: integer('start_at'),
+    /** End of the range. Null while the trip is open (`created` or `active`). */
     endAt: integer('end_at'),
+    /** New notes and photos of the trip start with this visibility; each can be changed later. */
     defaultVisibility: text('default_visibility', { enum: VISIBILITIES })
       .notNull()
       .default('localOnly'),
     status: text('status', { enum: TRIP_STATUSES }).notNull().default('created'),
+
+    // Creation options; each can be turned off on its own (issue #18).
+    /** New photos taken during the trip join it automatically. */
+    autoAddPhotos: integer('auto_add_photos', { mode: 'boolean' }).notNull().default(true),
+    /** Notes, check-ins and photos of the trip get a nearby POI automatically. */
+    autoPoi: integer('auto_poi', { mode: 'boolean' }).notNull().default(true),
+    /** Record the route with `track-recorder` while the trip is active (uses more battery). */
+    recordTrack: integer('record_track', { mode: 'boolean' }).notNull().default(false),
+    /** Places the user plans to visit; optional. */
+    plannedPlaces: text('planned_places', { mode: 'json' }).$type<PlannedPlace[]>(),
     ...sync,
   },
   (t) => [
@@ -112,9 +171,64 @@ export const trips = sqliteTable(
     uniqueIndex('trips_one_active')
       .on(t.status)
       .where(sql`${t.status} = 'active' AND ${t.deletedAt} IS NULL`),
+    index('trips_start').on(t.startAt),
   ],
 );
 
+/**
+ * A suggestion made from the gallery ("从相册识别": several days of photos away from home) that
+ * the user acted on. Only decided suggestions are stored; open ones are computed from the index.
+ * `id` is a deterministic key of the suggested range and place (built by the trips feature), so
+ * a suggestion that is computed again is recognized and not shown a second time. Local only.
+ */
+export const tripSuggestions = sqliteTable(
+  'trip_suggestions',
+  {
+    id: text('id').primaryKey(),
+    status: text('status', { enum: TRIP_SUGGESTION_STATUSES }).notNull(),
+    startAt: integer('start_at').notNull(),
+    endAt: integer('end_at').notNull(),
+    /** The trip made from an accepted suggestion. */
+    tripId: text('trip_id').references(() => trips.id),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [index('trip_suggestions_status').on(t.status)],
+);
+
+/**
+ * The route of a trip, recorded by `track-recorder` (JS is the only writer: it drains the module
+ * and inserts). Local only: it is never synced, so there are no sync columns. High volume, so
+ * the primary key is the (trip, time) pair, which is also the index the route query needs, and
+ * which makes re-delivered points harmless (`onConflictDoNothing`).
+ */
+export const trackPoints = sqliteTable(
+  'track_points',
+  {
+    tripId: text('trip_id')
+      .notNull()
+      .references(() => trips.id),
+    /** Time of the fix, UTC milliseconds. */
+    t: integer('t').notNull(),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    /** Horizontal accuracy radius in meters. */
+    accuracy: real('accuracy'),
+    altitude: real('altitude'),
+    /** Meters per second. */
+    speed: real('speed'),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.t] })],
+);
+
+/**
+ * A place. `provider` + `providerId` identify it (`osm` + `node/123`, or `custom` + its own id);
+ * the row is a local cache of the provider's answer plus the user's custom places.
+ *
+ * Search columns are computed by the app when the row is written (docs/tech-stack.md 3.2):
+ * NFKC + lowercase text of all names, pinyin in full and as initials, hiragana-normalized kana and
+ * romaji. They feed the `pois_fts` FTS5 table (created by a custom migration, kept in sync by
+ * triggers). They default to the empty string so a row can be written before it is indexed.
+ */
 export const pois = sqliteTable(
   'pois',
   {
@@ -127,11 +241,41 @@ export const pois = sqliteTable(
     type: text('type'),
     /** BCP 47 tag to name, for example `{"en":"Tokyo Tower","ja":"東京タワー"}`. */
     names: text('names', { mode: 'json' }).$type<Record<string, string>>().notNull(),
+    /** Secondary line for lists: street, district or city. */
+    subtitle: text('subtitle'),
+
+    /** NFKC-normalized, lowercase concatenation of all names. */
+    searchText: text('search_text').notNull().default(''),
+    /** Full pinyin of the Chinese names, lowercase, syllables joined (`niunaihai`). */
+    searchPinyin: text('search_pinyin').notNull().default(''),
+    /** Pinyin initials (`nnh`). */
+    searchInitials: text('search_initials').notNull().default(''),
+    /** Japanese names in hiragana, so hiragana and katakana input match each other. */
+    searchKana: text('search_kana').notNull().default(''),
+    /** Japanese names in romaji. */
+    searchRomaji: text('search_romaji').notNull().default(''),
+
+    /** When the provider's answer was cached; null for custom places. Old rows may be refreshed. */
+    cachedAt: integer('cached_at'),
+    /** Last time the user linked a record to this place; used to rank cached places. */
+    lastUsedAt: integer('last_used_at'),
     ...sync,
   },
-  (t) => [uniqueIndex('pois_provider_key').on(t.provider, t.providerId)],
+  (t) => [
+    uniqueIndex('pois_provider_key').on(t.provider, t.providerId),
+    // Nearby search over the cache is a bounding-box query.
+    index('pois_lat_lng').on(t.lat, t.lng),
+    index('pois_last_used').on(t.lastUsedAt),
+  ],
 );
 
+/**
+ * An event of a trip: records close in place (same POI, or within the cluster distance) and in
+ * time. Events are derived: the trips feature deletes and recreates the rows that are not
+ * `manual` whenever the membership or the thresholds change, so nothing may hold on to an event
+ * id except `photo_records.event_id` and `notes.event_id`, which are rewritten with them (clear
+ * those links before deleting events).
+ */
 export const events = sqliteTable(
   'events',
   {
@@ -144,9 +288,19 @@ export const events = sqliteTable(
     endAt: integer('end_at').notNull(),
     centerLat: real('center_lat'),
     centerLng: real('center_lng'),
+    /** Position in the trip's route, 0-based, in time order. The map and the list show `orderIndex + 1`. */
+    orderIndex: integer('order_index').notNull().default(0),
+    /** Day of the trip, 1-based, counted in the local calendar days of the trip's start. */
+    day: integer('day').notNull().default(1),
+    /** Made or edited by the user (merge, split, rename a place): regeneration leaves it alone. */
+    manual: integer('manual', { mode: 'boolean' }).notNull().default(false),
     ...sync,
   },
-  (t) => [index('events_trip_start').on(t.tripId, t.startAt)],
+  (t) => [
+    index('events_trip_start').on(t.tripId, t.startAt),
+    index('events_trip_order').on(t.tripId, t.orderIndex),
+    index('events_poi').on(t.poiId),
+  ],
 );
 
 export const photoRecords = sqliteTable(
@@ -197,6 +351,22 @@ export const photoRecords = sqliteTable(
 
     storageState: text('storage_state', { enum: STORAGE_STATES }).notNull().default('localOnly'),
     eventId: text('event_id').references(() => events.id),
+
+    // Trip membership. See the notes on `trips`: a record belongs to at most one trip.
+    /** The trip the photo is in; null when it is in none. */
+    tripId: text('trip_id').references(() => trips.id),
+    /** How it got into `tripId`; null exactly when `tripId` is null. */
+    tripSource: text('trip_source', { enum: LINK_SOURCES }),
+    /**
+     * The trip the user removed the photo from ("移出主题"). Automatic assignment to that trip
+     * must skip the photo; assignment to another trip, or a manual add, is still allowed.
+     */
+    excludedTripId: text('excluded_trip_id').references(() => trips.id),
+
+    // The place of the photo. An index-only link: it never touches the original file.
+    poiId: text('poi_id').references(() => pois.id),
+    /** `auto` was matched by the app and may be re-matched; `manual` was picked by the user. */
+    poiSource: text('poi_source', { enum: LINK_SOURCES }),
     ...sync,
   },
   (t) => [
@@ -204,24 +374,111 @@ export const photoRecords = sqliteTable(
     index('photo_records_taken_at').on(t.takenAt),
     index('photo_records_event').on(t.eventId),
     index('photo_records_source_status').on(t.dataSourceId, t.sourceStatus),
+    index('photo_records_trip').on(t.tripId, t.takenAt),
+    index('photo_records_poi').on(t.poiId),
   ],
 );
 
+/**
+ * A quick note (随手记) or check-in. Kinds:
+ * - `text`: `body` is the text.
+ * - `voice`: `mediaRef` is the recording, `durationMs` its length, `transcript` the (editable)
+ *   transcription, `transcriptLang` the language it was made in; `body` is unused.
+ * - `photoText`: `body` plus photos in `note_photos`.
+ * - `video`: `mediaRef` is the video, `mediaThumbRef` a thumbnail, `durationMs` its length.
+ * A check-in ("在此打卡") is any note with `checkIn = true`; it may have no text at all.
+ *
+ * `mediaRef` and `mediaThumbRef` are paths relative to the app's document directory (never a
+ * `file://` URI, which changes between runs). Trip membership works as on `photo_records`.
+ */
 export const notes = sqliteTable(
   'notes',
   {
     id: text('id').primaryKey(),
     kind: text('kind', { enum: NOTE_KINDS }).notNull(),
     body: text('body'),
-    /** Path or reference of a recorded voice or video file. */
+    /** Path of a recorded voice or video file, relative to the document directory. */
     mediaRef: text('media_ref'),
+    /** Thumbnail of a video, same convention as `mediaRef`. */
+    mediaThumbRef: text('media_thumb_ref'),
+    durationMs: integer('duration_ms'),
+    /** Transcription of a voice note. The user may edit it; the audio is kept. */
+    transcript: text('transcript'),
+    /** BCP 47 language the transcription was made in (`zh`, `ja`, `en`). */
+    transcriptLang: text('transcript_lang'),
+
+    // Check-in.
     checkIn: integer('check_in', { mode: 'boolean' }).notNull().default(false),
+    /**
+     * "实地" mark: at check-in time the position (device location or photo GPS) matched the POI.
+     * The criteria (distance, time) are decided by the check-in feature; the result is stored.
+     */
+    onSite: integer('on_site', { mode: 'boolean' }).notNull().default(false),
+    /** Distance in meters between `lat`/`lng` and the POI when the check-in was made. */
+    checkInDistanceM: real('check_in_distance_m'),
+
+    // Place.
     poiId: text('poi_id').references(() => pois.id),
-    tripId: text('trip_id').references(() => trips.id),
+    /** `auto` was matched by the app and may be re-matched; `manual` was picked by the user. */
+    poiSource: text('poi_source', { enum: LINK_SOURCES }),
+    /**
+     * Saved while offline: the POI lookup has not run yet. The feature that reconnects finds these
+     * rows (partial index below), matches them, and clears the flag.
+     */
+    poiMatchPending: integer('poi_match_pending', { mode: 'boolean' }).notNull().default(false),
     lat: real('lat'),
     lng: real('lng'),
+    locationSource: text('location_source', { enum: LOCATION_SOURCES }),
+    /** Horizontal accuracy in meters of the position, when it came from the device. */
+    locationAccuracyM: real('location_accuracy_m'),
+
+    // Trip membership (see `trips`) and event.
+    tripId: text('trip_id').references(() => trips.id),
+    tripSource: text('trip_source', { enum: LINK_SOURCES }),
+    excludedTripId: text('excluded_trip_id').references(() => trips.id),
+    eventId: text('event_id').references(() => events.id),
+
+    /** Starts as the trip's `defaultVisibility` (or `localOnly` outside a trip); editable per note. */
+    storageState: text('storage_state', { enum: STORAGE_STATES }).notNull().default('localOnly'),
     createdAt: integer('created_at').notNull(),
     ...sync,
   },
-  (t) => [index('notes_trip_created').on(t.tripId, t.createdAt)],
+  (t) => [
+    index('notes_trip_created').on(t.tripId, t.createdAt),
+    index('notes_created').on(t.createdAt),
+    index('notes_poi').on(t.poiId),
+    index('notes_event').on(t.eventId),
+    index('notes_poi_pending')
+      .on(t.poiMatchPending)
+      .where(sql`${t.poiMatchPending} = 1 AND ${t.deletedAt} IS NULL`),
+  ],
 );
+
+/** Photos attached to a `photoText` note, in display order. Removing a link is a soft delete. */
+export const notePhotos = sqliteTable(
+  'note_photos',
+  {
+    noteId: text('note_id')
+      .notNull()
+      .references(() => notes.id),
+    photoRecordId: text('photo_record_id')
+      .notNull()
+      .references(() => photoRecords.id),
+    position: integer('position').notNull().default(0),
+    ...sync,
+  },
+  (t) => [
+    primaryKey({ columns: [t.noteId, t.photoRecordId] }),
+    index('note_photos_photo').on(t.photoRecordId),
+  ],
+);
+
+export type Trip = typeof trips.$inferSelect;
+export type NewTrip = typeof trips.$inferInsert;
+export type Poi = typeof pois.$inferSelect;
+export type NewPoi = typeof pois.$inferInsert;
+export type TripEvent = typeof events.$inferSelect;
+export type NewTripEvent = typeof events.$inferInsert;
+export type Note = typeof notes.$inferSelect;
+export type NewNote = typeof notes.$inferInsert;
+export type TrackPointRow = typeof trackPoints.$inferSelect;
