@@ -271,6 +271,7 @@ export function pendingPoiNotesQuery(db: SyncSqliteDb, limit = 20) {
       locationAccuracyM: notes.locationAccuracyM,
       locationSource: notes.locationSource,
       checkIn: notes.checkIn,
+      tripId: notes.tripId,
       createdAt: notes.createdAt,
     })
     .from(notes)

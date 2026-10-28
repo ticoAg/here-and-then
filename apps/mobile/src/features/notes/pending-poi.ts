@@ -12,6 +12,7 @@ import { AppState } from 'react-native';
 import { db } from '@/db';
 
 import { matchPoiForNote } from './poi-link';
+import { afterNoteChanged } from './trip-link';
 
 /** How often a foreground app retries notes that could not be matched. There is no network-state library. */
 const RETRY_MS = 5 * 60_000;
@@ -68,12 +69,19 @@ export async function runPendingPoiMatches(now: () => number = Date.now): Promis
           checkInDistanceM = decision.distanceM;
         }
         db.transaction((tx) => {
-          resolvePendingNotePoiQuery(tx, { id: note.id, poiId, onSite, checkInDistanceM, now: at }).run();
+          resolvePendingNotePoiQuery(tx, {
+            id: note.id,
+            poiId,
+            onSite,
+            checkInDistanceM,
+            now: at,
+          }).run();
           notePoiUsedQuery(tx, { poiId, now: at }).run();
         });
       } else {
         resolvePendingNotePoiQuery(db, { id: note.id, poiId: null, now: at }).run();
       }
+      if (match.confidence === 'auto' && match.poi) afterNoteChanged(note.tripId);
       settled += 1;
     }
   } finally {

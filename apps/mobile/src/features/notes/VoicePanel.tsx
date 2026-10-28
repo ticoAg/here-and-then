@@ -29,15 +29,25 @@ const SPOKEN: readonly SpokenLanguage[] = ['auto', 'zh-Hans', 'ja', 'en'];
 
 /** Level bars: the newest sound on the right, a flat line for silence. */
 export function LevelBars({ levels, active }: { levels: readonly number[]; active: boolean }) {
-  const padded = Array.from({ length: BAR_COUNT }, (_, i) => levels[i - (BAR_COUNT - levels.length)] ?? 0);
+  const padded = Array.from(
+    { length: BAR_COUNT },
+    (_, i) => levels[i - (BAR_COUNT - levels.length)] ?? 0,
+  );
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.bars}>
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.bars}
+    >
       {padded.map((level, i) => (
         <View
           key={i}
           style={[
             styles.bar,
-            { height: 6 + Math.round(level * 40), backgroundColor: active ? colors.ink : colors.border },
+            {
+              height: 6 + Math.round(level * 40),
+              backgroundColor: active ? colors.ink : colors.border,
+            },
           ]}
         />
       ))}
@@ -49,7 +59,8 @@ export function LevelBars({ levels, active }: { levels: readonly number[]; activ
 export function RecordingPlayback({ uri }: { uri: string }) {
   const { t } = useTranslation('notes');
   const playback = useAudioPlayback(uri);
-  const fraction = playback.durationMs > 0 ? Math.min(1, playback.positionMs / playback.durationMs) : 0;
+  const fraction =
+    playback.durationMs > 0 ? Math.min(1, playback.positionMs / playback.durationMs) : 0;
   return (
     <View style={styles.playback}>
       <Pressable
@@ -99,11 +110,7 @@ export function VoicePanel(props: VoicePanelProps) {
   const { recorder } = props;
   const recording = recorder.state === 'recording';
   const hasAudio = recorder.state === 'stopped' && recorder.durationMs > 0;
-  const label = recording
-    ? t('voice.stop')
-    : hasAudio
-      ? t('voice.continue')
-      : t('voice.start');
+  const label = recording ? t('voice.stop') : hasAudio ? t('voice.continue') : t('voice.start');
 
   return (
     <View style={styles.panel}>
@@ -143,7 +150,11 @@ export function VoicePanel(props: VoicePanelProps) {
       {hasAudio ? (
         <>
           <RecordingPlayback key={recorder.durationMs} uri={props.fileUri} />
-          <OutlineButton label={t('voice.discard')} onPress={props.onDiscard} style={styles.discard} />
+          <OutlineButton
+            label={t('voice.discard')}
+            onPress={props.onDiscard}
+            style={styles.discard}
+          />
         </>
       ) : null}
 
@@ -287,7 +298,6 @@ export function transcriptionErrorText(
       return t('voice.failed', { message: state.message });
   }
 }
-
 
 const styles = StyleSheet.create({
   panel: {

@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { mediaFiles } from '@/platform/media-files';
 import { VideoPlayerView } from '@/platform/video';
 import { MonoText } from '@/ui/MonoText';
-import { colors, radii } from '@/ui/theme';
+import { colors } from '@/ui/theme';
 
 /**
  * A video of a note: its thumbnail with a play button and the length. Pressing it swaps in the
@@ -90,5 +90,3 @@ const styles = StyleSheet.create({
   },
   durationText: { color: colors.onInk, fontSize: 12 },
 });
-
-export const videoPreviewRadius = radii.card;

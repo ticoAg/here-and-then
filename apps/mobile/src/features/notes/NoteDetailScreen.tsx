@@ -1,19 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {
-  decideOnSite,
-  formatCoordinates,
-  poiDisplayName,
-  joinTrip,
-  leaveTrip,
-  type Language,
-} from '@hereandthen/core';
+import { decideOnSite, formatCoordinates, poiDisplayName, type Language } from '@hereandthen/core';
 import {
   noteDetailQuery,
   notePhotosQuery,
   notePoiQuery,
   notePoiUsedQuery,
   setNotePoiQuery,
-  setNoteTripQuery,
   softDeleteNote,
   updateNoteContentQuery,
 } from '@hereandthen/db';
@@ -43,7 +35,7 @@ import { colors, radii, spacing, text } from '@/ui/theme';
 import { noteDir } from './media-paths';
 import { JoinTripChip, PoiChip, TripChip } from './NoteChips';
 import { NotePhotoThumb } from './PhotoPanel';
-import { afterNoteTripChanged } from './trip-link';
+import { afterNoteChanged, putNoteInTrip, takeNoteOutOfTrip } from './trip-link';
 import { usePoiById, useTripById } from './use-lookups';
 import { useTranscription } from './use-transcription';
 import { VideoPreview } from './VideoPreview';
@@ -93,7 +85,9 @@ export function NoteDetailScreen({ id }: { id: string }) {
   const stored = (isVoice ? note?.transcript : note?.body) ?? '';
   const shown = draft ?? stored;
   const latest = useRef({ draft, isVoice });
-  latest.current = { draft, isVoice };
+  useEffect(() => {
+    latest.current = { draft, isVoice };
+  });
 
   const write = (value: string) => {
     const trimmed = value.trim();
@@ -182,6 +176,7 @@ export function NoteDetailScreen({ id }: { id: string }) {
       }).run();
       if (picked.poiId) notePoiUsedQuery(tx, { poiId: picked.poiId, now }).run();
     });
+    afterNoteChanged(note.tripId);
   }, [picked, note, id, requestId]);
 
   const changePoi = () =>
@@ -198,14 +193,8 @@ export function NoteDetailScreen({ id }: { id: string }) {
   // ---- the trip -----------------------------------------------------------------------------------
   const changeTrip = (join: boolean) => {
     if (!note) return;
-    const current = {
-      tripId: note.tripId,
-      tripSource: note.tripSource,
-      excludedTripId: note.excludedTripId,
-    };
-    const next = join && activeTrip ? joinTrip(current, activeTrip.id) : leaveTrip(current);
-    setNoteTripQuery(db, { id, choice: next, now: Date.now() }).run();
-    afterNoteTripChanged({ noteId: id, joinedTripId: next.tripId, leftTripId: note.tripId });
+    if (join && activeTrip) putNoteInTrip(id, activeTrip.id, note.tripId);
+    else if (note.tripId) takeNoteOutOfTrip(id, note.tripId);
   };
 
   // ---- deleting -----------------------------------------------------------------------------------
@@ -221,7 +210,7 @@ export function NoteDetailScreen({ id }: { id: string }) {
           setDraft(null);
           softDeleteNote(db, { id, now: Date.now() });
           mediaFiles.removeDir(noteDir(id));
-          afterNoteTripChanged({ noteId: id, joinedTripId: null, leftTripId: note.tripId });
+          afterNoteChanged(note.tripId);
           goBack();
         },
       },
@@ -360,13 +349,21 @@ export function NoteDetailScreen({ id }: { id: string }) {
 function PhotoStrip({
   photos,
 }: {
-  photos: readonly { id: string; sourceKind: 'mediastore' | 'folder' | 'photokit'; sourceId: string }[];
+  photos: readonly {
+    id: string;
+    sourceKind: 'mediastore' | 'folder' | 'photokit';
+    sourceId: string;
+  }[];
 }) {
   const { t } = useTranslation('notes');
   if (photos.length === 0) return <Text style={text.caption}>{t('detail.noPhotos')}</Text>;
   const size = 96;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.strip}
+    >
       {photos.map((photo) => (
         <Pressable
           key={photo.id}
@@ -389,15 +386,7 @@ function MetaRow({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function Header({
-  title,
-  back,
-  right,
-}: {
-  title: string;
-  back: string;
-  right?: React.ReactNode;
-}) {
+function Header({ title, back, right }: { title: string; back: string; right?: React.ReactNode }) {
   return (
     <View style={styles.header}>
       <Pressable

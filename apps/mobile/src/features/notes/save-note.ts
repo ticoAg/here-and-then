@@ -10,7 +10,7 @@ import {
 
 import { db } from '@/db';
 
-import { afterNoteTripChanged } from './trip-link';
+import { afterNoteChanged } from './trip-link';
 
 export type NotePosition = {
   lat: number;
@@ -26,7 +26,12 @@ export type SaveNoteInput = {
   kind: NoteKind;
   /** The text, or the caption of an image-and-text note. Empty text is stored as null. */
   body: string;
-  voice?: { mediaRef: string; durationMs: number; transcript: string; transcriptLang: string | null };
+  voice?: {
+    mediaRef: string;
+    durationMs: number;
+    transcript: string;
+    transcriptLang: string | null;
+  };
   video?: { mediaRef: string; mediaThumbRef: string | null; durationMs: number | null };
   photoIds: readonly string[];
   trip: NoteTripChoice;
@@ -77,5 +82,5 @@ export function saveNote(input: SaveNoteInput): void {
     });
     if (poi) notePoiUsedQuery(tx, { poiId: poi.id, now: input.now }).run();
   });
-  afterNoteTripChanged({ noteId: input.id, joinedTripId: trip.tripId, leftTripId: null });
+  afterNoteChanged(trip.tripId);
 }

@@ -191,5 +191,12 @@ export function useAudioPlayback(uri: string | null): AudioPlayback {
     [player],
   );
 
-  return { ready: !!uri && status.isLoaded, playing: status.playing, positionMs, durationMs, toggle, stop };
+  return {
+    ready: !!uri && status.isLoaded,
+    playing: status.playing,
+    positionMs,
+    durationMs,
+    toggle,
+    stop,
+  };
 }

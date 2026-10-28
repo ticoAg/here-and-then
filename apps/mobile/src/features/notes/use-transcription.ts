@@ -34,7 +34,10 @@ export function useTranscription() {
   }, []);
 
   const run = useCallback(
-    async (fileUri: string, language: Language | undefined): Promise<TranscriptionResult | null> => {
+    async (
+      fileUri: string,
+      language: Language | undefined,
+    ): Promise<TranscriptionResult | null> => {
       abort.current?.abort();
       const controller = new AbortController();
       abort.current = controller;

@@ -27,7 +27,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { db } from '@/db';
 import { useActiveTrip } from '@/features/trips/active-trip';
 import { i18n } from '@/i18n';
 import {
@@ -113,8 +112,7 @@ export function NewNoteScreen({
   const requestedTrip = useTripById(requestedTripId);
   const [tripOverride, setTripOverride] = useState<NoteTripChoice | null>(null);
   const tripChoice =
-    tripOverride ??
-    resolveNoteTrip({ requestedTripId, activeTripId: activeTrip?.id ?? null });
+    tripOverride ?? resolveNoteTrip({ requestedTripId, activeTripId: activeTrip?.id ?? null });
   const trip =
     tripChoice.tripId == null
       ? null
@@ -130,10 +128,14 @@ export function NewNoteScreen({
   // ---- position and place ---------------------------------------------------------------------
   const [fixResult, setFixResult] = useState<FixResult | null>(null);
   const [poiId, setPoiId] = useState<string | null>(presetPoiId);
-  const [poiSource, setPoiSource] = useState<'auto' | 'manual' | null>(presetPoiId ? 'manual' : null);
+  const [poiSource, setPoiSource] = useState<'auto' | 'manual' | null>(
+    presetPoiId ? 'manual' : null,
+  );
   /** The user chose or cleared the place: the app does not match over it. */
   const [poiTouched, setPoiTouched] = useState(presetPoiId != null);
-  const [suggestion, setSuggestion] = useState<{ id: string; distanceM: number | null } | null>(null);
+  const [suggestion, setSuggestion] = useState<{ id: string; distanceM: number | null } | null>(
+    null,
+  );
   const [matchState, setMatchState] = useState<MatchState>('idle');
   const poi = usePoiById(poiId);
   const suggested = usePoiById(suggestion?.id ?? null);
@@ -257,11 +259,14 @@ export function NewNoteScreen({
   const picked = usePickerResult<PoiPickResult>(requestId);
   useEffect(() => {
     if (!picked) return;
+    // The picker answers through a store outside React: applying it here is the subscription.
+    /* eslint-disable react-hooks/set-state-in-effect */
     setPoiId(picked.poiId);
     setPoiSource(picked.poiId ? 'manual' : null);
     setPoiTouched(true);
     setSuggestion(null);
     if (!picked.poiId) setCheckInOn(false);
+    /* eslint-enable react-hooks/set-state-in-effect */
     consumePickerResult(requestId);
   }, [picked, requestId]);
 
@@ -322,7 +327,14 @@ export function NewNoteScreen({
       lastAutoTranscribed.current = recorder.durationMs;
       void runTranscription();
     }
-  }, [recorder.state, recorder.durationMs, transcribeOn, transcript, transcription.state.status, runTranscription]);
+  }, [
+    recorder.state,
+    recorder.durationMs,
+    transcribeOn,
+    transcript,
+    transcription.state.status,
+    runTranscription,
+  ]);
 
   // ---- video -------------------------------------------------------------------------------------
   const takeVideo = async (cacheUri: string, knownDurationMs: number | null) => {
@@ -443,7 +455,11 @@ export function NewNoteScreen({
           : undefined,
         video:
           kind === 'video' && video
-            ? { mediaRef: video.mediaRef, mediaThumbRef: video.thumbRef, durationMs: video.durationMs }
+            ? {
+                mediaRef: video.mediaRef,
+                mediaThumbRef: video.thumbRef,
+                durationMs: video.durationMs,
+              }
             : undefined,
         photoIds: kind === 'photoText' ? photos.selected : [],
         trip: tripChoice,
@@ -457,7 +473,11 @@ export function NewNoteScreen({
         },
         // No place yet, a position to match, matching enabled, and no final answer: settle later.
         poiMatchPending:
-          poiId == null && position != null && !poiTouched && autoPoi && (matchNeverRan || matchState === 'unavailable'),
+          poiId == null &&
+          position != null &&
+          !poiTouched &&
+          autoPoi &&
+          (matchNeverRan || matchState === 'unavailable'),
         now: at,
       });
       saved.current = true;
@@ -512,10 +532,7 @@ export function NewNoteScreen({
         >
           <View style={styles.chips}>
             {trip ? (
-              <TripChip
-                name={trip.name}
-                onLeave={() => setTripOverride(leaveTrip(tripChoice))}
-              />
+              <TripChip name={trip.name} onLeave={() => setTripOverride(leaveTrip(tripChoice))} />
             ) : joinTarget && tripChoice.tripId == null ? (
               <JoinTripChip onPress={() => setTripOverride(joinTrip(tripChoice, joinTarget.id))} />
             ) : null}
@@ -541,7 +558,11 @@ export function NewNoteScreen({
             ) : null}
           </View>
 
-          <View accessibilityRole="tablist" accessibilityLabel={t('kind.label')} style={styles.tabs}>
+          <View
+            accessibilityRole="tablist"
+            accessibilityLabel={t('kind.label')}
+            style={styles.tabs}
+          >
             {KINDS.map((k) => (
               <Pressable
                 key={k}
@@ -551,7 +572,9 @@ export function NewNoteScreen({
                 onPress={() => setKind(k)}
                 style={[styles.tab, kind === k && styles.tabOn]}
               >
-                <Text style={[styles.tabText, kind === k && styles.tabTextOn]}>{t(`kind.${k}`)}</Text>
+                <Text style={[styles.tabText, kind === k && styles.tabTextOn]}>
+                  {t(`kind.${k}`)}
+                </Text>
               </Pressable>
             ))}
           </View>
