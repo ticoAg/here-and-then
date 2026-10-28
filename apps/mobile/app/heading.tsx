@@ -1,10 +1,6 @@
-import { Placeholder } from '@/features/Placeholder';
+import { HeadingScreen } from '@/features/heading/HeadingScreen';
 
-/**
- * Reserved for 04 按朝向查看 (#12). Optional param: `bbox` = `south,west,north,east` (the map's
- * current view; read it with `parseHeadingBbox`). Open it with `routes.heading(bbox)`.
- * Replace this placeholder; keep the file path.
- */
+/** 04 按朝向查看. Param: `bbox` = `south,west,north,east`, the map's view (`routes.heading`). */
 export default function HeadingRoute() {
-  return <Placeholder title="Heading" />;
+  return <HeadingScreen />;
 }

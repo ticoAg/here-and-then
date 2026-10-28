@@ -3,6 +3,7 @@ export * from './gallery';
 export * from './geo';
 export * from './heading';
 export * from './locale';
+export * from './map-view';
 export * from './privacy';
 export * from './scan-diff';
 export * from './suggest-location';
