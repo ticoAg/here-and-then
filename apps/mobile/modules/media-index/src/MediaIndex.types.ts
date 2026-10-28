@@ -148,6 +148,8 @@ export type MediaIndexNativeModule = {
 export type MediaIndex = {
   /** False when the native module is not part of this build or platform. Features must degrade. */
   isSupported(): boolean;
+  /** The `sourceKind` of this platform's photo library: `mediastore` on Android, `photokit` on iOS. */
+  libraryKind: Extract<SourceKind, 'mediastore' | 'photokit'>;
   getPermission(): Promise<PermissionStatus>;
   /** Asks for photo access (and, on Android, photo location). Resolves with the new state. */
   requestPermission(): Promise<PermissionStatus>;
