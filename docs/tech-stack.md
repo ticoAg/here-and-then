@@ -65,7 +65,7 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 领域 | 选型 | 说明 |
 |---|---|---|
 | 本地数据库 | expo-sqlite（WAL）+ Drizzle ORM 及其迁移 | 全部索引、主题、记录、POI 缓存和事件都存在本机 |
-| 全文与模糊搜索 | SQLite FTS5，并预先计算搜索列：中文用 pinyin-pro 生成全拼和首字母；日文用 wanakana 统一平假名和片假名，并生成罗马字；所有文字都做 Unicode NFKC 和大小写归一化 | 「nnh → 牛奶海」这类搜索只在本机已缓存的 POI 和自定义地点中生效（见第 3.4 节） |
+| 全文与模糊搜索 | SQLite FTS5，并预先计算搜索列（`packages/core` 的 `buildSearchColumns`，每次写入 POI 时计算）：中文用 pinyin-pro（MIT，最近发布 2026-10，纯 JS，Android 和 iOS 通用）生成全拼（`ü` 写作 `v`）和首字母；日文假名统一为平假名，罗马字用 `packages/core` 里自写的假名对照表生成（`toukyou` 和 `tokyo` 两种拼写都存）；所有文字都做 Unicode NFKC、小写和拉丁变音符号折叠（`Shibakōen` 存为 `shibakoen`） | 没有采用 wanakana：最近一次发布是 2023-11-20，不满足第 8 节第 4 条（6 个月内有发布）；它也不读汉字，自写对照表没有损失任何能力。查询时先用 FTS5 前缀匹配加 `LIKE`（子串、按顺序匹配字符）取候选，再由 `scorePoiMatch` 打分，档次依次为：名称相同、名称开头、名称包含、拼音首字母 / 全拼 / 假名 / 罗马字开头、它们的包含、按顺序匹配字符；同一档内按距离排序。「nnh → 牛奶海」这类搜索只在本机已缓存的 POI 和自定义地点中生效（见第 3.4 节） |
 | 地点名称 | 多语言名称字段（例如 `en`、`ja`、`zh-Hans`），按界面语言选择显示 | OpenStreetMap 的 `name:*` 标签提供多语言名称 |
 | 主键 | UUIDv7，`packages/core` 自写（约 60 行，同一毫秒内用 12 位计数器保证单调递增）；随机数在 Workers 和 Node 中用 `crypto.getRandomValues`，在 App 中由 `expo-crypto` 注入 | 离线生成、按时间排序，便于同步。没有采用 npm 的 `uuidv7`：它最近一次发布是 2026-03-22，不满足第 8 节第 4 条（6 个月内有发布） |
 | 用户修正 | `photo_records` 的 `corrected_*` 列（坐标、朝向、地点名称）与从原图读到的 EXIF 列分开存放，扫描从不改写前者；显示和筛选用「修正优先，否则原图」的值（`packages/db` 的 `effective*`，坐标成对生效）。`heading_reviewed` 记录用户是否在补充流程中明确确认过朝向（包括「未知」） | 修正只写入索引，不改写原图 |
@@ -75,7 +75,7 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 主题归属 | `photo_records` 和 `notes` 各有 `trip_id`、`trip_source`（`auto`/`manual`，`trip_id` 为空时也为空）、`excluded_trip_id`。移出主题：`trip_id` 置空，把原主题记入 `excluded_trip_id`；自动归入只处理 `trip_id IS NULL` 且 `excluded_trip_id` 为空或不是该主题的记录；手动加入会清除对该主题的排除，也可以从别的主题拿走 | 决定：一条记录只属于一个主题。两个主题覆盖同一天时，路线和事件的归属会有歧义；以后确实需要共享时再加关联表。这是 M2 的待定问题之一 |
 | 行程轨迹 | `track_points`：`(trip_id, t)` 为主键（同时是路线查询用的索引，重复送达的点用 `onConflictDoNothing` 去重），`lat`、`lng`、`accuracy`、`altitude`、`speed`。只存本机，没有同步列 | 轨迹本身是否公开留到 M3 |
 | 随手记与打卡（M2） | `notes` 增加：`transcript`（可编辑）、`transcript_lang`、`duration_ms`、`media_thumb_ref`（媒体路径相对于 App 文档目录，不存 `file://` URI）；打卡 `check_in`、`on_site`（实地标记，判定标准由打卡功能决定，结果存这里）、`check_in_distance_m`；定位 `lat`/`lng`、`location_source`（`device`/`photo`/`manual`）、`location_accuracy_m`；`poi_id`、`poi_source`（`auto`/`manual`）、`poi_match_pending`（离线保存，联网后补全匹配，有部分索引）；`storage_state`（新建时取主题的 `default_visibility`，可单独修改）；`event_id`。`note_photos(note_id, photo_record_id, position)` 保存图文随手记的照片 | 照片的 POI 是 `photo_records.poi_id` 加 `poi_source`，只写索引，不改原图 |
-| POI 缓存与搜索列 | `pois` 增加 `subtitle`、`cached_at`、`last_used_at`，以及预先计算的搜索列：`search_text`（NFKC + 小写）、`search_pinyin`、`search_initials`、`search_kana`（统一为平假名）、`search_romaji`，默认空串，由写入 POI 的代码用 pinyin-pro 和 wanakana 计算。`pois_fts` 是 FTS5 表（`poi_id` 加这五列，`unicode61` 分词并去除变音符，前缀索引），由 `pois` 上的三个触发器保持同步；drizzle 不能表达 FTS5，所以由自定义迁移 `0003_m2_pois_fts` 创建（`drizzle-kit generate --custom`），之后用 drizzle-kit 生成迁移时不会触碰它。没有采用外部内容表：`pois` 的主键是文本，隐含的 rowid 在 VACUUM 后可能变化 | FTS5 只做前缀匹配（`nnh*`、`niunai*`、`toukyou*`）；「洛场 → 洛绒牛场」这种按顺序匹配字符在候选结果上用 JS 打分，不在 SQL 里做 |
+| POI 缓存与搜索列 | `pois` 增加 `subtitle`、`cached_at`、`last_used_at`，以及预先计算的搜索列：`search_text`（NFKC + 小写）、`search_pinyin`、`search_initials`、`search_kana`（统一为平假名）、`search_romaji`，默认空串，由写入 POI 的代码用 pinyin-pro 和自写的假名对照表计算（见「全文与模糊搜索」一行）。`pois_fts` 是 FTS5 表（`poi_id` 加这五列，`unicode61` 分词并去除变音符，前缀索引），由 `pois` 上的三个触发器保持同步；drizzle 不能表达 FTS5，所以由自定义迁移 `0003_m2_pois_fts` 创建（`drizzle-kit generate --custom`），之后用 drizzle-kit 生成迁移时不会触碰它。没有采用外部内容表：`pois` 的主键是文本，隐含的 rowid 在 VACUUM 后可能变化 | FTS5 只做前缀匹配（`nnh*`、`niunai*`、`toukyou*`）；「洛场 → 洛绒牛场」这种按顺序匹配字符在候选结果上用 JS 打分，不在 SQL 里做 |
 | 迁移打包 | drizzle-kit 生成迁移（`driver: 'expo'`），App 启动时用 `useMigrations` 执行；Metro 通过 babel-plugin-inline-import 把 `.sql` 内联为字符串 | babel-plugin-inline-import 是 Drizzle 官方 Expo 文档指定的构建期插件，MIT，最近发布 2026-09 |
 | 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者。每条 INSERT 最多 40 行（每行 20 个绑定值），避免旧版 SQLite 每条语句 999 个变量的上限；新增列时要重新核对这个数（M2 新增的列都可空或有默认值，扫描写入不绑定它们，仍是 20 个） |
 
@@ -114,9 +114,10 @@ Android 读取照片的要求：
 | 署名 | `PhotoMap` 自己在地图左下角画一条始终可见的署名（© OpenStreetMap contributors · OpenFreeMap © OpenMapTiles · MapLibre），并随底部面板高度上移；MapLibre 自带的署名按钮关闭 | ODbL 要求署名显示在地图上；原生按钮会被底部面板盖住 |
 | 路线与轨迹 | line layer，按天分段并高亮 | — |
 | 按朝向统计、隐私区域命中、事件聚类 | 纯 TypeScript，放在 `packages/core` | 与平台无关，Worker 中可以复用 |
-| POI 接口 | 定义 `PoiProvider` 接口：附近列表、搜索、详情。实现为 App → 自己的 Worker → Photon（komoot 的公共实例，基于 OpenStreetMap） | App 不直接调用第三方服务；Worker 负责缓存和限速（约 1 次/秒，搜索输入需要防抖），以后可以换成自建 Photon 而不改 App |
-| POI 搜索的限制 | 远程搜索按名称匹配，不支持拼音首字母；拼音首字母和按顺序匹配字符只在本机缓存的 POI 和自定义地点中生效 | 产品功能说明中的「nnh → 牛奶海」在前期只对去过或附近的地点有效 |
+| POI 接口 | 定义 `PoiProvider` 接口：附近列表、搜索。实现为 App → 自己的 Worker → Photon（komoot 的公共实例，基于 OpenStreetMap）。Worker 提供 `GET /poi/nearby?lat&lng&radius&lang` 和 `GET /poi/search?q&lat?&lng?&lang`（`lang` 为 `en`、`zh-Hans`、`ja`），返回 `{results: PoiResult[]}`，`providerId` 形如 `node/123`、`way/456`、`relation/789` | App 不直接调用第三方服务。Photon 公共实例只支持 `default`（当地语言）、`en`、`de`、`fr`（实测 `zh`、`ja` 会被拒绝），所以 Worker 每次同时请求 `default` 和 `en`，按 OSM 对象合并名称：日本的地点得到 `{ja, en}`，四川的得到 `{zh-Hans, en}`，无法判断语言的拉丁文字名称归为 `und`；藏文和蒙古文字的词被去掉。KV 缓存：附近结果按约 550 m 的网格和半径档（250、500、1000、2000、5000 m）缓存 7 天，返回时再按真实位置计算距离并过滤；搜索按归一化后的查询和 0.1° 的偏置网格缓存 1 天；Photon 出错时返回 502，不缓存。对 Photon 的请求走每个 isolate 约 1 次/秒的令牌桶（突发 2 次，需要等待超过 4 秒就返回 429），并带符合其使用政策的 User-Agent。附近列表只保留旅游、历史、自然、水域、休闲、人造设施、便利设施、地名、铁路、机场几类，去掉道路、边界和街道设施。App 端 `poiProvider`（`platform/poi-provider/adapter.ts`）只在 `appConfig.features.remotePoi` 为真时请求，出错时抛出，由 `features/poi` 捕获并退回本机缓存 |
+| POI 搜索的限制 | 远程搜索按名称匹配，不支持拼音首字母；拼音首字母和按顺序匹配字符只在本机缓存的 POI 和自定义地点中生效。选择地点页把在线结果先写入 `pois`（带搜索列），再和本机结果一起打分排序；打分没有命中的在线结果（Photon 的容错匹配）排在后面 | 产品功能说明中的「nnh → 牛奶海」在前期只对去过或附近的地点有效 |
 | 离线 POI | 本机缓存附近和用过的 POI，以及用户自定义地点 | 离线时随手记照常保存，联网后补全匹配 |
+| 自动关联 | `features/poi` 的 `matchPoi(lat, lng, accuracy?)` 返回 `{poi, distanceM, confidence, candidates, remote}`。`auto`：最近的地点在 60 m 内，定位精度 100 m 以内（或未知），并且比第二近的至少近 30 m、距离不超过它的一半；`suggest`：最近的地点在 300 m（或定位精度，取大者）内但不满足 `auto`，由用户决定；`none`：范围内没有地点。阈值在 `packages/core` 的 `poi-match.ts`。同名且相距 100 m 内的地点（OSM 的点和面）只算一个。先查本机缓存，再查 Worker 并写入缓存；离线时 `remote` 为 `failed` 或 `off`，调用方可以设 `poiMatchPending` 联网后再调 | `matchPoi` 不写入任何记录，调用方自己写 `poiId` 和 `poiSource`（`auto` 或用户选择的 `manual`）并调用 `markUsed` |
 
 ### 3.5 定位与旅行模式
 
@@ -150,7 +151,7 @@ Cloud 功能不在 Android 首版的本地模式范围内（M3 开始）。下�
 
 | 领域 | 选型 | 说明 |
 |---|---|---|
-| API 服务 | Cloudflare Workers + Hono（TypeScript） | 复用 `packages/core`；用 Wrangler 部署，分 `dev` 和 `prod` 两个环境 |
+| API 服务 | Cloudflare Workers + Hono（TypeScript） | 复用 `packages/core`；用 Wrangler 部署，分 `dev` 和 `prod` 两个环境。M2 的路由是 `/health` 和 POI 代理 `/poi/nearby`、`/poi/search`（见第 3.4 节） |
 | 套餐 | Workers Paid（每月 5 美元） | 解除免费套餐的 CPU 时间和 D1 容量限制，并可以使用 Queues |
 | 数据库 | D1 + Drizzle ORM | 单库上限 10 GB，小规模使用足够。公开内容按视野查询用经纬度范围索引（必要时加 geohash 列），不依赖空间扩展 |
 | 照片副本 | R2 | App 通过 Worker 签发的预签名 URL 直接上传到 R2 |
@@ -158,7 +159,7 @@ Cloud 功能不在 Android 首版的本地模式范围内（M3 开始）。下�
 | 公开规则执行 | 位置模糊、时间精度、隐私区域排除都**在 Worker 中执行** | 不能只依赖客户端 |
 | 认证 | Better Auth（运行在 Workers 上，数据存 D1）：邮箱验证码登录，用邀请码限制注册 | 前期只开放给朋友。邮件发送用 Resend。Google 登录是可选项，因为部分用户没有 Google 服务 |
 | 后台任务 | Cloudflare Queues | 需要异步处理时再启用，例如批量公开、导出 |
-| 缓存 | Workers KV | POI 查询结果缓存 |
+| 缓存 | Workers KV：绑定 `POI_CACHE`，`dev` 和 `prod` 各一个 | POI 查询结果缓存（附近 7 天，搜索 1 天）。`wrangler.jsonc` 里的绑定不写 id，由 Wrangler 在首次部署时自动创建，真实资源 ID 不进入 git |
 | Web 页面 | 运行在 Workers 上，框架在 M4 决定；用 `packages/blog-schema` 渲染游记 | 不在当前范围内 |
 
 ### 3.9 工程、分发与质量
