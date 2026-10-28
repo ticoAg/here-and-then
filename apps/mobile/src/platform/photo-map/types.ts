@@ -35,6 +35,33 @@ export type MapCameraTarget = {
   bounds?: MapBounds;
   center?: { lat: number; lng: number };
   zoom?: number;
+  /**
+   * Pixels kept free around `bounds`. Default: 120 on top, 300 at the bottom (the map screen's
+   * panel), 48 at the sides. A screen with a taller sheet passes its own.
+   */
+  padding?: { top: number; right: number; bottom: number; left: number };
+};
+
+/** One stretch of a trip's route, for example one day. */
+export type MapRouteSegment = {
+  id: string;
+  /** In travel order, WGS-84. Fewer than two points draw nothing. */
+  points: readonly { lat: number; lng: number }[];
+  /** `active` is drawn thick in the accent color, `normal` dark, `muted` thin and light. */
+  tone: 'active' | 'normal' | 'muted';
+};
+
+/** A numbered dot of the trip's route; the number matches the event list. */
+export type MapEventMarker = {
+  id: string;
+  lat: number;
+  lng: number;
+  /** 1-based number printed in the dot. */
+  number: number;
+  /** `current` is the accent color (the event in progress), `muted` a day that is not selected. */
+  tone?: 'normal' | 'current' | 'muted';
+  /** Drawn with a ring: the event chosen in the list. */
+  selected?: boolean;
 };
 
 export type PhotoMapProps = {
@@ -52,4 +79,10 @@ export type PhotoMapProps = {
   onReady?: () => void;
   /** Pixels at the bottom covered by a sheet; the attribution is drawn above them. */
   bottomInset?: number;
+  /** A trip's route, drawn under the photos. Absent or empty: no route. */
+  route?: readonly MapRouteSegment[];
+  /** Numbered event dots, drawn above the photos. */
+  eventMarkers?: readonly MapEventMarker[];
+  /** An event dot was tapped. */
+  onSelectEvent?: (id: string) => void;
 };
