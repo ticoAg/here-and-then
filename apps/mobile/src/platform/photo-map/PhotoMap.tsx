@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { thumbnailUri } from '../thumbnails';
-import type { MapBounds, MapPhoto, PhotoMapProps } from './types';
+import type { MapBounds, MapEventMarker, MapPhoto, MapRouteSegment, PhotoMapProps } from './types';
 
 // Public OpenFreeMap instance (OpenStreetMap data): free, no key, no availability promise.
 // Fallback is a PMTiles style on R2; only this URL changes (docs/tech-stack.md, section 3.4).
@@ -57,6 +57,25 @@ function toFeatureCollection(
   };
 }
 
+function routeToFeatureCollection(
+  route: readonly MapRouteSegment[],
+): GeoJSON.FeatureCollection<GeoJSON.LineString> {
+  return {
+    type: 'FeatureCollection',
+    features: route
+      .filter((s) => s.points.length >= 2)
+      .map((s) => ({
+        type: 'Feature',
+        id: undefined,
+        properties: { id: s.id, tone: s.tone },
+        geometry: { type: 'LineString', coordinates: s.points.map((p) => [p.lng, p.lat]) },
+      })),
+  };
+}
+
+const EVENT_DOT = 24;
+const EVENT_TONES = { normal: '#131714', current: '#EA580C', muted: '#9AA19B' } as const;
+
 const toBounds = ([west, south, east, north]: [number, number, number, number]): MapBounds => ({
   south,
   west,
@@ -86,8 +105,12 @@ export function PhotoMap({
   onViewportChange,
   onReady,
   bottomInset = 0,
+  route,
+  eventMarkers,
+  onSelectEvent,
 }: PhotoMapProps) {
   const data = useMemo(() => toFeatureCollection(photos), [photos]);
+  const routeData = useMemo(() => (route ? routeToFeatureCollection(route) : null), [route]);
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
   const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
@@ -154,7 +177,7 @@ export function PhotoMap({
       const [west, east] = grow(bounds.west, bounds.east);
       const [south, north] = grow(bounds.south, bounds.north);
       camera.current?.fitBounds([west!, south!, east!, north!], {
-        padding: { top: 120, right: 48, bottom: 300, left: 48 },
+        padding: cameraTarget.padding ?? { top: 120, right: 48, bottom: 300, left: 48 },
         duration: 600,
       });
     } else if (center) {
@@ -201,6 +224,28 @@ export function PhotoMap({
           }}
         />
         <Images images={ICONS} />
+        {routeData && routeData.features.length > 0 ? (
+          // Under the photos. `tone` picks color and width: the day in focus stands out.
+          <GeoJSONSource id="route" data={routeData}>
+            <Layer
+              id="route-line"
+              type="line"
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': [
+                  'match',
+                  ['get', 'tone'],
+                  'active',
+                  '#EA580C',
+                  'muted',
+                  '#9AA19B',
+                  '#3E4641',
+                ],
+                'line-width': ['match', ['get', 'tone'], 'active', 4, 'muted', 2.5, 3],
+              }}
+            />
+          </GeoJSONSource>
+        ) : null}
         <GeoJSONSource
           id="photos"
           ref={source}
@@ -298,6 +343,16 @@ export function PhotoMap({
             <MarkerThumb photo={photo} />
           </Marker>
         ))}
+        {eventMarkers?.map((m) => (
+          <Marker
+            key={m.id}
+            id={`event-${m.id}`}
+            lngLat={[m.lng, m.lat]}
+            onPress={() => onSelectEvent?.(m.id)}
+          >
+            <EventDot marker={m} />
+          </Marker>
+        ))}
       </MapView>
       {/* Always visible: the ODbL requires OpenStreetMap attribution on the map itself. */}
       <View pointerEvents="none" style={[styles.attribution, { bottom: 4 + bottomInset }]}>
@@ -305,6 +360,21 @@ export function PhotoMap({
           © OpenStreetMap contributors · OpenFreeMap © OpenMapTiles · MapLibre
         </Text>
       </View>
+    </View>
+  );
+}
+
+function EventDot({ marker }: { marker: MapEventMarker }) {
+  const color = EVENT_TONES[marker.tone ?? 'normal'];
+  return (
+    <View
+      style={[
+        styles.eventDot,
+        { backgroundColor: color },
+        marker.selected && { borderColor: '#EA580C', borderWidth: 3 },
+      ]}
+    >
+      <Text style={styles.eventDotText}>{marker.number}</Text>
     </View>
   );
 }
@@ -342,6 +412,17 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   thumbImage: { width: '100%', height: '100%' },
+  eventDot: {
+    width: EVENT_DOT,
+    height: EVENT_DOT,
+    borderRadius: EVENT_DOT / 2,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+  },
+  eventDotText: { fontFamily: 'IBMPlexMono-Medium', fontSize: 11, color: '#FFFFFF' },
   attribution: {
     position: 'absolute',
     left: 8,

@@ -1,0 +1,94 @@
+{
+  "back": "旅の一覧へ戻る",
+  "blog": "旅行記を作成",
+  "blogBadge": "M3",
+  "notFound": "この旅が見つかりません",
+  "loading": "読み込み中…",
+  "sheet": "旅の内容",
+  "sub": {
+    "ongoing": "{{start}} – 進行中 · {{day}}日目",
+    "ended": "{{start}} – {{end}} · {{days}}日間",
+    "singleDay": "{{start}} · 1日間",
+    "km": "{{km}} km"
+  },
+  "banner": {
+    "active": "旅モード中 · 新しい記録を自動で追加",
+    "end": "終了",
+    "ended": "旅は終了しました · 新しい記録は追加されません",
+    "resume": "旅を再開",
+    "otherActive": "「{{name}}」が進行中です。先にそれを終了すると、この旅を再開できます。"
+  },
+  "endConfirm": {
+    "title": "旅を終了しますか？",
+    "message": "ルートとイベントのまとめが作られ、新しい写真や記録は自動で追加されなくなります。",
+    "confirm": "旅を終了"
+  },
+  "trackStopped": {
+    "message": "ルートの記録が止まっています。",
+    "restart": "再開する"
+  },
+  "days": {
+    "label": "日で絞り込み",
+    "all": "すべて",
+    "day": "{{n}}日目",
+    "today": "今日"
+  },
+  "view": {
+    "label": "表示",
+    "events": "イベント",
+    "timeline": "タイムライン"
+  },
+  "dayTitle": "{{n}}日目 · {{date}}",
+  "event": {
+    "unknownPlace": "場所不明",
+    "nearby": "{{coords}}付近",
+    "onSite": "現地チェックイン",
+    "current": "進行中",
+    "addNote": "ここにメモを追加",
+    "openPhoto": "写真を開く",
+    "stopTime": "{{start}} – {{end}}",
+    "selected": "選択中"
+  },
+  "stats": {
+    "photos": "{{n}}枚",
+    "voice": "音声 {{n}}",
+    "video": "動画 {{n}}",
+    "notes": "メモ {{n}}",
+    "checkIns": "チェックイン {{n}}"
+  },
+  "line": {
+    "photos": "写真{{n}}枚",
+    "photosOne": "写真{{n}}枚",
+    "checkIn": "現地チェックイン",
+    "checkInOff": "チェックイン",
+    "voice": "音声 {{duration}}",
+    "video": "動画 {{duration}}",
+    "noText": "テキストなし",
+    "more": "+{{n}}"
+  },
+  "empty": {
+    "title": "この旅にはまだ記録がありません",
+    "active": "写真を撮るかクイックメモを書くと、ここに表示されます。",
+    "ended": "過去の写真をこの旅に追加できます。"
+  },
+  "remove": {
+    "photoTitle": "この写真を旅から外しますか？",
+    "noteTitle": "この記録を旅から外しますか？",
+    "message": "この旅には属さなくなり、自動でも戻されません。",
+    "confirm": "旅から外す"
+  },
+  "add": {
+    "open": "過去の写真を追加",
+    "title": "写真を追加",
+    "near": "旅の前後3日",
+    "all": "すべての写真",
+    "confirm": "追加",
+    "confirmCount": "{{n}}枚を追加",
+    "confirmCountOne": "{{n}}枚を追加",
+    "empty": "追加できる写真がありません",
+    "inOther": "ほかの旅に入っています",
+    "selected": "選択済み",
+    "select": "選択"
+  },
+  "error": "うまくいきませんでした。もう一度お試しください。"
+}
