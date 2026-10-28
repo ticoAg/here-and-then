@@ -7,6 +7,7 @@ import { Text, View } from 'react-native';
 
 import { db } from '@/db';
 import '@/i18n'; // initialises i18next before the first screen renders
+import { usePendingPoiMatching } from '@/features/notes/pending-poi';
 import { runAppOpenTasks } from '@/features/sources/source-actions';
 import { hydrateSettings, useSettings } from '@/features/sources/settings-store';
 import { listSources } from '@/features/sources/sources-repo';
@@ -49,6 +50,10 @@ function AppShell() {
   const [startedOnboarded] = useState(onboarded);
   // Moves track points buffered by the native recorder into track_points (JS is the only writer).
   useTrackPersistence();
+
+  // Notes saved offline get their place matched when the app starts, returns to the foreground
+  // and every few minutes (src/features/notes/pending-poi.ts).
+  usePendingPoiMatching();
 
   useEffect(() => {
     if (!startedOnboarded) return;
