@@ -1,4 +1,4 @@
-import type { MapPhoto } from '@/platform/photo-map';
+import type { LocatedPhoto } from './located-photos';
 
 const CITIES: [lat: number, lng: number][] = [
   [35.68, 139.76], // Tokyo
@@ -22,11 +22,14 @@ function prng(seed: number) {
 
 /**
  * Synthetic photos for the S2 benchmark: dense around a few cities (sum of three uniforms
- * approximates a bell curve) plus sparse scatter. About 25% have no heading.
+ * approximates a bell curve) plus sparse scatter. About 25% have no heading. They have no
+ * original, so the map draws them as plain dots.
  */
-export function syntheticPhotos(count: number, seed = 1): MapPhoto[] {
+export function syntheticPhotos(count: number, seed = 1): LocatedPhoto[] {
   const rand = prng(seed);
   const bell = () => (rand() + rand() + rand() - 1.5) / 1.5; // -1..1, peaked at 0
+  const from = Date.UTC(2018, 0, 1);
+  const span = Date.UTC(2026, 9, 1) - from;
   return Array.from({ length: count }, (_, i) => {
     const [clat, clng] = CITIES[Math.floor(rand() * CITIES.length)]!;
     const spread = rand() < 0.9 ? 0.15 : 2; // degrees; 10% of points are scattered widely
@@ -35,6 +38,11 @@ export function syntheticPhotos(count: number, seed = 1): MapPhoto[] {
       lat: Math.max(-85, Math.min(85, clat + bell() * spread)),
       lng: clng + bell() * spread,
       headingDeg: rand() < 0.25 ? null : Math.floor(rand() * 3600) / 10,
+      takenAt: from + Math.floor(rand() * span),
+      takenOffsetMin: null,
+      placeName: null,
+      source: null,
+      sourceStatus: 'available',
     };
   });
 }

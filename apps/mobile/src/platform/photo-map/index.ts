@@ -1,2 +1,9 @@
 export { PhotoMap } from './PhotoMap';
-export type { MapPhoto, MapViewport, PhotoMapProps } from './types';
+export type {
+  MapBounds,
+  MapCamera,
+  MapCameraTarget,
+  MapPhoto,
+  MapViewport,
+  PhotoMapProps,
+} from './types';
