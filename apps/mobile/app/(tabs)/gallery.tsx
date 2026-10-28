@@ -1,16 +1,22 @@
 import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 
-import { Placeholder } from '@/features/Placeholder';
+import { GalleryScreen } from '@/features/gallery/GalleryScreen';
+import { TimelineScreen } from '@/features/timeline/TimelineScreen';
 import { parseGalleryParams } from '@/navigation/routes';
 
 /**
- * Reserved for 06 图库 and 05 时间轴 (#13, #14; the timeline is a toggle in this screen's top right).
- * Search params, read with `parseGalleryParams`: `sourceId` (a `sources.id`) and `status` (a
- * `SourceStatus`, for example `missing` for deleted originals). They map onto `PhotoFilter`
- * (`dataSourceId`, `statuses`) of `@hereandthen/db`. The 我的 screen links here with both.
- * Replace this placeholder; keep the file path.
+ * 06 图库 and 05 时间轴 (#14, #13) behind one tab. The timeline is the toggle in the gallery's top
+ * right (and the grid the toggle in the timeline's), so both are views of the same screen rather
+ * than two routes: the URL stays `/gallery`, and the `sourceId` / `status` params from 我的 apply
+ * to whichever view is showing. The view is plain screen state; it resets when the app restarts.
  */
 export default function GalleryRoute() {
-  const filter = parseGalleryParams(useLocalSearchParams());
-  return <Placeholder title={`Gallery ${filter.sourceId ?? ''} ${filter.status ?? ''}`.trim()} />;
+  const scope = parseGalleryParams(useLocalSearchParams());
+  const [view, setView] = useState<'grid' | 'timeline'>('grid');
+  return view === 'grid' ? (
+    <GalleryScreen scope={scope} onShowTimeline={() => setView('timeline')} />
+  ) : (
+    <TimelineScreen scope={scope} onShowGrid={() => setView('grid')} />
+  );
 }
