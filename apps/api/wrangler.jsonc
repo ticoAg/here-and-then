@@ -4,16 +4,20 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   "observability": { "enabled": true },
-  // No bindings, IDs or secrets are defined in M0. D1/R2/KV bindings are added per env in M2/M3;
-  // real resource IDs must come from the Cloudflare account, never from this file in git.
+  // Real resource IDs must come from the Cloudflare account, never from this file in git. The KV
+  // namespaces below have no `id`: Wrangler creates them on the first deploy of each env (automatic
+  // provisioning) and `wrangler dev` / the tests use a local one. D1 and R2 bindings follow in M3.
   "env": {
     "dev": {
       "name": "hereandthen-api-dev",
-      "vars": { "ENVIRONMENT": "dev" },
+      "vars": { "ENVIRONMENT": "dev", "PHOTON_URL": "https://photon.komoot.io" },
+      // POI_CACHE: Photon answers (nearby 7 days, search 1 day).
+      "kv_namespaces": [{ "binding": "POI_CACHE" }],
     },
     "prod": {
       "name": "hereandthen-api-prod",
-      "vars": { "ENVIRONMENT": "prod" },
+      "vars": { "ENVIRONMENT": "prod", "PHOTON_URL": "https://photon.komoot.io" },
+      "kv_namespaces": [{ "binding": "POI_CACHE" }],
     },
   },
 }

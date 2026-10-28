@@ -1,7 +1,22 @@
-import { Placeholder } from '@/features/Placeholder';
+import { useLocalSearchParams } from 'expo-router';
 
-// Placeholder for screen 19 (选择地点), shown as a modal. Owned by the poi feature (#22). It reads
-// its params with `parsePoiPickParams` and answers with `resolvePickerResult` (picker-result.ts).
+import { PoiPickerScreen } from '@/features/poi/PoiPickerScreen';
+import { parsePoiPickParams } from '@/navigation/routes';
+
+/**
+ * 19 选择地点 (#22), shown as a modal. Open it with `routes.pickPoi(...)`; the choice comes back
+ * through `src/navigation/picker-result.ts` under `requestId` (see `PoiPickResult`).
+ */
 export default function PoiPickRoute() {
-  return <Placeholder title="Pick a place" />;
+  const { at, purpose, requestId, poiId } = parsePoiPickParams(useLocalSearchParams());
+  // Keyed by the request so a second opening starts from a clean state.
+  return (
+    <PoiPickerScreen
+      key={requestId || 'none'}
+      at={at}
+      purpose={purpose}
+      requestId={requestId}
+      poiId={poiId}
+    />
+  );
 }
