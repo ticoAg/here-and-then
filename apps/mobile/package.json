@@ -14,6 +14,7 @@
     "@expo/vector-icons": "^15.1.1",
     "@hereandthen/core": "workspace:*",
     "@hereandthen/db": "workspace:*",
+    "@maplibre/maplibre-react-native": "^11.5.0",
     "drizzle-orm": "^0.45.4",
     "expo": "~58.0.20",
     "expo-build-properties": "~58.0.11",

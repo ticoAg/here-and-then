@@ -39,7 +39,7 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 
 ## 3. 技术栈
 
-版本原则：初始化工程时使用最新稳定的 Expo SDK。撰写本文时，Expo SDK 56 对应 React Native 0.85，Expo 的 SDK 56 发布说明中已经提到 SDK 57。具体版本以 `package.json` 和 lock 文件为准。只启用 New Architecture。
+版本原则：初始化工程时使用最新稳定的 Expo SDK。撰写本文时，Expo SDK 56 对应 React Native 0.85，Expo 的 SDK 56 发布说明中已经提到 SDK 57。M0 开工时（2026-10-28）npm 上的 `latest` 已是 Expo SDK 58（React Native 0.88、React 19.3、TypeScript 6.0），工程按 SDK 58 初始化。具体版本以 `package.json` 和 lock 文件为准。只启用 New Architecture。
 
 ### 3.1 App 基础
 
@@ -54,7 +54,8 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 列表 | @shopify/flash-list | 图库网格、时间轴、事件列表 |
 | 图片 | expo-image | 支持 `content://`（Android）和以后的 `ph://`（iOS），带磁盘缓存 |
 | 国际化 | i18next + react-i18next + expo-localization；日期和数字格式用 `Intl` | 首批语言为英文、简体中文、日文；距离单位按地区切换（美国用英里和英尺） |
-| 包管理 | pnpm workspaces 单仓库 | 见第 7 节 |
+| 包管理 | pnpm workspaces 单仓库 | 见第 7 节。pnpm 12 默认拦截依赖的安装脚本，需要运行脚本的包（esbuild、workerd、unrs-resolver）登记在 `pnpm-workspace.yaml` 的 `allowBuilds` |
+| 图标 | @expo/vector-icons | 底部标签栏图标；MIT；Expo 官方维护，Android 和 iOS 通用 |
 
 ### 3.2 数据与本地存储
 
@@ -63,9 +64,10 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 本地数据库 | expo-sqlite（WAL）+ Drizzle ORM 及其迁移 | 全部索引、主题、记录、POI 缓存和事件都存在本机 |
 | 全文与模糊搜索 | SQLite FTS5，并预先计算搜索列：中文用 pinyin-pro 生成全拼和首字母；日文用 wanakana 统一平假名和片假名，并生成罗马字；所有文字都做 Unicode NFKC 和大小写归一化 | 「nnh → 牛奶海」这类搜索只在本机已缓存的 POI 和自定义地点中生效（见第 3.4 节） |
 | 地点名称 | 多语言名称字段（例如 `en`、`ja`、`zh-Hans`），按界面语言选择显示 | OpenStreetMap 的 `name:*` 标签提供多语言名称 |
-| 主键 | UUIDv7 | 离线生成、按时间排序，便于同步 |
+| 主键 | UUIDv7，`packages/core` 自写（约 60 行，同一毫秒内用 12 位计数器保证单调递增）；随机数在 Workers 和 Node 中用 `crypto.getRandomValues`，在 App 中由 `expo-crypto` 注入 | 离线生成、按时间排序，便于同步。没有采用 npm 的 `uuidv7`：它最近一次发布是 2026-03-22，不满足第 8 节第 4 条（6 个月内有发布） |
 | 同步准备 | 每张表都有 `updated_at`、`deleted_at`（软删除）和 `owner_id` | Cloud 阶段（M3）实现同步。默认方案是自写增量同步：按 `updated_at` 拉取和推送，同一行以最后写入为准，删除用软删除标记传播 |
-| 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者 |
+| 迁移打包 | drizzle-kit 生成迁移（`driver: 'expo'`），App 启动时用 `useMigrations` 执行；Metro 通过 babel-plugin-inline-import 把 `.sql` 内联为字符串 | babel-plugin-inline-import 是 Drizzle 官方 Expo 文档指定的构建期插件，MIT，最近发布 2026-09 |
+| 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者。每条 INSERT 最多 50 行，避免旧版 SQLite 每条语句 999 个变量的上限 |
 
 ### 3.3 照片、媒体与设备能力
 
@@ -84,7 +86,8 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 Android 读取照片的要求：
 
 - 要读到未脱敏的 GPS，必须申请 `ACCESS_MEDIA_LOCATION`，并对每个 URI 调用 `MediaStore.setRequireOriginal()`，再用 ExifInterface 读取。
-- 增量扫描用 `MediaStore.getGeneration()` 和 `GENERATION_MODIFIED` 列，二者需要 API 30。
+- 增量扫描用 `MediaStore.getGeneration()` 和 `GENERATION_MODIFIED` 列，二者需要 API 30。`scanCursor` 保存每个存储卷的 generation，在扫描开始前读取，因此扫描期间发生的改动会在下一次增量扫描中出现。MediaStore 不报告删除：全量扫描结束后，JS 把本次未重写的记录标为 `missing`；增量扫描不检测删除。
+- API 30–32 没有 `READ_MEDIA_*`，使用 `READ_EXTERNAL_STORAGE`（Manifest 中限定 `maxSdkVersion=32`）。EXIF 中的 GPS 恰为 (0, 0) 时按无定位处理。
 - 需要申请 `READ_MEDIA_IMAGES` 和 `READ_MEDIA_VIDEO`。以后上架 Google Play 时，要提交 Photo and Video Permissions 声明；前期用内部分发安装包，不涉及这项声明。
 
 ### 3.4 地图与地点
@@ -151,10 +154,10 @@ Cloud 功能不在 Android 首版的本地模式范围内（M3 开始）。下�
 
 | 领域 | 选型 |
 |---|---|
-| CI | GitHub Actions：类型检查、lint、单元测试；Workers 用 Wrangler 部署 |
+| CI | GitHub Actions：类型检查、lint、Prettier 检查、单元测试；Android 任务执行 `expo prebuild`、Kotlin 单元测试和 `./gradlew assembleDebug`，产物为调试 APK（为缩短构建时间只含 `arm64-v8a`）；Workers 用 Wrangler 部署（M0 不部署） |
 | App 构建与分发 | EAS Build 构建 APK，用 EAS 内部分发链接发给朋友安装；以后再上架 Google Play |
 | JS 热更新 | EAS Update |
-| 单元测试 | Jest + React Native Testing Library；原生模块用 Kotlin 单元测试（JUnit）；Workers 用 Vitest + `@cloudflare/vitest-pool-workers` |
+| 单元测试 | `packages/*` 用 Vitest（`packages/db` 在 Node 内置的 `node:sqlite` 上执行生成的迁移 SQL）；原生模块用 Kotlin 单元测试（JUnit）；Workers 用 Vitest + `@cloudflare/vitest-plugin`（`@cloudflare/vitest-pool-workers` 已被官方弃用并改名为它，API 为 `cloudflareTest` 插件）；Jest + React Native Testing Library 在 App 出现需要测试的界面逻辑时再引入，M0 的 App 没有 JS 单元测试 |
 | 端到端测试 | Maestro |
 | 代码规范 | ESLint + Prettier；Kotlin 用 ktlint |
 | 崩溃监控 | App 用 Sentry（@sentry/react-native）；Workers 用 Cloudflare 自带的日志和可观测性功能 |
@@ -197,6 +200,7 @@ Workers Paid 每月 5 美元，D1、R2、KV 和 Queues 在小规模使用时大�
 | 项 | 值 | 原因 |
 |---|---|---|
 | minSdk | 30（Android 11） | 增量扫描依赖 `MediaStore.getGeneration()`（API 30） |
+| compileSdk | 37 | Expo SDK 58 的库要求 compileSdk 37（React Native 0.88 的默认值）；targetSdk 不受影响 |
 | targetSdk | 36（Android 16） | 自 2026-08-31 起，Google Play 要求新应用和应用更新的 targetSdk 不低于 36；现在就满足，以后上架时不用再改 |
 | Google Play 服务 | 不强依赖 | 核心功能在没有 Google 服务的手机上也要能用 |
 | 包名 | `<域名前缀>.hereandthen` | 前缀需要使用团队拥有的域名，待定 |
@@ -257,6 +261,8 @@ here-and-then/
 | S5 | `track-recorder` 在前台服务中连续记录 8 小时 | 不被系统杀掉；记录耗电率；确认不申请后台定位权限也能工作 |
 | S6 | `p2p-transfer` 用临时热点在两台 Android 设备之间传输 100 张长边 2048px 的照片 | 成功率 100%，记录耗时 |
 | S7 | Photon 通过 Worker 代理，在 5 个测试地点（洛杉矶、东京、巴黎、悉尼、中国的一个景区）做附近 POI 和名称搜索；如果有国行手机，在上面运行全部本地模式功能 | 每个地点的附近列表前 10 条中包含预期地点；中文、日文和英文名称搜索都能找到目标；国行手机上功能可用 |
+
+M0 进度（2026-10-28）：S1 和 S2 的测试工具已实现，尚未在真机上取得数据，阈值不变。S1 工具在「我的 → S1」页，输出总数、有 GPS、有朝向、无 GPS 的数量，以及总耗时、原生扫描耗时、SQLite 写入耗时、JS 线程最长卡顿和缩略图探测。S2 工具是地图页的「合成 2 万点」开关。S2 目前不含「视野内 200 个缩略图」和路线；帧率需要在真机上用 `adb shell dumpsys gfxinfo io.github.ticoag.hereandthen` 观察，页面上的 fps 只是 JS 线程帧率。
 
 ## 10. 阶段划分
 

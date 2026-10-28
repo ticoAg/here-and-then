@@ -1,5 +1,5 @@
-import { Placeholder } from '@/features/Placeholder';
+import { MapScreen } from '@/features/map/MapScreen';
 
-export default function MapScreen() {
-  return <Placeholder title="Map" />;
+export default function MapTab() {
+  return <MapScreen />;
 }
