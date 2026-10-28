@@ -9,4 +9,8 @@ export * from './scan-diff';
 export * from './suggest-location';
 export * from './timeline';
 export * from './trip-day';
+export * from './trip-events';
+export * from './trip-route';
+export * from './trip-suggestions';
+export * from './trip-view';
 export * from './uuid';
