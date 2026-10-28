@@ -7,9 +7,11 @@ import { Text, View } from 'react-native';
 
 import { db } from '@/db';
 import '@/i18n'; // initialises i18next before the first screen renders
+import { usePendingPoiMatching } from '@/features/notes/pending-poi';
 import { runAppOpenTasks } from '@/features/sources/source-actions';
 import { hydrateSettings, useSettings } from '@/features/sources/settings-store';
 import { listSources } from '@/features/sources/sources-repo';
+import { useTrackPersistence } from '@/features/track/persist';
 import { colors } from '@/ui/theme';
 
 export default function RootLayout() {
@@ -46,6 +48,12 @@ function AppShell() {
   // Only a launch that starts onboarded runs the app-open tasks; the first scan of a fresh
   // install is started by the scan screen.
   const [startedOnboarded] = useState(onboarded);
+  // Moves track points buffered by the native recorder into track_points (JS is the only writer).
+  useTrackPersistence();
+
+  // Notes saved offline get their place matched when the app starts, returns to the foreground
+  // and every few minutes (src/features/notes/pending-poi.ts).
+  usePendingPoiMatching();
 
   useEffect(() => {
     if (!startedOnboarded) return;
@@ -63,10 +71,15 @@ function AppShell() {
         <Stack.Screen name="sources/scan" />
         <Stack.Protected guard={onboarded}>
           <Stack.Screen name="(tabs)" />
-          {/* Reserved for later M1 features. See src/navigation/routes.ts. */}
+          {/* Screens of the features. See src/navigation/routes.ts. */}
           <Stack.Screen name="photo/[id]" />
           <Stack.Screen name="fix" options={{ presentation: 'modal' }} />
           <Stack.Screen name="heading" />
+          <Stack.Screen name="trips/new" />
+          <Stack.Screen name="trips/[id]" />
+          <Stack.Screen name="note/new" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="note/[id]" />
+          <Stack.Screen name="poi/pick" options={{ presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
     </>

@@ -1,0 +1,6 @@
+{
+  "bar": {
+    "label": "Travel mode · {{name}} · Day {{day}}",
+    "open": "Open trip {{name}}"
+  }
+}

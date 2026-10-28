@@ -15,6 +15,20 @@
       "when": 1793189243631,
       "tag": "0001_m1_sources_scan_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1793194205920,
+      "tag": "0002_m2_journey",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1793194206572,
+      "tag": "0003_m2_pois_fts",
+      "breakpoints": true
     }
   ]
 }

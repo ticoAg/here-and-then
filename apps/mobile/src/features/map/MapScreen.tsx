@@ -16,6 +16,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { TravelModeBar } from '@/features/trips/TravelModeBar';
+import { useActiveTrip } from '@/features/trips/active-trip';
 import { routes } from '@/navigation/routes';
 import {
   PhotoMap,
@@ -81,6 +83,7 @@ export function MapScreen() {
   const { t } = useTranslation('map');
   const insets = useSafeAreaInsets();
   const located = useLocatedPhotos();
+  const travelling = useActiveTrip() !== null;
 
   const [headingFilter, setHeadingFilter] = useState<HeadingFilter>('any');
   const [query, setQuery] = useState('');
@@ -146,6 +149,8 @@ export function MapScreen() {
   const [loadMs, setLoadMs] = useState<number | null>(null);
 
   const topBar = insets.top + 8;
+  // Room below the search box taken by the travel-mode bar (34 px + gap), when it shows.
+  const belowBar = travelling ? 42 : 0;
   const panelHeight = PANEL_SNAPS[snapIndex] ?? PANEL_SNAPS[0];
   const filterActive = headingFilter !== 'any';
   const noMatch = search.trim() !== '' && shown.length === 0;
@@ -199,8 +204,12 @@ export function MapScreen() {
             </Pressable>
           </View>
 
+          <View pointerEvents="box-none" style={[styles.travelBar, { top: topBar + 56 }]}>
+            <TravelModeBar />
+          </View>
+
           {noMatch ? (
-            <View style={[styles.hint, styles.shadow, { top: topBar + 56 }]}>
+            <View style={[styles.hint, styles.shadow, { top: topBar + 56 + belowBar }]}>
               <Text style={text.small}>{t('search.noResults')}</Text>
             </View>
           ) : null}
@@ -217,7 +226,7 @@ export function MapScreen() {
           </View>
 
           {bench ? (
-            <View style={[styles.bench, { top: topBar + 72 }]}>
+            <View style={[styles.bench, { top: topBar + 72 + belowBar }]}>
               <View style={styles.benchRow}>
                 <Text style={text.small}>
                   {t('bench.synthetic', { n: formatNumber(SYNTHETIC_COUNT) })}
@@ -343,6 +352,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.card,
   },
+  // Leaves the right-hand buttons free.
+  travelBar: { position: 'absolute', left: 16, right: 72 },
   hint: {
     position: 'absolute',
     left: 16,

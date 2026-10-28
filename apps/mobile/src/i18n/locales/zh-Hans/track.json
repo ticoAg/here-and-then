@@ -1,0 +1,172 @@
+{
+  "notification": {
+    "title": "正在记录行程轨迹",
+    "text": "HereAndThen 正在记录这次旅行的路线。"
+  },
+  "s5": {
+    "screenTitle": "S5：行程轨迹验证",
+    "unsupported": "这个版本不包含 track-recorder 原生模块。",
+    "intro": "在前台服务中记录一条测试路线，不属于任何旅程，也不会写入你的旅程。亮屏时开始，然后像平时一样使用手机几个小时，回来查看数字。目标：连续 8 小时不被系统杀掉，且不需要后台定位权限。",
+    "section": {
+      "setup": "准备",
+      "run": "测试记录",
+      "result": "数据",
+      "gaps": "中断",
+      "battery": "电池"
+    },
+    "interval": "记录间隔",
+    "gapThreshold": "超过多久算中断",
+    "seconds": "{{n}} 秒",
+    "minutes": "{{n}} 分钟",
+    "start": "开始测试记录",
+    "stop": "停止测试记录",
+    "clear": "清除结果",
+    "share": "以文字分享结果",
+    "state": {
+      "idle": "未在记录",
+      "recording": "记录中",
+      "interrupted": "已中断：服务应该在运行却没有运行，很可能被系统杀掉了。"
+    },
+    "resume": "继续记录",
+    "row": {
+      "state": "状态",
+      "started": "开始时间",
+      "elapsed": "已持续",
+      "points": "已记录的点",
+      "pointsPerHour": "每小时的点数",
+      "lastPoint": "最后一个点",
+      "silence": "距最后一个点",
+      "firstFix": "首个点用时",
+      "maxGap": "两点之间最长间隔",
+      "gapCount": "超过 {{n}} 分钟的中断",
+      "restarts": "被系统重启的次数",
+      "batteryStart": "开始时电量",
+      "batteryNow": "当前电量",
+      "drain": "耗电",
+      "optimization": "电池优化",
+      "notifications": "通知"
+    },
+    "value": {
+      "none": "无",
+      "unknown": "未知",
+      "perHour": "{{value}} %/小时",
+      "percent": "{{value}} %",
+      "ago": "{{time}}前",
+      "gapEntry": "{{from}} 到 {{to}}（{{duration}}）",
+      "exempt": "不受限制",
+      "optimized": "受系统优化",
+      "allowed": "已允许",
+      "blocked": "已关闭"
+    },
+    "warn": {
+      "denied": "记录需要定位权限。请允许后再试。",
+      "locationOff": "系统的定位开关是关着的。打开后才会开始有记录点。",
+      "notifications": "通知被关闭：服务仍在运行，但看不到它的通知。",
+      "charging": "这次测试中手机充过电，耗电数字没有参考价值。",
+      "optimized": "这个 App 受电池优化限制，系统可能停掉服务。长时间测试前请先按本机的说明设置。",
+      "failed": "无法开始：{{message}}",
+      "silent": "已超过中断时长没有新的点：服务可能被杀掉了。"
+    },
+    "openBattery": "打开电池设置",
+    "openGuide": "本机的设置说明",
+    "export": {
+      "title": "HereAndThen S5 行程轨迹验证",
+      "device": "设备",
+      "interval": "间隔：{{value}}",
+      "end": "结束"
+    },
+    "note": "验证结论要你自己记到 docs/tech-stack.md 第 9 节（S5）：这个页面只负责测量。充电会影响电量数字，测试时请拔掉充电线。手机静止时每 5 分钟才记一个点，所以中断时长请设得比 5 分钟更长。"
+  },
+  "guide": {
+    "title": "保持后台记录",
+    "intro": "有些手机会为了省电停掉不在前台的 App，行程轨迹就会中途断掉。允许 HereAndThen 保持运行后，熄屏时也能继续记录。",
+    "status": {
+      "exempt": "HereAndThen 已不受电池优化限制，这里不用再设置。",
+      "optimized": "HereAndThen 受电池优化限制，系统可能会停掉记录。",
+      "unknown": "这台手机没有告诉我们电池优化是否开启。"
+    },
+    "openSettings": "打开电池设置",
+    "openSettingsHint": "会打开应用列表。找到 HereAndThen，设为「不优化」。",
+    "brandLabel": "你的手机",
+    "brandDetected": "已识别",
+    "menuNote": "不同系统版本的菜单名称会有差异。找不到某一项时，在设置里搜索「电池」或「自启动」。",
+    "brands": {
+      "xiaomi": {
+        "name": "小米 / 红米 / POCO",
+        "system": "HyperOS、MIUI",
+        "steps": [
+          "打开 设置 > 应用设置 > 应用管理 > HereAndThen > 省电策略，选择「无限制」。",
+          "在同一页面打开「自启动」。",
+          "在最近任务中，下拉（或长按）HereAndThen 卡片，点锁形图标锁定，这样「一键清理」不会结束它。",
+          "记录行程时关闭「省电模式」。"
+        ]
+      },
+      "huawei": {
+        "name": "华为 / 荣耀",
+        "system": "HarmonyOS、EMUI、Magic UI",
+        "steps": [
+          "打开 设置 > 应用和服务 > 应用启动管理（或 设置 > 电池 > 应用启动管理），找到 HereAndThen。",
+          "关闭「自动管理」，然后打开「允许自启动」「允许关联启动」「允许后台活动」。",
+          "在最近任务中下拉 HereAndThen 卡片，锁定应用。",
+          "记录行程时关闭「省电模式」。"
+        ]
+      },
+      "oppo": {
+        "name": "OPPO / realme",
+        "system": "ColorOS、realme UI",
+        "steps": [
+          "打开 设置 > 电池 > 更多电池设置（或 应用耗电管理）> HereAndThen，打开「允许后台行为」，关闭「优化耗电」。",
+          "打开 设置 > 应用管理 > HereAndThen > 权限（或 自启动），允许自启动。",
+          "在最近任务中下拉卡片（或点卡片菜单），锁定应用。",
+          "记录行程时关闭「省电模式」。"
+        ]
+      },
+      "vivo": {
+        "name": "vivo / iQOO",
+        "system": "OriginOS、Funtouch OS",
+        "steps": [
+          "打开 设置 > 电池 > 后台耗电管理 > HereAndThen，选择「允许后台高耗电」。",
+          "打开 设置 > 应用与权限 > 权限管理 > 自启动，打开 HereAndThen。",
+          "在最近任务中下拉卡片，锁定应用。",
+          "记录行程时关闭「省电模式」。"
+        ]
+      },
+      "samsung": {
+        "name": "三星",
+        "system": "One UI",
+        "steps": [
+          "打开 设置 > 电池 > 后台使用限制。",
+          "关闭「未使用的应用进入休眠」，并把 HereAndThen 加入「永不休眠的应用」。",
+          "打开 设置 > 应用 > HereAndThen > 电池，选择「不受限制」。",
+          "在最近任务中点 HereAndThen 图标，选择「保持打开状态」。"
+        ]
+      },
+      "oneplus": {
+        "name": "一加",
+        "system": "OxygenOS、ColorOS",
+        "steps": [
+          "打开 设置 > 电池 > 电池优化 > HereAndThen > 不优化。",
+          "打开 设置 > 应用 > 应用管理 > HereAndThen > 耗电，允许后台活动。",
+          "如果应用设置里有「自启动」，也一并打开。",
+          "在最近任务中下拉卡片（或点卡片菜单），锁定应用。"
+        ]
+      },
+      "generic": {
+        "name": "Pixel 与其他 Android",
+        "system": "原生 Android",
+        "steps": [
+          "打开 设置 > 应用 > HereAndThen > 应用耗电（或 电池），选择「不受限制」。",
+          "也可以点上面的按钮：会打开应用列表，找到 HereAndThen，设为「不优化」。",
+          "保持 HereAndThen 的通知开启：记录中的通知需要一直显示。"
+        ]
+      }
+    },
+    "commonTitle": "所有手机都适用",
+    "common": [
+      "在 App 里亮屏开始记录。Android 只允许 App 在前台时开始定位记录。",
+      "不要划掉记录通知，也不要对 HereAndThen 使用清理或加速类 App。",
+      "保持定位开关打开，并允许 HereAndThen 使用定位。不需要后台定位权限。",
+      "长途之后如果路线有缺口，请按你手机的步骤重新设置，再试一次。"
+    ]
+  }
+}

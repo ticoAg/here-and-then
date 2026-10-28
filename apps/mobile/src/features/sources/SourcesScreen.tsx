@@ -189,6 +189,15 @@ export function SourcesScreen() {
         <Link href="/me/s1" style={styles.devLink}>
           {t('me.dev.title')} · {t('me.dev.s1')}
         </Link>
+        <Link href={routes.benchmarkS4} style={styles.devLink}>
+          {t('me.dev.title')} · {t('me.dev.s4')}
+        </Link>
+        <Link href={routes.benchmarkS5} style={styles.devLink}>
+          {t('me.dev.title')} · {t('me.dev.s5')}
+        </Link>
+        <Link href={routes.benchmarkS7} style={styles.devLink}>
+          {t('me.dev.title')} · {t('me.dev.s7')}
+        </Link>
       </ScrollView>
     </View>
   );
@@ -431,5 +440,5 @@ const styles = StyleSheet.create({
   },
   handling: { gap: 12, padding: 16, marginTop: 4 },
   handlingGrid: { flexDirection: 'row', gap: 8 },
-  devLink: { color: colors.faint, fontSize: 12, paddingVertical: 12, textAlign: 'center' },
+  devLink: { color: colors.faint, fontSize: 12, paddingVertical: 8, textAlign: 'center' },
 });

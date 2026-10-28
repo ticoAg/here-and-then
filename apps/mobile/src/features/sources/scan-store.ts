@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { db } from '@/db';
 import { newId } from '@/platform/ids';
 import { mediaIndex } from '@/platform/media-index';
+import { assignToActiveTrip } from '@/features/trips/membership';
 
 import { runScanSession, ScanError, type ScanOutcome, type ScanProgress } from './scan-session';
 import { getLibraryStats, type LibraryStats } from './library-stats';
@@ -100,6 +101,7 @@ async function run(trigger: ScanTrigger, forceFull: boolean) {
       },
     );
     finish(outcome);
+    joinActiveTrip();
   } catch (error) {
     useScan.setState({ phase: 'error', error: toScanError(error), counts: getLibraryStats(db) });
   }
@@ -134,6 +136,18 @@ function finish(outcome: ScanOutcome) {
     summary: outcome.tally,
     error: nothingRead ? { code: 'access' } : null,
   });
+}
+
+/**
+ * Trips (docs/tech-stack.md 7.2): photos taken during travel mode that this scan brought into the
+ * index join the active trip. Isolated here so a failure cannot turn a finished scan into an error.
+ */
+function joinActiveTrip() {
+  try {
+    assignToActiveTrip();
+  } catch (error) {
+    console.warn('Joining the active trip failed', error);
+  }
 }
 
 function toScanError(error: unknown): ScanState['error'] {

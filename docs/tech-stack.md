@@ -65,14 +65,19 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 领域 | 选型 | 说明 |
 |---|---|---|
 | 本地数据库 | expo-sqlite（WAL）+ Drizzle ORM 及其迁移 | 全部索引、主题、记录、POI 缓存和事件都存在本机 |
-| 全文与模糊搜索 | SQLite FTS5，并预先计算搜索列：中文用 pinyin-pro 生成全拼和首字母；日文用 wanakana 统一平假名和片假名，并生成罗马字；所有文字都做 Unicode NFKC 和大小写归一化 | 「nnh → 牛奶海」这类搜索只在本机已缓存的 POI 和自定义地点中生效（见第 3.4 节） |
+| 全文与模糊搜索 | SQLite FTS5，并预先计算搜索列（`packages/core` 的 `buildSearchColumns`，每次写入 POI 时计算）：中文用 pinyin-pro（MIT，最近发布 2026-10，纯 JS，Android 和 iOS 通用）生成全拼（`ü` 写作 `v`）和首字母；日文假名统一为平假名，罗马字用 `packages/core` 里自写的假名对照表生成（`toukyou` 和 `tokyo` 两种拼写都存）；所有文字都做 Unicode NFKC、小写和拉丁变音符号折叠（`Shibakōen` 存为 `shibakoen`） | 没有采用 wanakana：最近一次发布是 2023-11-20，不满足第 8 节第 4 条（6 个月内有发布）；它也不读汉字，自写对照表没有损失任何能力。查询时先用 FTS5 前缀匹配加 `LIKE`（子串、按顺序匹配字符）取候选，再由 `scorePoiMatch` 打分，档次依次为：名称相同、名称开头、名称包含、拼音首字母 / 全拼 / 假名 / 罗马字开头、它们的包含、按顺序匹配字符；同一档内按距离排序。「nnh → 牛奶海」这类搜索只在本机已缓存的 POI 和自定义地点中生效（见第 3.4 节） |
 | 地点名称 | 多语言名称字段（例如 `en`、`ja`、`zh-Hans`），按界面语言选择显示 | OpenStreetMap 的 `name:*` 标签提供多语言名称 |
 | 主键 | UUIDv7，`packages/core` 自写（约 60 行，同一毫秒内用 12 位计数器保证单调递增）；随机数在 Workers 和 Node 中用 `crypto.getRandomValues`，在 App 中由 `expo-crypto` 注入 | 离线生成、按时间排序，便于同步。没有采用 npm 的 `uuidv7`：它最近一次发布是 2026-03-22，不满足第 8 节第 4 条（6 个月内有发布） |
 | 用户修正 | `photo_records` 的 `corrected_*` 列（坐标、朝向、地点名称）与从原图读到的 EXIF 列分开存放，扫描从不改写前者；显示和筛选用「修正优先，否则原图」的值（`packages/db` 的 `effective*`，坐标成对生效）。`heading_reviewed` 记录用户是否在补充流程中明确确认过朝向（包括「未知」） | 修正只写入索引，不改写原图 |
 | 数据源与扫描记录 | `sources` 保存文件夹的持久授权句柄（`grant_ref`，Android 上是 SAF 树 URI；它是文件夹来源的身份，照片的身份仍是 `sourceKind` + `sourceId`）、显示路径、访问状态（`ok`/`revoked`）；`scan_runs` 保存每次扫描的新增、源文件删除、元数据变化数量；`app_settings` 是键值表（自动扫描开关、是否完成首次引导） | 访问失效只改状态：来源标为 `revoked`，其照片标为 `noAccess`，索引保留 |
 | 同步准备 | 每张表都有 `updated_at`、`deleted_at`（软删除）和 `owner_id` | Cloud 阶段（M3）实现同步。默认方案是自写增量同步：按 `updated_at` 拉取和推送，同一行以最后写入为准，删除用软删除标记传播 |
+| 旅程数据（M2） | `trips`：状态 `created → active → ended`（`ended → active` 即「继续旅行」）、创建选项 `auto_add_photos`/`auto_poi`/`record_track`、`default_visibility`、`planned_places`（JSON）。`trip_suggestions` 只保存用户已处理的「从相册识别」建议（`dismissed`/`accepted`，主键是由建议的时间范围和地点生成的确定性键）。`events` 增加 `order_index`、`day`（从 1 开始，按行程起点的当地日历天计算）、`manual`（用户改过的事件，重新生成时保留）；事件是派生数据，重新生成时先清掉 `photo_records.event_id` 和 `notes.event_id` | 一张照片或一条记录最多属于一个主题（见下一行） |
+| 主题归属 | `photo_records` 和 `notes` 各有 `trip_id`、`trip_source`（`auto`/`manual`，`trip_id` 为空时也为空）、`excluded_trip_id`。移出主题：`trip_id` 置空，把原主题记入 `excluded_trip_id`；自动归入只处理 `trip_id IS NULL` 且 `excluded_trip_id` 为空或不是该主题的记录；手动加入会清除对该主题的排除，也可以从别的主题拿走 | 决定：一条记录只属于一个主题。两个主题覆盖同一天时，路线和事件的归属会有歧义；以后确实需要共享时再加关联表。这是 M2 的待定问题之一 |
+| 行程轨迹 | `track_points`：`(trip_id, t)` 为主键（同时是路线查询用的索引，重复送达的点用 `onConflictDoNothing` 去重），`lat`、`lng`、`accuracy`、`altitude`、`speed`。只存本机，没有同步列 | 轨迹本身是否公开留到 M3 |
+| 随手记与打卡（M2） | `notes` 增加：`transcript`（可编辑）、`transcript_lang`、`duration_ms`、`media_thumb_ref`（媒体路径相对于 App 文档目录，不存 `file://` URI）；打卡 `check_in`、`on_site`（实地标记，判定标准由打卡功能决定，结果存这里）、`check_in_distance_m`；定位 `lat`/`lng`、`location_source`（`device`/`photo`/`manual`）、`location_accuracy_m`；`poi_id`、`poi_source`（`auto`/`manual`）、`poi_match_pending`（离线保存，联网后补全匹配，有部分索引）；`storage_state`（新建时取主题的 `default_visibility`，可单独修改）；`event_id`。`note_photos(note_id, photo_record_id, position)` 保存图文随手记的照片 | 照片的 POI 是 `photo_records.poi_id` 加 `poi_source`，只写索引，不改原图 |
+| POI 缓存与搜索列 | `pois` 增加 `subtitle`、`cached_at`、`last_used_at`，以及预先计算的搜索列：`search_text`（NFKC + 小写）、`search_pinyin`、`search_initials`、`search_kana`（统一为平假名）、`search_romaji`，默认空串，由写入 POI 的代码用 pinyin-pro 和自写的假名对照表计算（见「全文与模糊搜索」一行）。`pois_fts` 是 FTS5 表（`poi_id` 加这五列，`unicode61` 分词并去除变音符，前缀索引），由 `pois` 上的三个触发器保持同步；drizzle 不能表达 FTS5，所以由自定义迁移 `0003_m2_pois_fts` 创建（`drizzle-kit generate --custom`），之后用 drizzle-kit 生成迁移时不会触碰它。没有采用外部内容表：`pois` 的主键是文本，隐含的 rowid 在 VACUUM 后可能变化 | FTS5 只做前缀匹配（`nnh*`、`niunai*`、`toukyou*`）；「洛场 → 洛绒牛场」这种按顺序匹配字符在候选结果上用 JS 打分，不在 SQL 里做 |
 | 迁移打包 | drizzle-kit 生成迁移（`driver: 'expo'`），App 启动时用 `useMigrations` 执行；Metro 通过 babel-plugin-inline-import 把 `.sql` 内联为字符串 | babel-plugin-inline-import 是 Drizzle 官方 Expo 文档指定的构建期插件，MIT，最近发布 2026-09 |
-| 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者。每条 INSERT 最多 40 行（每行 20 个绑定值），避免旧版 SQLite 每条语句 999 个变量的上限；新增列时要重新核对这个数 |
+| 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者。每条 INSERT 最多 40 行（每行 20 个绑定值），避免旧版 SQLite 每条语句 999 个变量的上限；新增列时要重新核对这个数（M2 新增的列都可空或有默认值，扫描写入不绑定它们，仍是 20 个） |
 
 ### 3.3 照片、媒体与设备能力
 
@@ -81,12 +86,26 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 相册只读索引 | **自写模块 `media-index`**。Android 用 MediaStore、`ContentResolver.loadThumbnail`、`androidx.exifinterface`；iOS 以后用 PhotoKit 和 ImageIO | 没有成熟组件能高效地批量读取 GPS 和 GPSImgDirection。只依赖 AOSP |
 | 相册授权 | 在 `media-index` 中处理 | 归一化为 `full`、`limited`、`denied`、`notDetermined`；Android 14+ 的部分授权对应 `limited` |
 | 本地文件夹 | 自写模块（同属 `media-index`）。Android 用 SAF：`ACTION_OPEN_DOCUMENT_TREE` 选目录，`takePersistableUriPermission` 只申请读权限并跨重启保留；用 `DocumentsContract` 遍历目录，用 ExifInterface 从文档流读取 EXIF（SAF 不对 GPS 做脱敏）；iOS 以后用 security-scoped bookmark | 文件夹照片的 `sourceId` 是 `<provider authority>/<document id>`，不是 URI；每次全量遍历，用 `size:lastModified` 指纹跳过未变化文件的 EXIF 读取 |
-| 拍照与扫码 | expo-camera | 同时负责扫描 P2P 二维码 |
-| 选择照片 | expo-image-picker | 用于随手记的图文 |
-| 录音 | expo-audio | — |
-| 视频 | expo-video（播放）；拍摄用 expo-camera | — |
-| 语音转写 | whisper.rn（在本机运行 whisper.cpp），多语言模型按需从 R2 下载 | 不依赖云服务，离线可用；以后也直接支持 iOS |
+| 拍照与扫码 | expo-camera 58.0.13 | 同时负责扫描 P2P 二维码。M2 用它拍视频（`platform/video/`：`VideoCaptureView`，全屏拍摄界面在 `features/notes`），需要相机和麦克风权限，权限在进入拍摄界面时才询问 |
+| 选择照片和视频 | expo-image-picker 58.0.10 | 用于随手记的图文和视频（`platform/media-picker/`）。Android 用系统照片选择器，不需要存储权限；返回的 `assetId` 是 MediaStore 的 `_ID`，用来对上索引中的照片 |
+| 录音 | expo-audio 58.0.10 | `platform/audio/`。录音不用 `AudioRecorder`：Android 的 MediaRecorder 不能输出 PCM，而 whisper.cpp 只读 PCM WAV。改用 expo-audio 的 `AudioStream`（`AudioRecord` 采集 16 kHz 单声道 16 位 PCM）并把它写成 WAV：同一路采样也给出电平条和时长。继续录音是向同一个 WAV 文件追加。播放用 `useAudioPlayer` |
+| 视频 | expo-video 58.0.12（播放和取帧）；拍摄用 expo-camera | `platform/video/`。`VideoPlayer.generateThumbnailsAsync` 返回内存中的图片引用，不是文件 |
+| 视频缩略图落盘 | expo-image-manipulator 58.0.15 | 不在原先的选型里：把 expo-video 的缩略图引用写成 JPEG 文件，存入 `notes.media_thumb_ref`。Expo 官方，MIT，随 SDK 发布，Android 和 iOS 通用。取舍：不引入它，缩略图就只能在显示时现取，事件卡片等列表不能用文件 |
+| 应用文件 | expo-file-system 58.0.12 | 不在原先的选型里：媒体放进文档目录（`platform/media-files/`，路径相对于文档目录），模型下载带进度，读取 `/proc/self/status`。Expo 官方，MIT |
+| 语音转写 | whisper.rn 0.7.4（在本机运行 whisper.cpp），多语言模型按需从 R2 下载 | 不依赖云服务，离线可用；以后也直接支持 iOS。见下面「语音转写」 |
 | 二维码显示 | react-native-qrcode-svg | — |
+
+**随手记与打卡（M2，issue #21）的决定。**
+
+- *图文*：「刚拍的」是索引中最近 6 小时拍摄的照片（`recentPhotosQuery`，随索引实时更新）。切到图文页时做一次增量扫描，让刚拍的照片进入索引。从相册选择的照片用 `assetId` 对上索引（`photoByMediaStoreIdQuery`）；还不在索引里就先扫描一次再对一次；仍然不在的（不在已授权的部分、或不是相册里的照片）不附上，并告诉用户有几张——随手记通过 `note_photos` 链接 `photo_records`，没有索引记录就没有可链接的对象。每条最多 9 张（数据库允许 20）。
+- *视频*：拍摄和选择的文件都移入文档目录 `notes/<noteId>/video-<时间戳>.mp4`，缩略图 `thumb-<时间戳>.jpg`；`media_ref`、`media_thumb_ref` 是相对路径，`duration_ms` 取自播放器。拍摄上限 5 分钟。放弃或取消时整个 `notes/<noteId>/` 一并删除。
+- *语音*：16 kHz 单声道 16 位 PCM WAV（约 1.9 MB/分钟），上限 10 分钟。转写文字存 `notes.transcript`，可编辑，语言存 `transcript_lang`；录音保留。
+- *实地判定*（`packages/core` 的 `decideOnSite`、`evaluateCheckIn`）：位置在 POI 点 100 m 以内；设备定位在保存时不超过 2 分钟、精度半径不超过 100 m、不是模拟定位（`mocked`）；照片 GPS 只认原图 EXIF（不认用户修正的位置），拍摄时间在保存前 30 分钟以内。设备定位优先，不满足再看照片。结果存在 `check_in`、`on_site`、`check_in_distance_m`，位置存在 `lat`/`lng`/`location_source`/`location_accuracy_m`。保存打卡时定位超过 90 秒会重新定位。模拟定位的位置不会存入随手记。事后更换地点时，只有来源是设备定位的打卡会重新判定，照片来源的不再带「实地」。这只是弱防作弊：EXIF 可以改，`mocked` 只是系统标志；公开打卡的校验留到 M3 在 Worker 里做。
+- *离线*：保存从不等待网络。有位置、没有地点、没有得到确定答案（`matchPoi` 的 `remote` 不是 `ok` 且没有高置信度匹配）时保存 `poi_match_pending`；App 启动、回到前台、前台每 5 分钟由 `pending-poi.ts` 补全匹配（查询用部分索引 `notes_poi_pending`）。没有网络状态库，所以用定时重试。
+- *旅程*：新记录取 `useActiveTrip()`（`trip_source = 'auto'`）；从旅程页打开则是手动。表单里的 ✕ 把旅程记入 `excluded_trip_id`。已保存记录的加入和移出走 `features/trips/membership` 的 `addNotesToTrip`/`removeNotesFromTrip`，创建和修改后调用 `refreshTripEvents`。`storage_state` 取旅程的 `default_visibility`，在 M2 只显示。
+
+**语音转写（whisper.rn，issue #5 的 S4 工具）。** `platform/transcriber/` 提供 `ensureModel`/`transcribe`，模型清单在 `packages/core` 的 `whisper-models.ts`（tiny、base、small，各有完整和 q5_1 量化两种，文件名同 Hugging Face 上的 `ggerganov/whisper.cpp`）。下载地址是 `AppConfig.modelBaseUrl`（构建变量 `EXPO_PUBLIC_MODEL_BASE_URL`），R2 桶里放同名的 `ggml-<模型>.bin`；没有配置时转写报「未配置」，不会失败；S4 页可以临时填一个地址。下载先写 `.part` 文件，校验大小后改名，所以中断不会留下半个模型。模型加载后 60 秒无使用就释放。转写要求 WAV 16 位 PCM（whisper.rn 不解码 mp3、m4a）。简体中文时给 whisper 一句简体中文的提示词，避免输出繁体（尚未在真机验证）。默认模型 `base` 只是占位，S4 在真机上跑过之后再定。内存峰值读 `/proc/self/status` 的 `VmRSS`/`VmHWM`，是否能读到要在真机上确认，读不到时用 `adb shell dumpsys meminfo`。
+whisper.rn 没有 config plugin，也不需要：它由 autolinking 接入，CMake 编译 whisper.cpp（`expo prebuild` 已确认会链接它）。它依赖的 `safe-buffer` 要 `require('buffer')`，React Native 没有这个模块，而 npm 的 `buffer` 自 2023 年起没有发布（不满足第 8 节第 4 条），所以 `metro.config.js` 把 `buffer` 指向 `platform/transcriber/buffer-shim.js`（只含 safe-buffer 要找的几个静态方法；whisper.rn 只在 `transcribeData` 里用 Buffer，App 不调用它）。whisper.rn 的 `exports` 没有 `.`，TypeScript 会去检查它的 `.ts` 源码，所以适配器自己声明用到的那一小部分类型，用 `require('whisper.rn/index')` 加载。
 
 Android 读取照片的要求：
 
@@ -109,17 +128,19 @@ Android 读取照片的要求：
 | 署名 | `PhotoMap` 自己在地图左下角画一条始终可见的署名（© OpenStreetMap contributors · OpenFreeMap © OpenMapTiles · MapLibre），并随底部面板高度上移；MapLibre 自带的署名按钮关闭 | ODbL 要求署名显示在地图上；原生按钮会被底部面板盖住 |
 | 路线与轨迹 | line layer，按天分段并高亮 | — |
 | 按朝向统计、隐私区域命中、事件聚类 | 纯 TypeScript，放在 `packages/core` | 与平台无关，Worker 中可以复用 |
-| POI 接口 | 定义 `PoiProvider` 接口：附近列表、搜索、详情。实现为 App → 自己的 Worker → Photon（komoot 的公共实例，基于 OpenStreetMap） | App 不直接调用第三方服务；Worker 负责缓存和限速（约 1 次/秒，搜索输入需要防抖），以后可以换成自建 Photon 而不改 App |
-| POI 搜索的限制 | 远程搜索按名称匹配，不支持拼音首字母；拼音首字母和按顺序匹配字符只在本机缓存的 POI 和自定义地点中生效 | 产品功能说明中的「nnh → 牛奶海」在前期只对去过或附近的地点有效 |
+| POI 接口 | 定义 `PoiProvider` 接口：附近列表、搜索。实现为 App → 自己的 Worker → Photon（komoot 的公共实例，基于 OpenStreetMap）。Worker 提供 `GET /poi/nearby?lat&lng&radius&lang` 和 `GET /poi/search?q&lat?&lng?&lang`（`lang` 为 `en`、`zh-Hans`、`ja`），返回 `{results: PoiResult[]}`，`providerId` 形如 `node/123`、`way/456`、`relation/789` | App 不直接调用第三方服务。Photon 公共实例只支持 `default`（当地语言）、`en`、`de`、`fr`（实测 `zh`、`ja` 会被拒绝），所以 Worker 每次同时请求 `default` 和 `en`，按 OSM 对象合并名称：日本的地点得到 `{ja, en}`，四川的得到 `{zh-Hans, en}`，无法判断语言的拉丁文字名称归为 `und`；藏文和蒙古文字的词被去掉。KV 缓存：附近结果按约 550 m 的网格和半径档（250、500、1000、2000、5000 m）缓存 7 天，返回时再按真实位置计算距离并过滤；搜索按归一化后的查询和 0.1° 的偏置网格缓存 1 天；Photon 出错时返回 502，不缓存。对 Photon 的请求走每个 isolate 约 1 次/秒的令牌桶（突发 2 次，需要等待超过 4 秒就返回 429），并带符合其使用政策的 User-Agent。附近列表只保留旅游、历史、自然、水域、休闲、人造设施、便利设施、地名、铁路、机场几类，去掉道路、边界和街道设施。App 端 `poiProvider`（`platform/poi-provider/adapter.ts`）只在 `appConfig.features.remotePoi` 为真时请求，出错时抛出，由 `features/poi` 捕获并退回本机缓存 |
+| POI 搜索的限制 | 远程搜索按名称匹配，不支持拼音首字母；拼音首字母和按顺序匹配字符只在本机缓存的 POI 和自定义地点中生效。选择地点页把在线结果先写入 `pois`（带搜索列），再和本机结果一起打分排序；打分没有命中的在线结果（Photon 的容错匹配）排在后面 | 产品功能说明中的「nnh → 牛奶海」在前期只对去过或附近的地点有效 |
 | 离线 POI | 本机缓存附近和用过的 POI，以及用户自定义地点 | 离线时随手记照常保存，联网后补全匹配 |
+| 自动关联 | `features/poi` 的 `matchPoi(lat, lng, accuracy?)` 返回 `{poi, distanceM, confidence, candidates, remote}`。`auto`：最近的地点在 60 m 内，定位精度 100 m 以内（或未知），并且比第二近的至少近 30 m、距离不超过它的一半；`suggest`：最近的地点在 300 m（或定位精度，取大者）内但不满足 `auto`，由用户决定；`none`：范围内没有地点。阈值在 `packages/core` 的 `poi-match.ts`。同名且相距 100 m 内的地点（OSM 的点和面）只算一个。先查本机缓存，再查 Worker 并写入缓存；离线时 `remote` 为 `failed` 或 `off`，调用方可以设 `poiMatchPending` 联网后再调 | `matchPoi` 不写入任何记录，调用方自己写 `poiId` 和 `poiSource`（`auto` 或用户选择的 `manual`）并调用 `markUsed` |
 
 ### 3.5 定位与旅行模式
 
 | 领域 | 选型 | 说明 |
 |---|---|---|
-| 前台定位 | expo-location | 自动识别 POI、实地打卡判定。它在没有 Google 服务的手机上能否正常工作，需要在 S7 中验证；不通过时由 `track-recorder` 模块提供单次定位 |
-| 行程轨迹 | **自写模块 `track-recorder`**。Android 用前台服务（`foregroundServiceType="location"`），旅行模式期间常驻通知；定位来源为系统 `LocationManager`，设备支持时用 `FUSED_PROVIDER`（API 31+），否则用 GPS 和网络定位 | 不依赖 Google Play 服务，同一个 APK 在所有 Android 手机上行为一致。前台服务由用户在 App 内开启，只需要前台定位权限 |
-| 国产手机保活 | 在旅行模式开启流程中引导用户关闭电池优化，并按品牌给出设置说明 | 国内品牌的后台限制比原生 Android 严格 |
+| 前台定位 | expo-location 58（只用 `expo-location/next`，MIT，Expo 官方维护，Android 和 iOS 通用）。`src/platform/location/` 的 `LocationProvider` 包装它：一次定位、权限、定位开关；config plugin 明确关闭后台定位和前台服务权限（`track-recorder` 自带前台服务），App 只声明 `ACCESS_FINE_LOCATION` 和 `ACCESS_COARSE_LOCATION` | 自动识别 POI、实地打卡判定。经典 API（默认导出）只走 Google 的 fused 客户端，在没有 Google 服务的手机上取不到位置；`next` API 的默认提供者是「Google Play 服务 → Android 框架 `LocationManager`」的回退链（源码：`FallbackLocationProvider`，`GmsLocationProvider` 先检查 `isGooglePlayServicesAvailable`）。Google 的库仍然被编译进 APK，但运行时不是必需的；`AppConfig.features.locationFrameworkOnly` 可以强制只用框架提供者。真机上是否可用仍要在 S7 中验证；不通过时由 `track-recorder` 模块提供单次定位 |
+| 行程轨迹 | **自写模块 `track-recorder`**。Android 用前台服务（`foregroundServiceType="location"`），旅行模式期间常驻通知（标题和文字由 JS 传入）；定位来源为系统 `LocationManager`：API 31 及以上且设备有 `FUSED_PROVIDER` 时只监听它，否则监听 GPS，再否则监听网络；提供者连续 2 分钟没有回调就升级为监听全部可用提供者。默认每 10 秒、10 米记一个点（可配置），静止时每 5 分钟仍记一个点，精度差于 150 米的点被丢弃（5 分钟内没有其他点时例外）。清单声明 `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_LOCATION`、`POST_NOTIFICATIONS`，不声明 `ACCESS_BACKGROUND_LOCATION` | 不依赖 Google Play 服务，同一个 APK 在所有 Android 手机上行为一致。前台服务由用户在 App 内开启，只需要前台定位权限；Android 13 及以上先请求通知权限，被拒绝时仍然记录，只是通知不显示，App 给出提示。**数据流**：数据库只由 JS 写入。服务把每个点先追加到应用私有目录的文本文件（`files/track-recorder/points.log`），再作为 `onPoints` 事件发给 JS；JS 写入 `track_points`（按 (trip, t) 插入或忽略）后调用 `acknowledgePoints` 才会从文件中删除，所以 JS 或进程在中途死掉只会导致重复投递，不会丢点；App 启动和回到前台时 `drainPoints()` 取回未确认的点。**存活**：`START_STICKY`，系统杀掉进程后会用空 intent 重启服务，服务从 SharedPreferences 恢复会话；Android 12 及以上从后台启动前台服务、位置类型的前台服务在后台启动都受限，重启可能被系统拒绝（未在真机上验证），这时服务停止，状态保持「用户要求记录」，`getStatus()` 报告 `interrupted`，App 下次打开时提示并可一键续录（计数延续）。划掉最近任务不会停止服务；部分厂商的系统会把划掉当成强制停止，这类手机在 S5 中验证。不使用唤醒锁，GPS 回调会唤醒 CPU |
+| 国产手机保活 | 在旅行模式开启流程中引导用户关闭电池优化，并按品牌给出设置说明。`getBatteryOptimization()` 读取 `isIgnoringBatteryOptimizations` 和 `Build.MANUFACTURER`；`openBatteryOptimizationSettings()` 打开 `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`（应用列表，失败时退回应用详情页）。说明页 `routes.batteryGuide`（`/track/battery-guide`）按品牌给出步骤：小米/红米/POCO、华为/荣耀、OPPO/realme、vivo/iQOO、三星、一加、原生 Android，品牌从 `Build.MANUFACTURER` 预选 | 国内品牌的后台限制比原生 Android 严格。不用 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`：它需要 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 权限，Google Play 只允许后台运行是核心功能的应用使用，路线记录属于边界情况，列表方式不需要权限也不需要审核，代价是用户要自己在列表里找到 App，说明页就是为此准备的 |
+| S5 测量工具 | 「我的」→ S5 页面（`/me/s5`）：不关联旅程，用 `s5-benchmark-` 开头的临时 ID 记录一次测试，显示持续时间、点数、超过阈值的中断、系统重启服务的次数、电量起止和每小时耗电，可以把结果导出为文字。电量由 `track-recorder` 直接读取 `ACTION_BATTERY_CHANGED`，不引入 expo-battery | 点只在测试页统计，不写入 `track_points`。S5 的结论（8 小时是否被杀、耗电率、国产手机的表现）由人在真机上跑完后记入第 9 节 |
 
 ### 3.6 游记编辑器
 
@@ -145,7 +166,7 @@ Cloud 功能不在 Android 首版的本地模式范围内（M3 开始）。下�
 
 | 领域 | 选型 | 说明 |
 |---|---|---|
-| API 服务 | Cloudflare Workers + Hono（TypeScript） | 复用 `packages/core`；用 Wrangler 部署，分 `dev` 和 `prod` 两个环境 |
+| API 服务 | Cloudflare Workers + Hono（TypeScript） | 复用 `packages/core`；用 Wrangler 部署，分 `dev` 和 `prod` 两个环境。M2 的路由是 `/health` 和 POI 代理 `/poi/nearby`、`/poi/search`（见第 3.4 节） |
 | 套餐 | Workers Paid（每月 5 美元） | 解除免费套餐的 CPU 时间和 D1 容量限制，并可以使用 Queues |
 | 数据库 | D1 + Drizzle ORM | 单库上限 10 GB，小规模使用足够。公开内容按视野查询用经纬度范围索引（必要时加 geohash 列），不依赖空间扩展 |
 | 照片副本 | R2 | App 通过 Worker 签发的预签名 URL 直接上传到 R2 |
@@ -153,7 +174,7 @@ Cloud 功能不在 Android 首版的本地模式范围内（M3 开始）。下�
 | 公开规则执行 | 位置模糊、时间精度、隐私区域排除都**在 Worker 中执行** | 不能只依赖客户端 |
 | 认证 | Better Auth（运行在 Workers 上，数据存 D1）：邮箱验证码登录，用邀请码限制注册 | 前期只开放给朋友。邮件发送用 Resend。Google 登录是可选项，因为部分用户没有 Google 服务 |
 | 后台任务 | Cloudflare Queues | 需要异步处理时再启用，例如批量公开、导出 |
-| 缓存 | Workers KV | POI 查询结果缓存 |
+| 缓存 | Workers KV：绑定 `POI_CACHE`，`dev` 和 `prod` 各一个 | POI 查询结果缓存（附近 7 天，搜索 1 天）。`wrangler.jsonc` 里的绑定不写 id，由 Wrangler 在首次部署时自动创建，真实资源 ID 不进入 git |
 | Web 页面 | 运行在 Workers 上，框架在 M4 决定；用 `packages/blog-schema` 渲染游记 | 不在当前范围内 |
 
 ### 3.9 工程、分发与质量
@@ -180,6 +201,18 @@ Workers Paid 每月 5 美元，D1、R2、KV 和 Queues 在小规模使用时大�
 **分层。** 依赖方向固定为：页面（`app/`）→ 功能（`src/features/`）→ 领域（`packages/core`）→ 能力接口（`src/platform/` 中的 TypeScript 接口）→ 适配器（本地 Expo 模块和第三方库的包装）。功能层和领域层不能直接 import 原生模块或第三方 SDK，也不能写 `Platform.OS` 分支。平台分支只允许出现在 `src/platform/` 中。
 
 **能力接口。** 至少包括：`MediaIndex`、`PhotoMap`（组件）、`PoiProvider`、`LocationProvider`、`TrackRecorder`、`P2PTransport`、`AuthProvider`、`AppConfig`。`AppConfig` 集中管理全部网络地址和功能开关，代码中不能硬编码服务地址。
+
+M2 的能力接口已经建好，各占 `src/platform/` 下的一个目录，目录里 `types.ts` 是契约，`adapter.ts` 是实现，`index.ts` 重新导出：
+
+| 能力 | 目录 | 现在的实现 |
+|---|---|---|
+| `LocationProvider` | `platform/location/` | expo-location（见 3.5） |
+| `TrackRecorder` | `platform/track-recorder/` | `track-recorder` 模块的适配器（见 3.5）；没有原生模块时 `isSupported()` 为假 |
+| `PoiProvider` | `platform/poi-provider/` | 空实现，由 Worker 代理的客户端替换 `adapter.ts` |
+| `Transcriber` | `platform/transcriber/` | whisper.rn（见 3.3） |
+| `AppConfig` | `platform/app-config.ts` | `appConfig`：环境（`EXPO_PUBLIC_APP_ENV`，默认由 `__DEV__` 决定）、`apiBaseUrl`（`EXPO_PUBLIC_API_BASE_URL`；开发环境默认 `http://10.0.2.2:8787`，即模拟器访问本机 `wrangler dev`；正式环境没有默认值，要在 EAS 构建配置里设置，因为 Workers 的域名在 Cloudflare 账号部署之后才存在）、`modelBaseUrl`（`EXPO_PUBLIC_MODEL_BASE_URL`，语音模型在 R2 上的位置，没有默认值）、功能开关 `remotePoi`（无 API 地址时关闭）、`trackRecording`、`transcription`、`locationFrameworkOnly`；`apiUrl(path)` 拼接地址 |
+
+功能层只依赖接口，并在用前调用 `isSupported()`；换实现只改对应的 `adapter.ts`。
 
 **原生模块的约定。** 每个本地模块的 TypeScript API 就是平台契约，定义在 `modules/<name>/src/<Name>.types.ts`。现在只写 `android/` 实现，不写 iOS 空壳。JS 包装层用 `requireOptionalNativeModule` 加载模块，并提供 `isSupported()`；功能层根据它降级，不能因此崩溃。
 
@@ -218,7 +251,7 @@ here-and-then/
 ├── apps/
 │   ├── mobile/                 # Expo App
 │   │   ├── app/                # Expo Router 页面
-│   │   ├── src/features/       # map, gallery, trips, notes, poi, blog, publish, share, sources
+│   │   ├── src/features/       # map, gallery, trips, notes, poi, track（S5 工具）, blog, publish, share, sources
 │   │   ├── src/platform/       # 能力接口与适配器（唯一允许平台分支的地方）
 │   │   └── modules/            # 本地 Expo 模块
 │   │       ├── media-index/    # 相册与文件夹索引、EXIF、缩略图
@@ -246,6 +279,18 @@ here-and-then/
 **引导。** `app/_layout.tsx` 用 `Stack.Protected` 做引导门：设置 `onboardingComplete` 为真之前只存在 `sources/select`（01 选择数据源）和 `sources/scan`（02 建立索引），App 从 01 打开；之后才有标签页和各功能页面。01 在用户点「授权并开始扫描」时创建数据源并把 `onboardingComplete` 置真；「我的」里的「添加来源」用 `sources/select?mode=add` 复用同一个页面。
 
 **扫描。** 所有扫描结果只通过 `src/features/sources/scan-session.ts` 写入索引。进度存在 zustand 的 `scan-store.ts` 里，不属于任何页面，所以离开 02 页面扫描继续。每次 App 启动（完成引导之后）先检查各数据源的访问状态，再按「打开 App 时自动扫描」开关决定是否做增量扫描。
+
+### 7.2 应用层约定（M2）
+
+**路由。** M2 的页面和参数见 `src/navigation/routes.ts` 顶部的表和 `parse*` 函数：`/trips/new`（原型 16；`mode=backfill` 为事后补建，`start`/`end` 预填时间范围）、`/trips/[id]`（17；`day` 按天筛选，`view` 为 `events` 或 `timeline`）、`/note/new`（18，模态；`tripId`、`poiId`、`from`）、`/note/[id]`、`/poi/pick`（19，模态；`lat`、`lng`、`purpose`、`requestId`、`poiId`），以及「我的」里的 S4、S5、S7 工具页（`/me/s4`、`/me/s5`、`/me/s7`）。底部的「＋」不是页面：标签栏拦截点击并打开 `/note/new`。
+
+**选择器的返回值。** 选择地点这类页面通过 `src/navigation/picker-result.ts` 返回结果：调用方用 `newRequestId()` 生成键，放进路由参数；选择页调用 `resolvePickerResult(requestId, 结果)` 后返回；调用方用 `usePickerResult(requestId)` 读取，用完调用 `consumePickerResult`。未选择就离开则不产生结果。`/poi/pick` 的结果类型是 `PoiPickResult`（`poiId`：选择页已经把地点写入 `pois`，所以返回本机 `pois.id`；`null` 表示清除地点）。
+
+**旅行模式状态。** `features/trips/active-trip.ts` 的 `useActiveTrip()` 实时返回进行中的主题（对应 `@hereandthen/db` 的 `activeTripQuery`）；`features/trips/TravelModeBar.tsx` 是地图、旅程页和随手记共用的「旅行模式 · 名称 · 第 N 天」胶囊，点击进入 `/trips/[id]`，没有进行中的主题时不渲染。天数用 `packages/core` 的 `tripDayNumber`（按当地日历天）。
+
+**M2 待定问题的决定（地基阶段）。** 一条记录只属于一个主题（见 3.2）。忘记关闭旅行模式：M2 不自动结束；只在 App 打开时，如果距离最近一条记录或轨迹点超过 24 小时，就在旅程页提示是否结束（不需要通知权限）。轨迹本身和自定义地点是否对他人可见：M2 都只存本机（`track_points` 没有同步列；自定义地点是 `pois` 中 `provider = 'custom'` 的行），留到 M3 决定。实地打卡的判定标准由随手记功能实现，`LocationFix.mocked` 可用于排除模拟定位。
+
+**旅程（trips，M2）。** 事件划分、路线、相册识别的纯逻辑在 `packages/core`（`trip-events.ts`、`trip-route.ts`、`trip-suggestions.ts`、`trip-view.ts`、`calendar.ts`），数据库读写在 `packages/db`（`trip-data.ts`、`trip-writes.ts`，只构造查询，由应用在事务里执行）。要点：(1) 事件阈值默认 200 m 和 45 分钟，距离按事件已有记录的质心计算，两个不同的 POI 一定分成两个事件，同一 POI 不论距离都归为一个事件；事件是派生数据，主题结束和成员变化时重建（`events.manual` 的保留，但 M2 没有合并或拆分的界面，决定不做）。(2) 常住地不是设置：取整个图库中「有照片的天数最多」的 0.1 度网格（并列时取照片最多的），离它 50 km 以内算在家；一段连续的离家照片只要覆盖至少两个日历天、至少 5 张、中间没有回家的照片、停顿不超过 3 天，就建议为旅程；建议的键是第一张照片的当地日期加上它所在的 0.1 度网格，所以之后追加照片不会让已忽略的建议再次出现。(3) 自动归入只在旅行模式期间发生：每次扫描完成（`scan-store.ts` 的 `joinActiveTrip`）、结束旅行和补建旅程时调用 `features/trips/membership.ts` 的 `assignToActiveTrip`/`assignToTrip`。(4) `useLiveQuery` 只监听 FROM 的那张表，所以改动主题的成员后会同时更新 `trips.updated_at`。(5) 补建旅程的日期选择是应用内的月历（`DatePickerModal`），没有新增原生依赖。
 
 ## 8. 依赖准入标准
 
