@@ -1,0 +1,94 @@
+{
+  "back": "返回旅程",
+  "blog": "生成游记",
+  "blogBadge": "M3",
+  "notFound": "找不到这个旅程",
+  "loading": "加载中…",
+  "sheet": "旅程内容",
+  "sub": {
+    "ongoing": "{{start}} – 进行中 · 第 {{day}} 天",
+    "ended": "{{start}} – {{end}} · {{days}} 天",
+    "singleDay": "{{start}} · 1 天",
+    "km": "{{km}} km"
+  },
+  "banner": {
+    "active": "旅行模式进行中 · 新记录自动加入",
+    "end": "结束",
+    "ended": "旅行已结束 · 新记录不再自动加入",
+    "resume": "继续旅行",
+    "otherActive": "「{{name}}」正在进行中。先结束它，才能继续这个旅程。"
+  },
+  "endConfirm": {
+    "title": "结束旅行？",
+    "message": "结束后会生成路线和事件回顾，新的照片和记录不再自动加入。",
+    "confirm": "结束旅行"
+  },
+  "trackStopped": {
+    "message": "轨迹记录已经停止。",
+    "restart": "重新开始"
+  },
+  "days": {
+    "label": "按天筛选",
+    "all": "全部",
+    "day": "第{{n}}天",
+    "today": "今天"
+  },
+  "view": {
+    "label": "视图",
+    "events": "事件",
+    "timeline": "时间线"
+  },
+  "dayTitle": "第 {{n}} 天 · {{date}}",
+  "event": {
+    "unknownPlace": "位置未知",
+    "nearby": "约 {{coords}}",
+    "onSite": "实地打卡",
+    "current": "进行中",
+    "addNote": "在这里记一笔",
+    "openPhoto": "打开照片",
+    "stopTime": "{{start}} – {{end}}",
+    "selected": "已选中"
+  },
+  "stats": {
+    "photos": "{{n}} 张",
+    "voice": "语音 {{n}}",
+    "video": "视频 {{n}}",
+    "notes": "随手记 {{n}}",
+    "checkIns": "打卡 {{n}}"
+  },
+  "line": {
+    "photos": "{{n}} 张照片",
+    "photosOne": "{{n}} 张照片",
+    "checkIn": "实地打卡",
+    "checkInOff": "打卡",
+    "voice": "语音 {{duration}}",
+    "video": "视频 {{duration}}",
+    "noText": "没有文字",
+    "more": "+{{n}}"
+  },
+  "empty": {
+    "title": "这个旅程还没有记录",
+    "active": "拍照或者写一条随手记，它们会自动出现在这里。",
+    "ended": "可以把过去的照片加入这个旅程。"
+  },
+  "remove": {
+    "photoTitle": "把这张照片移出旅程？",
+    "noteTitle": "把这条记录移出旅程？",
+    "message": "它不再属于这个旅程，也不会再被自动加回来。",
+    "confirm": "移出旅程"
+  },
+  "add": {
+    "open": "加入过去的照片",
+    "title": "加入照片",
+    "near": "旅程前后三天",
+    "all": "全部照片",
+    "confirm": "加入",
+    "confirmCount": "加入 {{n}} 张",
+    "empty": "没有可以加入的照片",
+    "inOther": "已在其他旅程",
+    "selected": "已选择",
+    "select": "选择",
+    "confirmCountOne": "加入 {{n}} 张"
+  },
+  "error": "操作没有成功，请重试。"
+}

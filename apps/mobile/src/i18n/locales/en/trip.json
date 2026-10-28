@@ -1,0 +1,94 @@
+{
+  "back": "Back to trips",
+  "blog": "Write a travelogue",
+  "blogBadge": "M3",
+  "notFound": "This trip cannot be found",
+  "loading": "Loading…",
+  "sheet": "Trip contents",
+  "sub": {
+    "ongoing": "{{start}} – in progress · day {{day}}",
+    "ended": "{{start}} – {{end}} · {{days}} days",
+    "singleDay": "{{start}} · 1 day",
+    "km": "{{km}} km"
+  },
+  "banner": {
+    "active": "Travel mode on · new records are added",
+    "end": "End",
+    "ended": "Trip ended · new records are not added",
+    "resume": "Continue trip",
+    "otherActive": "“{{name}}” is in progress. End it before continuing this trip."
+  },
+  "endConfirm": {
+    "title": "End the trip?",
+    "message": "The route and event review are built, and new photos and records are no longer added.",
+    "confirm": "End trip"
+  },
+  "trackStopped": {
+    "message": "Route recording has stopped.",
+    "restart": "Restart"
+  },
+  "days": {
+    "label": "Filter by day",
+    "all": "All",
+    "day": "Day {{n}}",
+    "today": "Today"
+  },
+  "view": {
+    "label": "View",
+    "events": "Events",
+    "timeline": "Timeline"
+  },
+  "dayTitle": "Day {{n}} · {{date}}",
+  "event": {
+    "unknownPlace": "Unknown place",
+    "nearby": "near {{coords}}",
+    "onSite": "On-site check-in",
+    "current": "Now",
+    "addNote": "Add a note here",
+    "openPhoto": "Open photo",
+    "stopTime": "{{start}} – {{end}}",
+    "selected": "Selected"
+  },
+  "stats": {
+    "photos": "{{n}} photos",
+    "voice": "Voice {{n}}",
+    "video": "Video {{n}}",
+    "notes": "Notes {{n}}",
+    "checkIns": "Check-ins {{n}}"
+  },
+  "line": {
+    "photos": "{{n}} photos",
+    "photosOne": "{{n}} photo",
+    "checkIn": "On-site check-in",
+    "checkInOff": "Check-in",
+    "voice": "Voice {{duration}}",
+    "video": "Video {{duration}}",
+    "noText": "No text",
+    "more": "+{{n}}"
+  },
+  "empty": {
+    "title": "Nothing recorded in this trip yet",
+    "active": "Take a photo or write a quick note and it shows up here.",
+    "ended": "You can add past photos to this trip."
+  },
+  "remove": {
+    "photoTitle": "Remove this photo from the trip?",
+    "noteTitle": "Remove this record from the trip?",
+    "message": "It no longer belongs to this trip and is not added back automatically.",
+    "confirm": "Remove from trip"
+  },
+  "add": {
+    "open": "Add past photos",
+    "title": "Add photos",
+    "near": "Around the trip (±3 days)",
+    "all": "All photos",
+    "confirm": "Add",
+    "confirmCount": "Add {{n}}",
+    "confirmCountOne": "Add {{n}}",
+    "empty": "No photos to add",
+    "inOther": "Already in another trip",
+    "selected": "Selected",
+    "select": "Select"
+  },
+  "error": "That did not work. Please try again."
+}
