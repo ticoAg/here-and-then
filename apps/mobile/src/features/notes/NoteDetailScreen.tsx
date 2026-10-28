@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   decideOnSite,
   formatCoordinates,
+  poiDisplayName,
   joinTrip,
   leaveTrip,
   type Language,
@@ -42,7 +43,6 @@ import { colors, radii, spacing, text } from '@/ui/theme';
 import { noteDir } from './media-paths';
 import { JoinTripChip, PoiChip, TripChip } from './NoteChips';
 import { NotePhotoThumb } from './PhotoPanel';
-import { poiDisplayName } from './poi-display';
 import { afterNoteTripChanged } from './trip-link';
 import { usePoiById, useTripById } from './use-lookups';
 import { useTranscription } from './use-transcription';
@@ -85,7 +85,7 @@ export function NoteDetailScreen({ id }: { id: string }) {
   const activeTrip = useActiveTrip();
   const noteTrip = useTripById(note?.tripId ?? null);
   const poi = usePoiById(note?.poiId ?? null);
-  const poiName = poi ? poiDisplayName(poi.names, language) : null;
+  const poiName = poi ? poiDisplayName(poi.names, language) || null : null;
 
   // ---- editing the text -------------------------------------------------------------------------
   const [draft, setDraft] = useState<string | null>(null);

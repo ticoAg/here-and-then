@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   evaluateCheckIn,
+  poiDisplayName,
   joinTrip,
   leaveTrip,
   type Language,
@@ -48,7 +49,6 @@ import { noteDir, voiceRel } from './media-paths';
 import { JoinTripChip, PoiChip, PoiSuggestion, TripChip } from './NoteChips';
 import { PhotoPanel } from './PhotoPanel';
 import { matchPoiForNote } from './poi-link';
-import { poiDisplayName } from './poi-display';
 import { saveNote, type NotePosition } from './save-note';
 import { stageVideo } from './stage-video';
 import { resolveNoteTrip } from './trip-link';
@@ -221,22 +221,18 @@ export function NewNoteScreen({
       lng: matchAt.lng,
       accuracyM: matchAt.source === 'device' ? matchAt.accuracyM : null,
     })
-      .catch(() => ({ status: 'unavailable' as const }))
-      .then((outcome) => {
+      .then((result) => {
         if (!alive) return;
-        if (outcome.status === 'unavailable') {
-          setMatchState('unavailable');
-          return;
-        }
-        const { match } = outcome;
-        setMatchState('done');
+        const { match } = result;
+        setMatchState(result.settled ? 'done' : 'unavailable');
         if (match.confidence === 'auto' && match.poi) {
           setPoiId(match.poi.id);
           setPoiSource('auto');
         } else if (match.confidence === 'suggest' && match.poi) {
           setSuggestion({ id: match.poi.id, distanceM: match.distanceM });
         }
-      });
+      })
+      .catch(() => alive && setMatchState('unavailable'));
     return () => {
       alive = false;
     };
@@ -253,7 +249,7 @@ export function NewNoteScreen({
       }),
     [candidates, poi, now],
   );
-  const poiName = poi ? poiDisplayName(poi.names, language) : null;
+  const poiName = poi ? poiDisplayName(poi.names, language) || null : null;
   const poiDistance = poi ? evaluation.distanceM : null;
 
   // ---- the place picker -------------------------------------------------------------------------
@@ -533,7 +529,7 @@ export function NewNoteScreen({
             />
             {!poi && suggestion && suggested ? (
               <PoiSuggestion
-                name={poiDisplayName(suggested.names, language) ?? t('poi.unnamed')}
+                name={poiDisplayName(suggested.names, language) || t('poi.unnamed')}
                 distanceM={suggestion.distanceM}
                 onAccept={() => {
                   setPoiId(suggestion.id);

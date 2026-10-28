@@ -1,37 +1,40 @@
 import type { LatLng } from '@hereandthen/core';
 
-// SEAM 1 of 2 with the POI feature (issue #22): the one place the notes feature asks "which POI is
-// here?". The POI feature builds `matchPoi(lat, lng, accuracy?)` in `src/features/poi/`, returning
-// `{ poi, distanceM, confidence: 'auto' | 'suggest' | 'none' }`. Until it is merged this wrapper
-// answers `none`. To wire it up, replace the body of `matchPoiForNote` by
-//
-//   try { return { status: 'ok', match: await matchPoi(at.lat, at.lng, at.accuracyM ?? undefined) }; }
-//   catch { return { status: 'unavailable' }; }
-//
-// What the notes feature needs from `poi`: its `id` is the local `pois.id`, so the place must
-// already be cached in `pois` (the matcher writes it, as the picker does). Rejecting (or throwing)
-// means the lookup could not run, for example offline: the note is then saved with
-// `poiMatchPending` and matched later by `pending-poi.ts`. An answer of `none`, even when offline
-// with an empty cache, is final.
+import { matchPoi } from '@/features/poi';
+
+// The one place the notes feature asks "which POI is here?" (issue #22). It wraps `matchPoi` of
+// the POI feature, which never throws and writes no link: the notes feature stores `poiId` and
+// `poiSource` itself (`auto` for a confident match, `manual` when the user accepts a suggestion).
 
 export type PoiMatchConfidence = 'auto' | 'suggest' | 'none';
 
 export type PoiMatch = {
+  /** `pois.id` of the place: it is cached in `pois` already. */
   poi: { id: string } | null;
   distanceM: number | null;
   confidence: PoiMatchConfidence;
 };
 
-export type PoiMatchOutcome =
-  | { status: 'ok'; match: PoiMatch }
-  /** The lookup could not run (offline). Try again later. */
-  | { status: 'unavailable' };
-
-const NONE: PoiMatch = { poi: null, distanceM: null, confidence: 'none' };
+export type PoiMatchResult = {
+  match: PoiMatch;
+  /**
+   * The answer is final. A confident local match is final; otherwise the answer is only final
+   * when the Worker was asked and answered. Offline, or with no server configured, a note that
+   * got no confident match is saved with `poiMatchPending` and matched again later.
+   */
+  settled: boolean;
+};
 
 export async function matchPoiForNote(
   at: LatLng & { accuracyM?: number | null },
-): Promise<PoiMatchOutcome> {
-  void at;
-  return { status: 'ok', match: NONE };
+): Promise<PoiMatchResult> {
+  const result = await matchPoi(at.lat, at.lng, at.accuracyM ?? undefined);
+  return {
+    match: {
+      poi: result.poi ? { id: result.poi.id } : null,
+      distanceM: result.distanceM,
+      confidence: result.confidence,
+    },
+    settled: result.confidence === 'auto' || result.remote === 'ok',
+  };
 }
