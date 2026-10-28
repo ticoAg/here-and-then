@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '@/db';
 import { i18n } from '@/i18n';
+import { PhotoPoiValue } from '@/features/poi/PhotoPoiValue';
 import { routes } from '@/navigation/routes';
 import { PhotoMap } from '@/platform/photo-map';
 import { isAlbumKind, getSource } from '@/features/sources/sources-repo';
@@ -351,7 +352,7 @@ export function PhotoDetailScreen({ id }: { id: string }) {
             <Text style={styles.valueMuted}>{t('membership.none')}</Text>
           </Row>
           <Row label={t('membership.poi')} last>
-            <Text style={styles.valueMuted}>{t('membership.none')}</Text>
+            <PhotoPoiValue photoId={id} poiId={photo.poiId} lat={lat} lng={lng} />
           </Row>
         </Section>
 
