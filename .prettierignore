@@ -1,0 +1,9 @@
+node_modules
+pnpm-lock.yaml
+**/drizzle/**
+**/.expo
+**/android
+**/build
+**/dist
+**/.wrangler
+docs
