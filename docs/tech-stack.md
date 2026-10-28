@@ -49,8 +49,9 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 语言 | TypeScript（strict）；原生模块用 Kotlin，以后加 Swift | — |
 | 路由 | Expo Router | 底部五个入口：地图、旅程、＋、图库、我的 |
 | 状态 | 本地数据用 Drizzle `useLiveQuery`；服务端数据用 TanStack Query；纯界面状态用 Zustand | 不引入 Redux |
-| 动画和手势 | react-native-reanimated、react-native-gesture-handler | — |
-| 底部面板 | @gorhom/bottom-sheet | 地图底部面板、图层与筛选菜单 |
+| 动画和手势 | react-native-reanimated 4.7（配 react-native-worklets 0.13）、react-native-gesture-handler 2.33 | M1 已接入，为底部面板而装。gesture-handler 固定在 2.x（npm 的 `legacy` 标签）：Expo SDK 58 默认的 3.x 去掉了 `Gesture.Pan()` 和 `GestureDetector` 的旧接口，而 @gorhom/bottom-sheet 5.2 仍然使用它们；底部面板升级到支持 3.x 的版本后再换。根组件由使用手势的页面自己包一层 `GestureHandlerRootView`（目前只有地图页） |
+| 底部面板 | @gorhom/bottom-sheet 5.2 | 地图底部面板（两档高度：只显示标题 / 完整）和图层与筛选菜单（`BottomSheetModal`）。M1 已接入 |
+| 矢量图形 | react-native-svg 15.16 | MIT，Android 和 iOS 通用，Expo 内置版本。M1 已接入：按朝向查看的罗盘扇形（环形扇面无法用普通 View 画出）和地图图例 |
 | 列表 | @shopify/flash-list（2.x，仅新架构） | 图库网格、时间轴、事件列表。M1 已接入：图库和时间轴把分组结果拍平成一维列表（月份标题、一行四格、日期标题），长的一天也能虚拟化 |
 | 图片 | expo-image | 支持 `content://`（Android）和以后的 `ph://`（iOS），带磁盘缓存。M1 已接入：缩略图 URI 来自 `mediaIndex.getThumbnailUri`（256 px），`features/gallery/thumbnails.ts` 限制同时请求数（4 个，后请求的先处理）、格子滑出屏幕时撤回请求，并在内存中记住已解析的 URI（LRU，4000 条） |
 | 国际化 | i18next + react-i18next + expo-localization；日期和数字格式用 `Intl` | 首批语言为英文、简体中文、日文；距离单位按地区切换（美国用英里和英尺）。资源按功能分命名空间，约定见第 7.1 节。M1 已接入 |
@@ -103,8 +104,9 @@ Android 读取照片的要求：
 | 地图 SDK | @maplibre/maplibre-react-native v11 | v11 只支持 New Architecture，要求 RN ≥ 0.80 |
 | 底图 | OpenFreeMap 公共实例的矢量瓦片（OpenStreetMap 数据，例如 `liberty` 样式） | 免费，不需要 key，可以商用；但服务是「按现状提供」，没有可用性承诺。地图上必须显示 OpenStreetMap 署名 |
 | 底图备选 | 用 Protomaps 把 OpenStreetMap 底图打包成 PMTiles，放在 R2 上，由 Worker 提供瓦片 | OpenFreeMap 不稳定或用量变大时切换；只需要修改样式 JSON 的地址 |
-| 照片点渲染 | GeoJSON source + MapLibre 原生 cluster + symbol layer | 不使用 View 型 Marker。缩略图图标只为当前视野内未聚合的点加载，上限约 200 个，其余点画成圆点 |
-| 朝向扇形 | symbol 图标 + `icon-rotate` + `icon-rotation-alignment: map` | 方向未知的点用虚线圈图标 |
+| 照片点渲染 | GeoJSON source + MapLibre 原生 cluster + symbol layer | 聚合点是原生 symbol（深色胶囊图标，宽度随位数分四档，数字由 text 图层画），2 万个点的基准数据完全走原生图层。M1 实现的例外：MapLibre 不能把图片裁成圆形，所以视野内未聚合的照片（上限 80 张，取视野稳定后对 `photo-dots` 图层的 `queryRenderedFeatures` 结果）额外画成 `Marker` 视图叠在圆点上，圆形缩略图用 `borderRadius` 裁剪；其余照片和读不到缩略图的照片保持灰色圆点。缩略图尺寸 96 px，经 `src/platform/thumbnails.ts` 缓存 |
+| 朝向扇形 | symbol 图标 + `icon-rotate` + `icon-rotation-alignment: map` | 橙色扇形，顶点在照片位置，指向拍摄方向；方向未知的点用虚线圈图标。图标 PNG（@2x）由 `apps/mobile/assets/map/generate-icons.py` 生成 |
+| 署名 | `PhotoMap` 自己在地图左下角画一条始终可见的署名（© OpenStreetMap contributors · OpenFreeMap © OpenMapTiles · MapLibre），并随底部面板高度上移；MapLibre 自带的署名按钮关闭 | ODbL 要求署名显示在地图上；原生按钮会被底部面板盖住 |
 | 路线与轨迹 | line layer，按天分段并高亮 | — |
 | 按朝向统计、隐私区域命中、事件聚类 | 纯 TypeScript，放在 `packages/core` | 与平台无关，Worker 中可以复用 |
 | POI 接口 | 定义 `PoiProvider` 接口：附近列表、搜索、详情。实现为 App → 自己的 Worker → Photon（komoot 的公共实例，基于 OpenStreetMap） | App 不直接调用第三方服务；Worker 负责缓存和限速（约 1 次/秒，搜索输入需要防抖），以后可以换成自建 Photon 而不改 App |
