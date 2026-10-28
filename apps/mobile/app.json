@@ -21,7 +21,8 @@
             "targetSdkVersion": 36
           }
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true
