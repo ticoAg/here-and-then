@@ -10,6 +10,7 @@ import '@/i18n'; // initialises i18next before the first screen renders
 import { runAppOpenTasks } from '@/features/sources/source-actions';
 import { hydrateSettings, useSettings } from '@/features/sources/settings-store';
 import { listSources } from '@/features/sources/sources-repo';
+import { useTrackPersistence } from '@/features/track/persist';
 import { colors } from '@/ui/theme';
 
 export default function RootLayout() {
@@ -46,6 +47,8 @@ function AppShell() {
   // Only a launch that starts onboarded runs the app-open tasks; the first scan of a fresh
   // install is started by the scan screen.
   const [startedOnboarded] = useState(onboarded);
+  // Moves track points buffered by the native recorder into track_points (JS is the only writer).
+  useTrackPersistence();
 
   useEffect(() => {
     if (!startedOnboarded) return;
