@@ -1,0 +1,49 @@
+{
+  "title": "Timeline",
+  "toGrid": "Grid view",
+  "monthTitle": "{{month}} {{year}}",
+  "dayTitle": "{{weekday}}, {{month}} {{day}}",
+  "months": {
+    "1": "Jan",
+    "2": "Feb",
+    "3": "Mar",
+    "4": "Apr",
+    "5": "May",
+    "6": "Jun",
+    "7": "Jul",
+    "8": "Aug",
+    "9": "Sep",
+    "10": "Oct",
+    "11": "Nov",
+    "12": "Dec"
+  },
+  "weekdays": {
+    "0": "Sun",
+    "1": "Mon",
+    "2": "Tue",
+    "3": "Wed",
+    "4": "Thu",
+    "5": "Fri",
+    "6": "Sat"
+  },
+  "unknownTime": "Date unknown",
+  "count": "{{n}} photos",
+  "countOne": "{{n}} photo",
+  "place": {
+    "none": "No location recorded",
+    "coords": "near {{coords}}",
+    "north": "N",
+    "south": "S",
+    "east": "E",
+    "west": "W"
+  },
+  "withHeading": "With heading",
+  "localTime": "Local time",
+  "partNoLocation": "<num>{{n}}</num> of them have no location",
+  "fix": "Add location",
+  "more": "Show {{n}} more",
+  "collapse": "Show less",
+  "assumedZone": "{{n}} photos carry no timezone and are placed by this device's timezone.",
+  "assumedZoneOne": "{{n}} photo carries no timezone and is placed by this device's timezone.",
+  "empty": "No photos"
+}

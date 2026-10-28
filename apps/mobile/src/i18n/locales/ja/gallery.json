@@ -1,0 +1,47 @@
+{
+  "title": "ギャラリー",
+  "count": "{{n}} 枚",
+  "countOne": "{{n}} 枚",
+  "toTimeline": "タイムライン表示",
+  "permissions": "写真の権限（今後対応）",
+  "select": "選択",
+  "selectHint": "一括設定、今後対応",
+  "filters": {
+    "group": "絞り込み",
+    "all": "すべて",
+    "withLocation": "位置あり",
+    "withoutLocation": "位置なし",
+    "withHeading": "向きあり",
+    "headingUnknown": "向き不明"
+  },
+  "scope": {
+    "source": "ソース：{{name}}",
+    "sourceUnknown": "ソース",
+    "status": {
+      "available": "原本は端末内",
+      "cloudOnly": "原本は iCloud",
+      "missing": "元ファイルは削除済み",
+      "noAccess": "アクセス権が失効"
+    },
+    "clear": "解除：{{label}}"
+  },
+  "banner": {
+    "message": "<num>{{n}}</num> 枚に位置情報がありません。タイムラインとギャラリーには通常どおり表示され、位置を追加すると地図に出ます。",
+    "action": "位置を一括で追加",
+    "actionCapped": "位置を追加（最新 {{n}} 枚）"
+  },
+  "empty": "条件に合う写真がありません",
+  "emptyIndex": "インデックスにまだ写真がありません。",
+  "tile": {
+    "photo": "写真",
+    "noLocation": "写真、位置なし",
+    "heading": "写真、向き {{deg}}°",
+    "headingUnknown": "写真、向き不明",
+    "fix": "位置を追加",
+    "status": {
+      "cloudOnly": "原本は iCloud",
+      "missing": "元ファイルは削除済み",
+      "noAccess": "アクセス権が失効"
+    }
+  }
+}
