@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hereandthen-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "observability": { "enabled": true },
+  // No bindings, IDs or secrets are defined in M0. D1/R2/KV bindings are added per env in M2/M3;
+  // real resource IDs must come from the Cloudflare account, never from this file in git.
+  "env": {
+    "dev": {
+      "name": "hereandthen-api-dev",
+      "vars": { "ENVIRONMENT": "dev" },
+    },
+    "prod": {
+      "name": "hereandthen-api-prod",
+      "vars": { "ENVIRONMENT": "prod" },
+    },
+  },
+}
