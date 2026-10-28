@@ -109,7 +109,10 @@
     },
     "dev": {
       "title": "Developer",
-      "s1": "S1: gallery index benchmark"
+      "s1": "S1: gallery index benchmark",
+      "s4": "S4: voice transcription benchmark",
+      "s5": "S5: track recording benchmark",
+      "s7": "S7: POI service benchmark"
     },
     "ago": {
       "now": "Just now",

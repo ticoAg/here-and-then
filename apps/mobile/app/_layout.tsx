@@ -63,10 +63,15 @@ function AppShell() {
         <Stack.Screen name="sources/scan" />
         <Stack.Protected guard={onboarded}>
           <Stack.Screen name="(tabs)" />
-          {/* Reserved for later M1 features. See src/navigation/routes.ts. */}
+          {/* Screens of the features. See src/navigation/routes.ts. */}
           <Stack.Screen name="photo/[id]" />
           <Stack.Screen name="fix" options={{ presentation: 'modal' }} />
           <Stack.Screen name="heading" />
+          <Stack.Screen name="trips/new" />
+          <Stack.Screen name="trips/[id]" />
+          <Stack.Screen name="note/new" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="note/[id]" />
+          <Stack.Screen name="poi/pick" options={{ presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
     </>
