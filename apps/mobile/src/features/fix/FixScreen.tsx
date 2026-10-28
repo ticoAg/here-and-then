@@ -14,7 +14,7 @@ import { deviceName, formatCaptureDate } from '@/features/photo/format';
 import { useThumbnail } from '@/features/gallery/thumbnails';
 import { i18n } from '@/i18n';
 import type { PhotoRef } from '@/platform/media-index';
-import type { MapViewport } from '@/platform/photo-map';
+import type { MapCamera } from '@/platform/photo-map';
 import { PrimaryButton } from '@/ui/Buttons';
 import { MonoText } from '@/ui/MonoText';
 import { colors, radii, spacing, text } from '@/ui/theme';
@@ -55,7 +55,7 @@ export function FixScreen({ ids }: { ids: string[] }) {
   const [scrollLocked, setScrollLocked] = useState(false);
   const [failed, setFailed] = useState(false);
   const [viewportKey, setViewportKey] = useState(0);
-  const [viewportOverride, setViewportOverride] = useState<MapViewport | null>(null);
+  const [viewportOverride, setViewportOverride] = useState<MapCamera | null>(null);
 
   const hasOriginalHeading = photos.some((p) => p.headingDeg != null);
   const allLocated = photos.length > 0 && photos.every((p) => p.effectiveLat != null);
@@ -66,7 +66,7 @@ export function FixScreen({ ids }: { ids: string[] }) {
 
   // Where the map opens: a typed or suggested spot, else the photo's own position, else the
   // suggestion, else the closest located photo in time, else the map's default.
-  const viewport: MapViewport | undefined = useMemo(() => {
+  const viewport: MapCamera | undefined = useMemo(() => {
     if (viewportOverride) return viewportOverride;
     if (current) return { center: current, zoom: 16 };
     if (suggestion) return { center: { lat: suggestion.lat, lng: suggestion.lng }, zoom: 16 };
