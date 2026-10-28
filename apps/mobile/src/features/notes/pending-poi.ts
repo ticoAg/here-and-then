@@ -41,9 +41,9 @@ export async function runPendingPoiMatches(now: () => number = Date.now): Promis
         lng: note.lng,
         accuracyM: note.locationAccuracyM,
       });
-      if (outcome.status === 'unavailable') break;
-
       const { match } = outcome;
+      // Not final (offline, or no server): leave this and the later notes pending.
+      if (!outcome.settled) break;
       const at = now();
       if (match.confidence === 'auto' && match.poi) {
         const poiId = match.poi.id;

@@ -7,7 +7,6 @@ import {
 } from '@hereandthen/core';
 import { File } from 'expo-file-system';
 import { TurboModuleRegistry } from 'react-native';
-import type { WhisperContext } from 'whisper.rn/index';
 
 import { appConfig } from '../app-config';
 import { mediaFiles } from '../media-files';
@@ -25,7 +24,29 @@ import {
 // is required lazily, after checking that the native module is in this build, so a build without
 // it still starts.
 
-type WhisperRn = typeof import('whisper.rn/index');
+/**
+ * The part of whisper.rn this adapter uses. It is declared here rather than imported because
+ * TypeScript would then check whisper.rn's own sources (its `react-native` export condition
+ * points at .ts files that do not pass this project's compiler options).
+ */
+type WhisperContext = {
+  transcribe(
+    file: string,
+    options: {
+      language?: string;
+      prompt?: string;
+      maxThreads?: number;
+      onProgress?: (percent: number) => void;
+    },
+  ): {
+    stop(): Promise<void>;
+    promise: Promise<{ result: string; language: string; isAborted: boolean }>;
+  };
+  release(): Promise<void>;
+};
+type WhisperRn = {
+  initWhisper(options: { filePath: string; useGpu?: boolean }): Promise<WhisperContext>;
+};
 
 const MODEL_DIR = 'models/whisper';
 /** A model loaded into memory is freed after this long without a transcription. */

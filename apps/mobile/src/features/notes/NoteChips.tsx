@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { formatDistance } from '@hereandthen/core';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -110,11 +111,6 @@ export function PoiSuggestion({
       </Text>
     </Pressable>
   );
-}
-
-/** 35 m, 1.2 km. Plain meters below a kilometer. */
-export function formatDistance(meters: number): string {
-  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
 }
 
 const styles = StyleSheet.create({
