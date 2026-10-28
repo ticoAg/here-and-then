@@ -1,0 +1,297 @@
+# HereAndThen 技术选型
+
+状态：v3 草案，2026-10-28。本文是 HereAndThen 移动端和后端的框架与技术选型标准。新增依赖、替换本文中的选型、或偏离本文的抽象规则，都要先修改本文。
+
+相关材料：[HereAndThen 产品功能说明](https://claude.ai/artifact/SqJ1EdM4n7XUMnvKULAMpe)、[HereAndThen 移动端原型](https://claude.ai/artifact/KBJYDvf1uygHhyCfY5awGa)。
+
+v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友），暂不处理各市场的数据合规问题，因此取消 v2 的 `global` 和 `cn` 双区域架构。后端改为全部部署在 Cloudflare。地图改用 OpenStreetMap 数据，POI 也改用基于 OpenStreetMap 的服务。只做通用 Android，不考虑 HarmonyOS 等其他系统。以后正式进入有合规要求的市场时，按第 11 节扩展。
+
+## 1. 前提与约束
+
+| 项 | 决定 | 对技术的影响 |
+|---|---|---|
+| 阶段 | 前期小范围使用：团队自己和朋友 | 用户量小，优先选择零运维、按量计费的托管服务；暂不做数据驻留、应用商店合规和内容审核 |
+| 用户分布 | 可能在中国、日本、欧洲、美洲、澳洲 | 只用一套后端；坐标统一为 WGS-84 |
+| 团队 | 洛杉矶 | — |
+| 平台 | 先做通用 Android，iOS 以后做；不考虑 HarmonyOS NEXT 等其他系统 | 业务代码和第三方库必须能在 iOS 上运行；平台相关代码只放在适配层（第 5 节） |
+| Google 服务 | 核心功能不能强依赖 Google Play 服务 | 朋友中可能有人用没有 Google 服务的国行手机；同一个 APK 要能在这类手机上使用核心功能 |
+| 原则 | 优先使用成熟组件 | 只有在没有成熟组件、或现有组件不满足性能或隐私要求时，才自写原生代码 |
+
+## 2. 结论
+
+移动端使用 **React Native + Expo**，语言为 TypeScript。现成组件不能满足的能力，用 **Expo Modules API** 写本地原生模块：现在只写 Kotlin（Android），以后补 Swift（iOS）。后端全部部署在 **Cloudflare**：Workers + Hono + D1 + R2。
+
+选择理由如下：
+
+1. 产品的核心难点在任何跨端框架里都要写原生代码，包括相册只读索引、批量读取 EXIF 朝向、行程轨迹和 P2P 传输。框架决定的是其余约 60–70% 的界面和业务代码。
+2. 公开游记、路线和地点页以后需要 Web 页面。用 TypeScript 时，App、Web 页面和 Workers 后端可以共用领域模型、事件聚类算法、隐私区域判断和游记 Schema。
+3. Expo 的工具链完整：Continuous Native Generation、EAS Build/Update，以及内部分发安装包，适合前期直接把 APK 发给朋友安装。
+4. Cloudflare 不需要管理服务器，小规模使用时成本很低；Hono 原生支持 Workers；D1 和 App 本地都用 SQLite，同步逻辑可以简单一些。
+
+被否决的方案：
+
+| 方案 | 否决原因 |
+|---|---|
+| Flutter | 可行。它的主要优势是 photo_manager，但本项目必须自写批量 EXIF 读取，这项优势被抵消；Dart 不能和 Web、Workers 后端共享代码 |
+| Kotlin Multiplatform + Compose Multiplatform | Android 体验最好，但 iOS 端的地图、富文本编辑器和媒体组件生态较薄；Web 页面也不能共享 |
+| Android、iOS 各写一套原生 | 工作量约为 1.8–2 倍，iOS 阶段相当于重写 |
+| 后端用 Postgres/PostGIS（自运营或 Supabase） | 前期数据量小，D1 加经纬度范围索引已经够用；Cloudflare 一个平台就能覆盖 API、数据库、对象存储和图片处理，运维最少 |
+
+## 3. 技术栈
+
+版本原则：初始化工程时使用最新稳定的 Expo SDK。撰写本文时，Expo SDK 56 对应 React Native 0.85，Expo 的 SDK 56 发布说明中已经提到 SDK 57。具体版本以 `package.json` 和 lock 文件为准。只启用 New Architecture。
+
+### 3.1 App 基础
+
+| 领域 | 选型 | 说明 |
+|---|---|---|
+| 框架 | Expo（CNG、prebuild）+ React Native New Architecture | 不手工维护 `android/`、`ios/` 目录，原生配置写在 config plugin 里 |
+| 语言 | TypeScript（strict）；原生模块用 Kotlin，以后加 Swift | — |
+| 路由 | Expo Router | 底部五个入口：地图、旅程、＋、图库、我的 |
+| 状态 | 本地数据用 Drizzle `useLiveQuery`；服务端数据用 TanStack Query；纯界面状态用 Zustand | 不引入 Redux |
+| 动画和手势 | react-native-reanimated、react-native-gesture-handler | — |
+| 底部面板 | @gorhom/bottom-sheet | 地图底部面板、图层与筛选菜单 |
+| 列表 | @shopify/flash-list | 图库网格、时间轴、事件列表 |
+| 图片 | expo-image | 支持 `content://`（Android）和以后的 `ph://`（iOS），带磁盘缓存 |
+| 国际化 | i18next + react-i18next + expo-localization；日期和数字格式用 `Intl` | 首批语言为英文、简体中文、日文；距离单位按地区切换（美国用英里和英尺） |
+| 包管理 | pnpm workspaces 单仓库 | 见第 7 节 |
+
+### 3.2 数据与本地存储
+
+| 领域 | 选型 | 说明 |
+|---|---|---|
+| 本地数据库 | expo-sqlite（WAL）+ Drizzle ORM 及其迁移 | 全部索引、主题、记录、POI 缓存和事件都存在本机 |
+| 全文与模糊搜索 | SQLite FTS5，并预先计算搜索列：中文用 pinyin-pro 生成全拼和首字母；日文用 wanakana 统一平假名和片假名，并生成罗马字；所有文字都做 Unicode NFKC 和大小写归一化 | 「nnh → 牛奶海」这类搜索只在本机已缓存的 POI 和自定义地点中生效（见第 3.4 节） |
+| 地点名称 | 多语言名称字段（例如 `en`、`ja`、`zh-Hans`），按界面语言选择显示 | OpenStreetMap 的 `name:*` 标签提供多语言名称 |
+| 主键 | UUIDv7 | 离线生成、按时间排序，便于同步 |
+| 同步准备 | 每张表都有 `updated_at`、`deleted_at`（软删除）和 `owner_id` | Cloud 阶段（M3）实现同步。默认方案是自写增量同步：按 `updated_at` 拉取和推送，同一行以最后写入为准，删除用软删除标记传播 |
+| 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者 |
+
+### 3.3 照片、媒体与设备能力
+
+| 领域 | 选型 | 说明 |
+|---|---|---|
+| 相册只读索引 | **自写模块 `media-index`**。Android 用 MediaStore、`ContentResolver.loadThumbnail`、`androidx.exifinterface`；iOS 以后用 PhotoKit 和 ImageIO | 没有成熟组件能高效地批量读取 GPS 和 GPSImgDirection。只依赖 AOSP |
+| 相册授权 | 在 `media-index` 中处理 | 归一化为 `full`、`limited`、`denied`、`notDetermined`；Android 14+ 的部分授权对应 `limited` |
+| 本地文件夹 | 自写模块（同属 `media-index`）。Android 用 SAF 持久授权；iOS 以后用 security-scoped bookmark | — |
+| 拍照与扫码 | expo-camera | 同时负责扫描 P2P 二维码 |
+| 选择照片 | expo-image-picker | 用于随手记的图文 |
+| 录音 | expo-audio | — |
+| 视频 | expo-video（播放）；拍摄用 expo-camera | — |
+| 语音转写 | whisper.rn（在本机运行 whisper.cpp），多语言模型按需从 R2 下载 | 不依赖云服务，离线可用；以后也直接支持 iOS |
+| 二维码显示 | react-native-qrcode-svg | — |
+
+Android 读取照片的要求：
+
+- 要读到未脱敏的 GPS，必须申请 `ACCESS_MEDIA_LOCATION`，并对每个 URI 调用 `MediaStore.setRequireOriginal()`，再用 ExifInterface 读取。
+- 增量扫描用 `MediaStore.getGeneration()` 和 `GENERATION_MODIFIED` 列，二者需要 API 30。
+- 需要申请 `READ_MEDIA_IMAGES` 和 `READ_MEDIA_VIDEO`。以后上架 Google Play 时，要提交 Photo and Video Permissions 声明；前期用内部分发安装包，不涉及这项声明。
+
+### 3.4 地图与地点
+
+地图分两层。功能层只用一个领域级组件 `PhotoMap`，它的属性是业务数据：照片点、事件点、路线、选中项、相机位置和视野回调。`PhotoMap` 目前只有一个 MapLibre 实现，功能层不能接触图层、样式或 SDK 对象。这样以后换地图服务（例如进入中国大陆时换高德）只需要再写一个实现。
+
+| 领域 | 选型 | 说明 |
+|---|---|---|
+| 地图 SDK | @maplibre/maplibre-react-native v11 | v11 只支持 New Architecture，要求 RN ≥ 0.80 |
+| 底图 | OpenFreeMap 公共实例的矢量瓦片（OpenStreetMap 数据，例如 `liberty` 样式） | 免费，不需要 key，可以商用；但服务是「按现状提供」，没有可用性承诺。地图上必须显示 OpenStreetMap 署名 |
+| 底图备选 | 用 Protomaps 把 OpenStreetMap 底图打包成 PMTiles，放在 R2 上，由 Worker 提供瓦片 | OpenFreeMap 不稳定或用量变大时切换；只需要修改样式 JSON 的地址 |
+| 照片点渲染 | GeoJSON source + MapLibre 原生 cluster + symbol layer | 不使用 View 型 Marker。缩略图图标只为当前视野内未聚合的点加载，上限约 200 个，其余点画成圆点 |
+| 朝向扇形 | symbol 图标 + `icon-rotate` + `icon-rotation-alignment: map` | 方向未知的点用虚线圈图标 |
+| 路线与轨迹 | line layer，按天分段并高亮 | — |
+| 按朝向统计、隐私区域命中、事件聚类 | 纯 TypeScript，放在 `packages/core` | 与平台无关，Worker 中可以复用 |
+| POI 接口 | 定义 `PoiProvider` 接口：附近列表、搜索、详情。实现为 App → 自己的 Worker → Photon（komoot 的公共实例，基于 OpenStreetMap） | App 不直接调用第三方服务；Worker 负责缓存和限速（约 1 次/秒，搜索输入需要防抖），以后可以换成自建 Photon 而不改 App |
+| POI 搜索的限制 | 远程搜索按名称匹配，不支持拼音首字母；拼音首字母和按顺序匹配字符只在本机缓存的 POI 和自定义地点中生效 | 产品功能说明中的「nnh → 牛奶海」在前期只对去过或附近的地点有效 |
+| 离线 POI | 本机缓存附近和用过的 POI，以及用户自定义地点 | 离线时随手记照常保存，联网后补全匹配 |
+
+### 3.5 定位与旅行模式
+
+| 领域 | 选型 | 说明 |
+|---|---|---|
+| 前台定位 | expo-location | 自动识别 POI、实地打卡判定。它在没有 Google 服务的手机上能否正常工作，需要在 S7 中验证；不通过时由 `track-recorder` 模块提供单次定位 |
+| 行程轨迹 | **自写模块 `track-recorder`**。Android 用前台服务（`foregroundServiceType="location"`），旅行模式期间常驻通知；定位来源为系统 `LocationManager`，设备支持时用 `FUSED_PROVIDER`（API 31+），否则用 GPS 和网络定位 | 不依赖 Google Play 服务，同一个 APK 在所有 Android 手机上行为一致。前台服务由用户在 App 内开启，只需要前台定位权限 |
+| 国产手机保活 | 在旅行模式开启流程中引导用户关闭电池优化，并按品牌给出设置说明 | 国内品牌的后台限制比原生 Android 严格 |
+
+### 3.6 游记编辑器
+
+| 领域 | 选型 | 说明 |
+|---|---|---|
+| 编辑器 | TipTap v3，通过 Expo DOM components（`'use dom'`）运行在 WebView 中 | TipTap 和 ProseMirror 很成熟。POI 卡片、路线图和随手记都做成 TipTap 自定义节点 |
+| 编辑器内的地图 | 路线图节点渲染为静态图片 | WebView 中不加载地图脚本 |
+| Schema 共享 | 自定义节点和 Schema 放在 `packages/blog-schema` | App 编辑和 Web 页面渲染共用同一套定义 |
+| 备选 | @10play/tentap-editor | 它也基于 TipTap，但仍是 0.x 版本，只在 S3 不通过时评估 |
+
+### 3.7 P2P 共享
+
+| 领域 | 选型 | 说明 |
+|---|---|---|
+| 抽象 | 自写模块 `p2p-transfer`，按传输方式分层 | 二维码和会话码只包含会话 ID、一次性公钥和传输参数，与具体传输方式无关 |
+| 主传输方式 | 发起方用 `WifiManager.startLocalOnlyHotspot()` 创建临时热点，二维码中包含热点名称、密码、地址、端口和密钥；接收方连接热点后通过 HTTP 拉取文件，内容用会话密钥加密 | 不依赖 Google Play 服务；不需要共同的 Wi-Fi，适合户外。iOS 以后可以用 `NEHotspotConfiguration` 加入 Android 发起的热点 |
+| 辅助传输方式 | 双方已经在同一 Wi-Fi 时，用 NSD/Bonjour 发现设备，直接通过局域网 HTTP 传输 | iOS 和 iOS 之间也用这种方式 |
+| 不采用 | Google Nearby Connections | 依赖 Google Play 服务；与 iOS 的互通能力也没有验证 |
+
+### 3.8 后端（Cloudflare）
+
+Cloud 功能不在 Android 首版的本地模式范围内（M3 开始）。下面的选型用于约束现在的数据模型，并作为 Cloud 阶段的起点。
+
+| 领域 | 选型 | 说明 |
+|---|---|---|
+| API 服务 | Cloudflare Workers + Hono（TypeScript） | 复用 `packages/core`；用 Wrangler 部署，分 `dev` 和 `prod` 两个环境 |
+| 套餐 | Workers Paid（每月 5 美元） | 解除免费套餐的 CPU 时间和 D1 容量限制，并可以使用 Queues |
+| 数据库 | D1 + Drizzle ORM | 单库上限 10 GB，小规模使用足够。公开内容按视野查询用经纬度范围索引（必要时加 geohash 列），不依赖空间扩展 |
+| 照片副本 | R2 | App 通过 Worker 签发的预签名 URL 直接上传到 R2 |
+| 公开图片 | 通过 Worker 读取 R2，用 Cloudflare Images 转换输出：长边 2048px，`metadata=none` 去除全部 EXIF | 公开图片只能经过这个 Worker 输出，不能直接暴露 R2 地址。免费额度为每月 5000 次不同的转换 |
+| 公开规则执行 | 位置模糊、时间精度、隐私区域排除都**在 Worker 中执行** | 不能只依赖客户端 |
+| 认证 | Better Auth（运行在 Workers 上，数据存 D1）：邮箱验证码登录，用邀请码限制注册 | 前期只开放给朋友。邮件发送用 Resend。Google 登录是可选项，因为部分用户没有 Google 服务 |
+| 后台任务 | Cloudflare Queues | 需要异步处理时再启用，例如批量公开、导出 |
+| 缓存 | Workers KV | POI 查询结果缓存 |
+| Web 页面 | 运行在 Workers 上，框架在 M4 决定；用 `packages/blog-schema` 渲染游记 | 不在当前范围内 |
+
+### 3.9 工程、分发与质量
+
+| 领域 | 选型 |
+|---|---|
+| CI | GitHub Actions：类型检查、lint、单元测试；Workers 用 Wrangler 部署 |
+| App 构建与分发 | EAS Build 构建 APK，用 EAS 内部分发链接发给朋友安装；以后再上架 Google Play |
+| JS 热更新 | EAS Update |
+| 单元测试 | Jest + React Native Testing Library；原生模块用 Kotlin 单元测试（JUnit）；Workers 用 Vitest + `@cloudflare/vitest-pool-workers` |
+| 端到端测试 | Maestro |
+| 代码规范 | ESLint + Prettier；Kotlin 用 ktlint |
+| 崩溃监控 | App 用 Sentry（@sentry/react-native）；Workers 用 Cloudflare 自带的日志和可观测性功能 |
+| 产品分析 | 前期不接入 |
+
+## 4. 运行成本（前期估算）
+
+Workers Paid 每月 5 美元，D1、R2、KV 和 Queues 在小规模使用时大多处于套餐包含的额度内。R2 按存储量收费，不收出口流量费。Cloudflare Images 的转换免费额度为每月 5000 次。底图（OpenFreeMap）和 POI（Photon 公共实例）免费，但没有可用性承诺。Sentry 和 Resend 用免费套餐。EAS 用免费套餐，构建需要排队。以上是估算，实际费用以各服务的账单为准。
+
+## 5. 平台抽象规则（为 iOS 预留）
+
+目标：开始做 iOS 时，只需要补 `ios/` 下的原生实现和少量适配代码，`src/features/` 和 `packages/` 都不需要修改。
+
+**分层。** 依赖方向固定为：页面（`app/`）→ 功能（`src/features/`）→ 领域（`packages/core`）→ 能力接口（`src/platform/` 中的 TypeScript 接口）→ 适配器（本地 Expo 模块和第三方库的包装）。功能层和领域层不能直接 import 原生模块或第三方 SDK，也不能写 `Platform.OS` 分支。平台分支只允许出现在 `src/platform/` 中。
+
+**能力接口。** 至少包括：`MediaIndex`、`PhotoMap`（组件）、`PoiProvider`、`LocationProvider`、`TrackRecorder`、`P2PTransport`、`AuthProvider`、`AppConfig`。`AppConfig` 集中管理全部网络地址和功能开关，代码中不能硬编码服务地址。
+
+**原生模块的约定。** 每个本地模块的 TypeScript API 就是平台契约，定义在 `modules/<name>/src/<Name>.types.ts`。现在只写 `android/` 实现，不写 iOS 空壳。JS 包装层用 `requireOptionalNativeModule` 加载模块，并提供 `isSupported()`；功能层根据它降级，不能因此崩溃。
+
+**平台中立的数据契约。** 存入数据库的字段不能带平台语义：
+
+| 概念 | 中立表示 | Android 现在 | iOS 以后 |
+|---|---|---|---|
+| 原图引用 | `{ sourceKind, sourceId }`，例如 `mediastore` 加 `volume:id` | MediaStore 卷名加 `_ID`；不要把 `content://` URI 当作身份，URI 每次运行时生成 | `photokit` 加 `localIdentifier` |
+| 原图状态 | `available`、`cloudOnly`、`missing`、`noAccess` | 不会出现 `cloudOnly` | iCloud 中未下载到本机时为 `cloudOnly` |
+| 增量扫描游标 | 不透明字符串 `scanCursor` | MediaStore generation | `PHPersistentChangeToken` 的序列化值 |
+| 相册授权 | `full`、`limited`、`denied`、`notDetermined` | Android 14+ 部分授权对应 `limited` | iOS limited library 对应 `limited` |
+| 时间 | UTC 时间戳加原始时区偏移（OffsetTimeOriginal） | — | — |
+| 坐标 | 一律存 WGS-84 | — | — |
+| POI | `{ provider, providerId }` 加 WGS-84 坐标和多语言名称 | `provider` 为 `osm` 或 `custom`；`providerId` 例如 `node/123` | 同左 |
+
+**选择第三方库时**，必须同时支持 Android 和 iOS。只支持一个平台的库只能用在适配器里，并且必须登记在第 8 节，写明另一平台的替代方案。
+
+**以后做 iOS 时预计要补的内容**：`media-index` 的 PhotoKit 实现（含 iCloud 下载和 limited library 重新选择）；`track-recorder` 的 Core Location 实现；`p2p-transfer` 的 iOS 实现；Sign in with Apple（如果届时提供第三方登录）；隐私清单 `PrivacyInfo.xcprivacy`；后台定位的 Info.plist 说明文案。
+
+**持续防止退化**：从第一天起，CI 对整个仓库做 TypeScript 类型检查。iOS 实现开始之前，不要求 iOS 能构建。
+
+## 6. Android 配置基线
+
+| 项 | 值 | 原因 |
+|---|---|---|
+| minSdk | 30（Android 11） | 增量扫描依赖 `MediaStore.getGeneration()`（API 30） |
+| targetSdk | 36（Android 16） | 自 2026-08-31 起，Google Play 要求新应用和应用更新的 targetSdk 不低于 36；现在就满足，以后上架时不用再改 |
+| Google Play 服务 | 不强依赖 | 核心功能在没有 Google 服务的手机上也要能用 |
+| 包名 | `<域名前缀>.hereandthen` | 前缀需要使用团队拥有的域名，待定 |
+
+## 7. 仓库结构
+
+```
+here-and-then/
+├── apps/
+│   ├── mobile/                 # Expo App
+│   │   ├── app/                # Expo Router 页面
+│   │   ├── src/features/       # map, gallery, trips, notes, poi, blog, publish, share, sources
+│   │   ├── src/platform/       # 能力接口与适配器（唯一允许平台分支的地方）
+│   │   └── modules/            # 本地 Expo 模块
+│   │       ├── media-index/    # 相册与文件夹索引、EXIF、缩略图
+│   │       ├── track-recorder/ # 旅行模式轨迹
+│   │       └── p2p-transfer/   # P2P 会话与传输
+│   ├── api/                    # Workers + Hono（M2 起提供 POI 代理，M3 起提供 Cloud）
+│   └── web/                    # Web 页面（M4 开始）
+├── packages/
+│   ├── core/                   # 纯 TS：领域模型、事件聚类、朝向统计、隐私区域、状态流转
+│   ├── db/                     # 本地 SQLite 的 Drizzle Schema 与迁移
+│   └── blog-schema/            # TipTap 自定义节点（App 与 Web 共用）
+└── docs/
+```
+
+`packages/core` 不能依赖 React Native、Expo 或 Cloudflare 专有 API，这样它可以同时在 App、Workers 和测试中运行。
+
+## 8. 依赖准入标准
+
+新增依赖必须满足以下全部条件，并在本文第 3 节登记。不满足时，要写明理由和退出方案。
+
+1. 同时支持 Android 和 iOS（只用在适配器中的平台专用库除外，需登记）。
+2. 支持 New Architecture；如果有原生代码，必须能通过 autolinking 或 config plugin 接入 Expo CNG。
+3. 许可证为 MIT、Apache-2.0、BSD 或同等宽松许可；商业许可需要先经过确认。
+4. 最近 6 个月内有发布或维护记录，并且对已知的严重 issue 有响应。
+5. 核心功能不能因为它而依赖 Google Play 服务。
+6. 现有依赖和标准库都不能满足需求。
+
+平台专用依赖登记：
+
+| 依赖 | 平台 | 用途 | iOS 替代方案 |
+|---|---|---|---|
+| androidx.exifinterface | Android | 读取 EXIF | ImageIO |
+| `LocationManager`（含 `FUSED_PROVIDER`） | Android | 行程轨迹 | Core Location |
+| `WifiManager.startLocalOnlyHotspot` | Android | P2P 临时热点 | 用 `NEHotspotConfiguration` 加入热点，以及局域网传输 |
+
+## 9. 开工前的技术验证
+
+以下验证在 M0 阶段完成。表中阈值是初始目标，验证后按实测结果修订本文。测试设备为一台中端 Android 手机（例如 Pixel 7a 或 Galaxy A55）。朋友中如果有人用没有 Google 服务的国行手机，再加一台这样的手机。
+
+| 编号 | 内容 | 通过标准 |
+|---|---|---|
+| S1 | `media-index` 对 2 万张照片做首次全量扫描，包括 GPS、朝向和缩略图 | 全量 ≤ 90 秒；没有变化时增量扫描 ≤ 2 秒；扫描过程中 UI 不卡顿 |
+| S2 | MapLibre 加 OpenFreeMap 显示 2 万个点：原生聚合、视野内 200 个缩略图、朝向图标、路线 | 平移和缩放时帧率 ≥ 50 fps，无明显图标闪烁 |
+| S3 | TipTap 运行在 Expo DOM components 中：中文、日文和英文输入法，软键盘遮挡，插入自定义节点，5000 字文档 | 输入无丢字，键盘不遮挡光标，App 与 WebView 之间的保存往返 ≤ 200 ms |
+| S4 | whisper.rn 转写 60 秒的中文、日文和英文语音 | 转写 ≤ 30 秒，人工评估可读；记录模型大小和内存峰值 |
+| S5 | `track-recorder` 在前台服务中连续记录 8 小时 | 不被系统杀掉；记录耗电率；确认不申请后台定位权限也能工作 |
+| S6 | `p2p-transfer` 用临时热点在两台 Android 设备之间传输 100 张长边 2048px 的照片 | 成功率 100%，记录耗时 |
+| S7 | Photon 通过 Worker 代理，在 5 个测试地点（洛杉矶、东京、巴黎、悉尼、中国的一个景区）做附近 POI 和名称搜索；如果有国行手机，在上面运行全部本地模式功能 | 每个地点的附近列表前 10 条中包含预期地点；中文、日文和英文名称搜索都能找到目标；国行手机上功能可用 |
+
+## 10. 阶段划分
+
+| 阶段 | 内容 | 平台 |
+|---|---|---|
+| M0 | 单仓库与工程骨架、CI、Cloudflare 账号与 Wrangler 环境、第 9 节的技术验证 | Android |
+| M1 | 本地模式：数据源、索引、地图、按朝向查看、时间轴、图库、照片详情、补充位置与朝向（原型 01–09） | Android |
+| M2 | 旅程：旅行模式、随手记、打卡、POI（含 Worker 代理）、事件视图与路线（原型 15–19） | Android + Workers |
+| M3 | 账号与 Cloud：邀请码注册、同步、照片权限、批量设置、公开确认、隐私区域、公开地图（原型 11–14） | Android + Workers |
+| M4 | 游记与公开内容：游记编辑、地点页、他人的游记、Web 页面（原型 20–22） | Android + Workers |
+| M5 | P2P 共享（原型 10） | Android |
+| M6 | iOS：补全第 5 节列出的原生实现 | iOS |
+
+## 11. 以后正式进入各市场时的扩展
+
+前期不做以下工作。第 5 节的抽象规则保证它们以后可以通过增加适配器和部署来完成，而不需要改功能代码。
+
+- **中国大陆**：增加 `cn` 构建变体；`PhotoMap` 增加高德实现（GCJ-02 只在适配器中转换）；`PoiProvider` 改用高德；后端和数据迁到中国境内（Cloudflare 不能满足数据境内存储要求）；手机号实名、内容审核、APP 备案和 ICP 备案；上架国内应用商店。
+- **欧洲、日本、澳洲、美洲**：隐私政策、数据导出与删除接口、举报和下架流程、在用户同意后才初始化 SDK；按法务意见决定是否需要数据驻留。
+- **规模增大时**：底图改为 R2 上的 Protomaps PMTiles；POI 改为自建 Photon 或导入开放 POI 数据；如果 D1 的容量或查询能力不够，评估 Postgres/PostGIS（可通过 Hyperdrive 从 Workers 访问）。
+- **应用商店**：上架 Google Play 时提交相册权限声明，并评估是否需要单独的国内商店版本。
+
+## 12. 待定且影响技术的问题
+
+1. **Cloud 何时要求注册登录**，以及本地数据迁移到账号下的规则。这决定同步实现的时间和 `owner_id` 策略。
+2. **朋友中是否有人用没有 Google 服务的手机。** 这决定 S7 是否需要国行手机，以及是否提供 Google 登录。
+3. **minSdk 30** 是否覆盖朋友们的手机。
+
+## 参考来源（2026-10 核对）
+
+- [Expo SDK 56 changelog](https://expo.dev/changelog/sdk-56)
+- [MapLibre React Native v11 migration guide](https://maplibre.org/maplibre-react-native/docs/setup/migrations/v11)、[getting started](https://maplibre.org/maplibre-react-native/docs/setup/getting-started)
+- [OpenFreeMap](https://openfreemap.org)
+- [Photon（komoot）](https://github.com/komoot/photon/wiki)
+- [Cloudflare D1 limits](https://developers.cloudflare.com/d1/platform/limits)
+- [Cloudflare Images: transform via Workers](https://developers.cloudflare.com/images/worker)、[pricing](https://developers.cloudflare.com/images/pricing/)
+- [Google Play target API level requirements](https://developer.android.com/google/play/requirements/target-sdk)
+- [Better Auth](https://better-auth.com/docs)
