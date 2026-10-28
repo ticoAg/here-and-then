@@ -1,0 +1,47 @@
+{
+  "title": "Gallery",
+  "count": "{{n}} photos",
+  "countOne": "{{n}} photo",
+  "toTimeline": "Timeline view",
+  "permissions": "Photo permissions (coming later)",
+  "select": "Select",
+  "selectHint": "Batch settings, coming later",
+  "filters": {
+    "group": "Filters",
+    "all": "All",
+    "withLocation": "With location",
+    "withoutLocation": "No location",
+    "withHeading": "With heading",
+    "headingUnknown": "Heading unknown"
+  },
+  "scope": {
+    "source": "Source: {{name}}",
+    "sourceUnknown": "a source",
+    "status": {
+      "available": "Original on this device",
+      "cloudOnly": "Original in iCloud",
+      "missing": "Source file deleted",
+      "noAccess": "Access lost"
+    },
+    "clear": "Clear: {{label}}"
+  },
+  "banner": {
+    "message": "<num>{{n}}</num> photos have no location. They still show in the timeline and gallery, and appear on the map once you add one.",
+    "action": "Add locations in bulk",
+    "actionCapped": "Add locations (latest {{n}})"
+  },
+  "empty": "No photos match",
+  "emptyIndex": "There are no photos in the index yet.",
+  "tile": {
+    "photo": "Photo",
+    "noLocation": "Photo, no location",
+    "heading": "Photo, facing {{deg}}°",
+    "headingUnknown": "Photo, heading unknown",
+    "fix": "Add location",
+    "status": {
+      "cloudOnly": "Original in iCloud",
+      "missing": "Source file deleted",
+      "noAccess": "Access lost"
+    }
+  }
+}
