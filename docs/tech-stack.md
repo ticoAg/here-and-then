@@ -181,7 +181,7 @@ Cloud 功能不在 Android 首版的本地模式范围内（M3 开始）。下�
 
 | 领域 | 选型 |
 |---|---|
-| CI | GitHub Actions：类型检查、lint、Prettier 检查、单元测试；Android 任务执行 `expo prebuild`、Kotlin 单元测试和 `./gradlew assembleDebug`，产物为调试 APK（为缩短构建时间只含 `arm64-v8a`）；Workers 用 Wrangler 部署（M0 不部署） |
+| CI | GitHub Actions：类型检查、lint、Prettier 检查、单元测试（`ci.yml`）；Android 构建单独放在 `android.yml`，只在 App、`packages/`、依赖或该工作流变化时运行，执行 `expo prebuild`，再用一次 Gradle 调用跑 Kotlin 单元测试和 `assembleDebug`，产物为调试 APK（为缩短构建时间只含 `arm64-v8a`）。构建加速：Gradle 构建缓存（`--build-cache`，随 setup-gradle 缓存，PR 也写入）和 ccache（通过 `.github/ci/ccache.init.gradle` 给所有 CMake 编译加 `CMAKE_*_COMPILER_LAUNCHER`，按文件内容命中）；Workers 用 Wrangler 部署（M0 不部署） |
 | App 构建与分发 | EAS Build 构建 APK，用 EAS 内部分发链接发给朋友安装；以后再上架 Google Play |
 | JS 热更新 | EAS Update |
 | 单元测试 | `packages/*` 用 Vitest（`packages/db` 在 Node 内置的 `node:sqlite` 上执行生成的迁移 SQL）；原生模块用 Kotlin 单元测试（JUnit）；Workers 用 Vitest + `@cloudflare/vitest-plugin`（`@cloudflare/vitest-pool-workers` 已被官方弃用并改名为它，API 为 `cloudflareTest` 插件）；Jest + React Native Testing Library 在 App 出现需要测试的界面逻辑时再引入，M0 的 App 没有 JS 单元测试 |
