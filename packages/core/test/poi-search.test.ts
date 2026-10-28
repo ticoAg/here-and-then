@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSearchColumns,
+  formatDistance,
   classifyPoiCandidates,
   ftsPrefixQuery,
   kanaRomajiRuns,
@@ -247,5 +248,17 @@ describe('classifyPoiCandidates', () => {
     expect(far.confidence).toBe('none');
     expect(far.best).toBeNull();
     expect(classifyPoiCandidates(c(301), 400).confidence).toBe('suggest');
+  });
+});
+
+describe('formatDistance', () => {
+  it('uses meters under a kilometer and kilometers above', () => {
+    expect(formatDistance(0)).toBe('1 m');
+    expect(formatDistance(34.6)).toBe('35 m');
+    expect(formatDistance(999.4)).toBe('999 m');
+    expect(formatDistance(1000)).toBe('1.0 km');
+    expect(formatDistance(3449)).toBe('3.4 km');
+    expect(formatDistance(120_400)).toBe('120 km');
+    expect(formatDistance(NaN)).toBe('');
   });
 });

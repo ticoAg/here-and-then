@@ -6,6 +6,7 @@ import {
   markPoiUsed,
   nearbyPois,
   poiByIdQuery,
+  recentlyUsedPoisQuery,
   searchPois,
   setPhotoPoi,
   upsertPois,
@@ -296,5 +297,17 @@ describe('setPhotoPoi and poiByIdQuery', () => {
       poi_source: 'manual',
     });
     expect(all(db, poiByIdQuery(exec, p!.id))).toHaveLength(1);
+  });
+});
+
+describe('recentlyUsedPoisQuery', () => {
+  it('lists used places, most recent first', async () => {
+    const { exec } = setup();
+    const [a, b] = await upsertPois(exec, [osm('n/1', { en: 'A' }), osm('n/2', { en: 'B' })], opts);
+    await upsertPois(exec, [osm('n/3', { en: 'Never used' })], opts);
+    await markPoiUsed(exec, a!.id, now + 1);
+    await markPoiUsed(exec, b!.id, now + 2);
+    const rows = await recentlyUsedPoisQuery(exec, 10);
+    expect(rows.map((r) => r.providerId)).toEqual(['n/2', 'n/1']);
   });
 });
