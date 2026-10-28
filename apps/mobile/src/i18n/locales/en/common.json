@@ -1,0 +1,10 @@
+{
+  "appName": "Here & Then",
+  "cancel": "Cancel",
+  "retry": "Retry",
+  "openSettings": "Open settings",
+  "back": "Back",
+  "loading": "Loading…",
+  "view": "View",
+  "unsupportedBuild": "This build has no photo index module, so photos cannot be read."
+}

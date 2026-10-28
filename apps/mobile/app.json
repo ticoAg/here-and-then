@@ -5,14 +5,22 @@
     "scheme": "hereandthen",
     "version": "0.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "android": {
       "package": "io.github.ticoag.hereandthen"
     },
     "plugins": [
       "expo-router",
       "expo-status-bar",
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/IBMPlexMono-Regular.ttf",
+            "./assets/fonts/IBMPlexMono-Medium.ttf"
+          ]
+        }
+      ],
       [
         "expo-build-properties",
         {
