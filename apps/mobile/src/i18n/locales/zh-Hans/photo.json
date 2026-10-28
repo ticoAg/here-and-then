@@ -1,0 +1,105 @@
+{
+  "back": "返回",
+  "untitled": "未命名照片",
+  "dateUnknown": "拍摄时间未知",
+  "fixLink": "修正",
+  "notFound": {
+    "title": "找不到这张照片",
+    "message": "它可能已从索引中移除。"
+  },
+  "storage": {
+    "localOnly": "仅本地",
+    "cloudPrivate": "Cloud 私人",
+    "cloudPublic": "Cloud 公开"
+  },
+  "image": {
+    "loading": "正在加载…",
+    "unavailable": "无法显示这张照片",
+    "reason": {
+      "missing": "源文件已删除，索引仍然保留。",
+      "noAccess": "没有访问这张照片的权限。",
+      "cloudOnly": "原图在 iCloud，未下载到本机。",
+      "failed": "读取原图时出错。",
+      "unsupported": "此版本不包含照片索引模块。"
+    }
+  },
+  "map": {
+    "heading": "朝向",
+    "headingUnknown": "方向未知",
+    "open": "在地图中查看",
+    "noLocation": "这张照片还没有位置",
+    "noLocationHint": "补充位置后，它才会出现在地图上。",
+    "addLocation": "补充位置"
+  },
+  "info": {
+    "title": "拍摄信息",
+    "takenAt": "拍摄时间",
+    "timezone": "时区",
+    "timezoneUnknown": "未记录",
+    "coords": "坐标",
+    "coordsNone": "无位置",
+    "corrected": "已修正",
+    "heading": "镜头朝向",
+    "headingUnknown": "未知",
+    "device": "设备",
+    "focal": "焦距",
+    "size": "尺寸",
+    "rotation": "照片旋转",
+    "placeName": "地点名称"
+  },
+  "originalHasGps": {
+    "message": "原图现在也带有 GPS（{{coords}}）。当前显示的是你修正的位置。",
+    "action": "改用原图位置"
+  },
+  "compass": {
+    "N": "北",
+    "NE": "东北",
+    "E": "东",
+    "SE": "东南",
+    "S": "南",
+    "SW": "西南",
+    "W": "西",
+    "NW": "西北"
+  },
+  "orientation": {
+    "landscapeDefault": "横向",
+    "1": "横向",
+    "2": "横向 · 水平镜像",
+    "3": "横向 · 旋转 180°",
+    "4": "横向 · 垂直镜像",
+    "5": "竖向 · 镜像",
+    "6": "竖向 · 顺时针 90°",
+    "7": "竖向 · 镜像",
+    "8": "竖向 · 逆时针 90°"
+  },
+  "source": {
+    "title": "原图位置",
+    "album": "手机相册",
+    "unknown": "未知来源",
+    "available": "原图在本机，可离线打开",
+    "indexOnly": "仅建立索引，未复制原图",
+    "status": {
+      "available": "在本机",
+      "missing": "不可用 · 源文件已删除",
+      "noAccess": "不可用 · 没有访问权限",
+      "cloudOnly": "不可用 · 原图在 iCloud"
+    },
+    "viewSources": "查看数据源"
+  },
+  "visibility": {
+    "title": "存储与可见",
+    "storage": "存储位置",
+    "later": "云端存储与共享将在后续版本提供，目前所有照片都只在本机索引。"
+  },
+  "membership": {
+    "title": "所属主题与地点",
+    "topic": "所属主题",
+    "poi": "地点",
+    "none": "暂无"
+  },
+  "actions": {
+    "fix": "修正位置 / 朝向",
+    "fixAdd": "补充位置 / 朝向",
+    "share": "加入共享"
+  }
+}
