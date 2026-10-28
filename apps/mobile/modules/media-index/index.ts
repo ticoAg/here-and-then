@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import native from './src/MediaIndexModule';
 import type { MediaIndex, ScannedPhoto } from './src/MediaIndex.types';
 
@@ -67,6 +69,9 @@ async function runBatched<S extends { count: number }>(
 
 export const mediaIndex: MediaIndex = {
   isSupported: () => native != null,
+
+  // An adapter may branch on the platform; features must not.
+  libraryKind: Platform.OS === 'ios' ? 'photokit' : 'mediastore',
 
   getPermission: () => requireNative().getPermission(),
 
