@@ -1,0 +1,43 @@
+{
+  "title": "View by heading",
+  "back": "Back to the map",
+  "area": {
+    "title": "This area on the map",
+    "titleAll": "All photos with a location",
+    "summary": "Heading known <num>{{known}}</num> · unknown <num>{{unknown}}</num>",
+    "adjust": "Adjust"
+  },
+  "compass": {
+    "label": "Choose a heading",
+    "sector": "Heading {{name}}, {{n}} photos"
+  },
+  "sectors": {
+    "N": "N",
+    "NE": "NE",
+    "E": "E",
+    "SE": "SE",
+    "S": "S",
+    "SW": "SW",
+    "W": "W",
+    "NW": "NW"
+  },
+  "selected": {
+    "title": "Facing {{name}}",
+    "range": "{{from}}°–{{to}}°",
+    "count": "{{n}} photos",
+    "countOne": "{{n}} photo"
+  },
+  "photo": {
+    "known": "Photo, heading {{deg}}°",
+    "unknown": "Photo, heading unknown"
+  },
+  "empty": {
+    "none": "No photos with a heading in this area",
+    "sector": "No photos facing this way"
+  },
+  "unknown": {
+    "notice": "{{n}} photos have no heading and are not part of the filter",
+    "noticeOne": "{{n}} photo has no heading and is not part of the filter",
+    "fix": "Add heading"
+  }
+}

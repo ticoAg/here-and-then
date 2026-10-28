@@ -1,0 +1,43 @@
+{
+  "title": "按朝向查看",
+  "back": "返回地图",
+  "area": {
+    "title": "地图上的这片区域",
+    "titleAll": "全部有位置的照片",
+    "summary": "有朝向 <num>{{known}}</num> · 方向未知 <num>{{unknown}}</num>",
+    "adjust": "调整"
+  },
+  "compass": {
+    "label": "选择朝向",
+    "sector": "朝向{{name}}，{{n}} 张"
+  },
+  "sectors": {
+    "N": "北",
+    "NE": "东北",
+    "E": "东",
+    "SE": "东南",
+    "S": "南",
+    "SW": "西南",
+    "W": "西",
+    "NW": "西北"
+  },
+  "selected": {
+    "title": "朝向{{name}}",
+    "range": "{{from}}°–{{to}}°",
+    "count": "{{n}} 张",
+    "countOne": "{{n}} 张"
+  },
+  "photo": {
+    "known": "照片，朝向 {{deg}}°",
+    "unknown": "照片，方向未知"
+  },
+  "empty": {
+    "none": "这片区域没有带朝向的照片",
+    "sector": "这个朝向没有照片"
+  },
+  "unknown": {
+    "notice": "{{n}} 张方向未知，未参与朝向筛选",
+    "noticeOne": "{{n}} 张方向未知，未参与朝向筛选",
+    "fix": "补充朝向"
+  }
+}
