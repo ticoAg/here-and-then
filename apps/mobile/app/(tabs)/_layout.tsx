@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Tabs } from 'expo-router';
+import { router, Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import type { ColorValue } from 'react-native';
 
+import { routes } from '@/navigation/routes';
 import { colors, radii } from '@/ui/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -25,7 +26,7 @@ function PlusIcon() {
   );
 }
 
-/** Five tabs: 地图, 旅程, the + button (quick note, M2), 图库, 我的. */
+/** Five tabs: 地图, 旅程, the + button (opens the quick-note modal), 图库, 我的. */
 export default function TabsLayout() {
   const { t } = useTranslation('tabs');
   return (
@@ -53,6 +54,13 @@ export default function TabsLayout() {
           tabBarLabel: () => null,
           tabBarAccessibilityLabel: t('addLabel'),
           tabBarIcon: PlusIcon,
+        }}
+        listeners={{
+          // The + button is not a screen: it opens the quick-note modal over the current tab.
+          tabPress: (event) => {
+            event.preventDefault();
+            router.push(routes.newNote({ from: 'tab' }));
+          },
         }}
       />
       <Tabs.Screen
