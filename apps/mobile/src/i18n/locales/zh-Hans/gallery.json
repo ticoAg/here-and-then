@@ -1,0 +1,47 @@
+{
+  "title": "图库",
+  "count": "{{n}} 张",
+  "countOne": "{{n}} 张",
+  "toTimeline": "时间轴视图",
+  "permissions": "照片权限（后续版本开放）",
+  "select": "选择",
+  "selectHint": "批量设置，后续版本开放",
+  "filters": {
+    "group": "筛选",
+    "all": "全部",
+    "withLocation": "有位置",
+    "withoutLocation": "无位置",
+    "withHeading": "有朝向",
+    "headingUnknown": "方向未知"
+  },
+  "scope": {
+    "source": "来源：{{name}}",
+    "sourceUnknown": "某个来源",
+    "status": {
+      "available": "原图在本机",
+      "cloudOnly": "原图在 iCloud",
+      "missing": "源文件已删除",
+      "noAccess": "访问权限已失效"
+    },
+    "clear": "清除：{{label}}"
+  },
+  "banner": {
+    "message": "<num>{{n}}</num> 张没有位置，照常显示在时间轴和图库中。补充位置后会出现在地图上。",
+    "action": "批量补充位置",
+    "actionCapped": "补充位置（最近 {{n}} 张）"
+  },
+  "empty": "没有符合条件的照片",
+  "emptyIndex": "索引里还没有照片。",
+  "tile": {
+    "photo": "照片",
+    "noLocation": "照片，无位置",
+    "heading": "照片，朝向 {{deg}}°",
+    "headingUnknown": "照片，方向未知",
+    "fix": "补充位置",
+    "status": {
+      "cloudOnly": "原图在 iCloud",
+      "missing": "源文件已删除",
+      "noAccess": "访问权限已失效"
+    }
+  }
+}
