@@ -73,6 +73,7 @@ export function tripPhotosQuery(db: SyncSqliteDb, tripId: string) {
       poiId: c.poiId,
       eventId: c.eventId,
       tripSource: c.tripSource,
+      placeName: c.correctedPlaceName,
     })
     .from(c)
     .where(and(eq(c.tripId, tripId), isNull(c.deletedAt)))

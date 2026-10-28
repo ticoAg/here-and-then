@@ -1,3 +1,4 @@
+export * from './calendar';
 export * from './cluster';
 export * from './gallery';
 export * from './geo';

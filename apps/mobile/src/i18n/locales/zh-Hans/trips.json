@@ -1,0 +1,99 @@
+{
+  "title": "旅程",
+  "newTrip": "新旅程",
+  "date": "{{month}}{{day}}日",
+  "dateRange": "{{start}} – {{end}}",
+  "daysCount": "{{n}} 天",
+  "daysCountOne": "{{n}} 天",
+  "ongoing": "进行中",
+  "active": {
+    "label": "进行中的旅程",
+    "badge": "旅行模式进行中",
+    "day": "第 {{n}} 天",
+    "photos": "照片",
+    "records": "记录",
+    "places": "地点",
+    "km": "公里",
+    "note": "随手记",
+    "open": "查看旅程",
+    "noRoute": "路线会在有了位置记录之后出现"
+  },
+  "idle": {
+    "title": "开始旅行模式",
+    "body": "旅行期间拍的照片和随手记会自动加入这个旅程。",
+    "action": "开始新旅程"
+  },
+  "forgotten": {
+    "message": "「{{name}}」已经超过 24 小时没有新记录。要结束旅行模式吗？",
+    "end": "结束旅行"
+  },
+  "suggest": {
+    "label": "从相册发现的旅程",
+    "title": "从相册发现一段旅程",
+    "summary": "{{range}} · {{place}} · <num>{{photos}}</num> 张照片 · <num>{{places}}</num> 个地点",
+    "create": "创建为旅程",
+    "dismiss": "忽略",
+    "defaultName": "{{range}}的旅程"
+  },
+  "past": {
+    "title": "过去的旅程",
+    "backfill": "补建旅程",
+    "empty": "还没有结束的旅程。开始旅行模式，或者为过去的旅行补建一个旅程。",
+    "counts": "{{photos}} 张 · {{notes}} 条记录",
+    "open": "打开旅程 {{name}}"
+  },
+  "visibility": {
+    "localOnly": "仅本地",
+    "cloudPrivate": "Cloud 私人",
+    "cloudPublic": "Cloud 公开"
+  },
+  "track": {
+    "notificationTitle": "旅行模式 · {{name}}",
+    "notificationText": "正在记录行程轨迹"
+  },
+  "new": {
+    "title": "新旅程",
+    "backfillTitle": "补建旅程",
+    "nameLabel": "旅程名称",
+    "namePlaceholder": "例如：川西 · 稻城亚丁环线",
+    "suggestions": "建议",
+    "suggestMonth": "{{month}}旅程",
+    "suggestDate": "{{month}}{{day}}日出发",
+    "optionsTitle": "旅行模式期间自动加入",
+    "photos": "相册里的新照片",
+    "poi": "自动关联地点",
+    "track": "记录行程轨迹",
+    "trackHint": "需要后台定位，耗电会增加",
+    "trackUnsupported": "这个版本暂不支持记录行程轨迹。",
+    "battery": "系统的电池优化可能会中断轨迹记录。",
+    "batteryAction": "去设置",
+    "trackSkippedTitle": "没有记录轨迹",
+    "trackDenied": "没有定位权限，旅行模式已开始，但不会记录轨迹。",
+    "trackFailed": "轨迹记录没能启动，旅行模式已开始，但不会记录轨迹。",
+    "visibilityTitle": "默认可见范围",
+    "visibilityHint": "新记录继承这个设置，单条记录可以单独修改",
+    "visibilityBadge": "M3",
+    "plannedTitle": "计划去的地方 · 可选",
+    "addPlace": "添加地点",
+    "removePlace": "移除 {{name}}",
+    "unnamedPlace": "未命名地点",
+    "rangeTitle": "旅程的时间范围",
+    "rangeStart": "开始",
+    "rangeEnd": "结束",
+    "rangeInvalid": "结束日期不能早于开始日期",
+    "rangePreview": "这段时间内有 {{n}} 张照片会加入旅程",
+    "rangePreviewOne": "这段时间内有 {{n}} 张照片会加入旅程",
+    "footnote": "结束旅行模式之前，新照片和记录都会带上这个旅程",
+    "backfillFootnote": "这段时间内相册里还没有归入旅程的照片会加入这个旅程",
+    "start": "开始旅行模式",
+    "create": "创建旅程",
+    "needName": "请先填写旅程名称",
+    "invalidRange": "请选择正确的时间范围",
+    "activeExists": "「{{name}}」正在进行中，一次只能有一个进行中的旅程。",
+    "openActive": "查看",
+    "error": "没能创建旅程，请重试。",
+    "datePickerTitle": "选择日期",
+    "previousMonth": "上个月",
+    "nextMonth": "下个月"
+  }
+}
