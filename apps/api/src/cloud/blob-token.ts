@@ -1,7 +1,9 @@
 // The short-lived token of the Worker's own upload URL (`PUT /cloud/blobs/:token`), used when the
 // R2 S3 API secrets are not set (local `wrangler dev`, tests). It is bound to the user, the R2 key,
 // the exact content length and the content type, and signed with HMAC-SHA-256, so the URL is the
-// only credential the app needs for the PUT and cannot be used for anything else.
+// only credential the app needs for the PUT and cannot be used for anything else. The key is not
+// `BETTER_AUTH_SECRET` itself but derived from it for this one purpose (`KEY_LABEL`), so a
+// signature made here is worth nothing wherever else the secret is used directly.
 
 export type BlobTokenPayload = {
   /** User id. */
@@ -34,14 +36,20 @@ function fromBase64Url(text: string): Uint8Array | null {
   }
 }
 
-function hmacKey(secret: string, usage: 'sign' | 'verify') {
-  return crypto.subtle.importKey(
+/** Names the purpose of the derived key; change the version to retire every token at once. */
+export const BLOB_TOKEN_KEY_LABEL = 'hereandthen/blob-token/v1';
+
+/** `HMAC-SHA-256(secret, KEY_LABEL)` as the signing key of the tokens. */
+async function hmacKey(secret: string, usage: 'sign' | 'verify') {
+  const root = await crypto.subtle.importKey(
     'raw',
     encoder.encode(secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
-    [usage],
+    ['sign'],
   );
+  const derived = await crypto.subtle.sign('HMAC', root, encoder.encode(BLOB_TOKEN_KEY_LABEL));
+  return crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, [usage]);
 }
 
 export async function signBlobToken(secret: string, payload: BlobTokenPayload): Promise<string> {

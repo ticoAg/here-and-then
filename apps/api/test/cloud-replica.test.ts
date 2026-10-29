@@ -172,6 +172,46 @@ describe('upload, confirm and publish', () => {
     expect(await env.PHOTOS.head('u/r-guard')).toBeNull();
   });
 
+  it('signs tokens with a key derived from the secret, not with the secret itself', async () => {
+    const { token, userId } = await createTestUser(env);
+    await push(token, { photos: [photo('r-key')] });
+    const { body } = await uploadUrl(token, 'r-key', 100);
+    const issued = body.url.split('/').pop()!;
+    const [payload] = issued.split('.');
+
+    const hmac = async (key: ArrayBuffer | Uint8Array, data: string) => {
+      const k = await crypto.subtle.importKey(
+        'raw',
+        key,
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign'],
+      );
+      const sig = new Uint8Array(
+        await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(data)),
+      );
+      return btoa(String.fromCharCode(...sig))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    };
+    const secret = new TextEncoder().encode(env.BETTER_AUTH_SECRET);
+    const derived = await crypto.subtle.sign(
+      'HMAC',
+      await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, [
+        'sign',
+      ]),
+      new TextEncoder().encode('hereandthen/blob-token/v1'),
+    );
+    // The issued signature is the one made with the derived key ...
+    expect(issued).toBe(`${payload}.${await hmac(derived, payload!)}`);
+    // ... and a signature made with the raw secret (the old scheme) is refused.
+    const old = `${payload}.${await hmac(secret, payload!)}`;
+    expect((await put(`/cloud/blobs/${old}`, bytes(100))).status).toBe(403);
+    expect(await env.PHOTOS.head(`${userId}/r-key`)).toBeNull();
+    expect((await put(`/cloud/blobs/${issued}`, bytes(100))).status).toBe(200);
+  });
+
   it('confirms only what is really there', async () => {
     const { token, userId } = await createTestUser(env);
     await push(token, { photos: [photo('r-confirm')] });
