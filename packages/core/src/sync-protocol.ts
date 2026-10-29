@@ -1,4 +1,5 @@
 import {
+  MAX_EPOCH_MS,
   PUBLIC_LOCATIONS,
   PUBLIC_SIZES,
   PUBLIC_TIMES,
@@ -151,13 +152,19 @@ type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const int = (v: unknown): v is number => num(v) && Number.isInteger(v);
-const optNum = (v: unknown): number | null | undefined =>
-  v === null ? null : num(v) ? v : undefined;
-const optInt = (v: unknown): number | null | undefined =>
-  v === null ? null : int(v) ? v : undefined;
-const optStr = (v: unknown): string | null | undefined =>
-  v === null ? null : typeof v === 'string' ? v : undefined;
+/** Safe integers only: a larger one is not exact in JSON, and does not fit a D1 column intact. */
+const int = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
+const inRange = (v: unknown, min: number, max: number): v is number =>
+  num(v) && v >= min && v <= max;
+const intIn = (v: unknown, min: number, max: number): v is number => int(v) && v >= min && v <= max;
+/** A finite number in `[min, max]`, null, or undefined for anything else. */
+const optNum = (v: unknown, min = -Infinity, max = Infinity): number | null | undefined =>
+  v === null ? null : inRange(v, min, max) ? v : undefined;
+/** A safe integer in `[min, max]`, null, or undefined for anything else. */
+const optInt = (v: unknown, min = -MAX_EPOCH_MS, max = MAX_EPOCH_MS): number | null | undefined =>
+  v === null ? null : intIn(v, min, max) ? v : undefined;
+const optStr = (v: unknown, maxLength: number): string | null | undefined =>
+  v === null ? null : typeof v === 'string' && v.length <= maxLength ? v : undefined;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
   typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : undefined;
 const optOneOf = <T extends string>(list: readonly T[], v: unknown): T | null | undefined =>
@@ -165,39 +172,50 @@ const optOneOf = <T extends string>(list: readonly T[], v: unknown): T | null | 
 const optBool = (v: unknown): boolean | null | undefined =>
   v === null ? null : typeof v === 'boolean' ? v : undefined;
 
+/** Longest `make`, `model`; a longer text is not a camera name. */
+export const SYNC_DEVICE_TEXT_MAX = 256;
+/** Longest `correctedPlaceName`. */
+export const SYNC_PLACE_NAME_MAX = 512;
+/** Longest privacy zone name. */
+export const SYNC_ZONE_NAME_MAX = 80;
+/** UTC offsets run from -12:00 to +14:00; the bound leaves room for anything odd. */
+const MAX_OFFSET_MIN = 1440;
+/** Bounds of a heading as read or corrected; the public rules reduce it modulo 360. */
+const HEADING_RANGE = [-360, 360] as const;
+
 /** A photo row from untrusted JSON; null when a field is missing or has the wrong type or range. */
 export function parseSyncPhotoRow(value: unknown): SyncPhotoRow | null {
   if (!isObject(value)) return null;
   const v = value;
   const row = {
     id: typeof v.id === 'string' && v.id.length > 0 && v.id.length <= 64 ? v.id : undefined,
-    lat: optNum(v.lat),
-    lng: optNum(v.lng),
-    headingDeg: optNum(v.headingDeg),
+    lat: optNum(v.lat, -90, 90),
+    lng: optNum(v.lng, -180, 180),
+    headingDeg: optNum(v.headingDeg, ...HEADING_RANGE),
     takenAt: optInt(v.takenAt),
-    takenOffsetMin: optInt(v.takenOffsetMin),
-    make: optStr(v.make),
-    model: optStr(v.model),
-    focalLengthMm: optNum(v.focalLengthMm),
-    width: optInt(v.width),
-    height: optInt(v.height),
-    orientation: optInt(v.orientation),
-    correctedLat: optNum(v.correctedLat),
-    correctedLng: optNum(v.correctedLng),
-    correctedHeadingDeg: optNum(v.correctedHeadingDeg),
-    correctedPlaceName: optStr(v.correctedPlaceName),
+    takenOffsetMin: optInt(v.takenOffsetMin, -MAX_OFFSET_MIN, MAX_OFFSET_MIN),
+    make: optStr(v.make, SYNC_DEVICE_TEXT_MAX),
+    model: optStr(v.model, SYNC_DEVICE_TEXT_MAX),
+    focalLengthMm: optNum(v.focalLengthMm, 0, 10_000),
+    width: optInt(v.width, 0, Number.MAX_SAFE_INTEGER),
+    height: optInt(v.height, 0, Number.MAX_SAFE_INTEGER),
+    orientation: optInt(v.orientation, 0, 65_535),
+    correctedLat: optNum(v.correctedLat, -90, 90),
+    correctedLng: optNum(v.correctedLng, -180, 180),
+    correctedHeadingDeg: optNum(v.correctedHeadingDeg, ...HEADING_RANGE),
+    correctedPlaceName: optStr(v.correctedPlaceName, SYNC_PLACE_NAME_MAX),
     headingReviewed: typeof v.headingReviewed === 'boolean' ? v.headingReviewed : undefined,
     storageState: oneOf(STORAGE_STATES, v.storageState),
     replicaState: oneOf(REPLICA_STATES, v.replicaState),
     replicaQuality: optOneOf(REPLICA_QUALITIES, v.replicaQuality),
-    replicaBytes: optInt(v.replicaBytes),
+    replicaBytes: optInt(v.replicaBytes, 0, Number.MAX_SAFE_INTEGER),
     publicLocation: optOneOf(PUBLIC_LOCATIONS, v.publicLocation),
     publicHeading: optBool(v.publicHeading),
     publicTime: optOneOf(PUBLIC_TIMES, v.publicTime),
     publicDevice: optBool(v.publicDevice),
     publicSize: optOneOf(PUBLIC_SIZES, v.publicSize),
     publishedAt: optInt(v.publishedAt),
-    updatedAt: int(v.updatedAt) ? v.updatedAt : undefined,
+    updatedAt: intIn(v.updatedAt, -MAX_EPOCH_MS, MAX_EPOCH_MS) ? v.updatedAt : undefined,
     deletedAt: optInt(v.deletedAt),
   };
   if (Object.values(row).some((x) => x === undefined)) return null;
@@ -220,7 +238,8 @@ export function parseSyncPrivacyZoneRow(value: unknown): SyncPrivacyZoneRow | nu
   if (!isObject(value)) return null;
   const v = value;
   const id = typeof v.id === 'string' && v.id.length > 0 && v.id.length <= 64 ? v.id : undefined;
-  const name = typeof v.name === 'string' && v.name.length <= 80 ? v.name : undefined;
+  const name =
+    typeof v.name === 'string' && v.name.length <= SYNC_ZONE_NAME_MAX ? v.name : undefined;
   const kind = oneOf(PRIVACY_ZONE_KINDS, v.kind);
   const deletedAt = optInt(v.deletedAt);
   if (
@@ -231,7 +250,7 @@ export function parseSyncPrivacyZoneRow(value: unknown): SyncPrivacyZoneRow | nu
     !num(v.lat) ||
     !num(v.lng) ||
     !num(v.radiusM) ||
-    !int(v.updatedAt) ||
+    !intIn(v.updatedAt, -MAX_EPOCH_MS, MAX_EPOCH_MS) ||
     !validCoordinate(v.lat, v.lng) ||
     v.radiusM < PRIVACY_ZONE_MIN_RADIUS_M ||
     v.radiusM > PRIVACY_ZONE_MAX_RADIUS_M

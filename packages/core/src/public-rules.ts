@@ -95,18 +95,27 @@ export function approximateLocation(point: LatLng): LatLng {
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
+/** The largest instant a JS `Date` can hold, in ms either side of the epoch (±8.64e15). */
+export const MAX_EPOCH_MS = 8.64e15;
+/** The range in which a `YYYY-MM-DD` date has a four digit year: 0000-01-01 to 9999-12-31 (UTC). */
+const MIN_DATE_MS = -62_167_219_200_000;
+const MAX_DATE_MS = 253_402_300_799_999;
+
 /**
  * What the public sees of the capture time. `date` is the photo's own local calendar day
  * (`YYYY-MM-DD`, from the original UTC offset; UTC when the offset is unknown). `takenAt` is
  * only present for `minute` precision, truncated to the minute (seconds and milliseconds are
- * not disclosed).
+ * not disclosed). A day outside the years 0000 to 9999 is clamped to them.
  */
 export function publicTime(
   takenAt: number,
   offsetMin: number | null,
   precision: PublicTime,
 ): { takenAt?: number; date: string } {
-  const { year, month, day } = localDateParts(takenAt, offsetMin ?? 0);
+  // Never an invalid date, whatever a client sent: the local day is clamped to years 0000 to 9999.
+  const local = takenAt + (offsetMin ?? 0) * 60_000;
+  const clamped = Number.isFinite(local) ? Math.min(MAX_DATE_MS, Math.max(MIN_DATE_MS, local)) : 0;
+  const { year, month, day } = localDateParts(clamped, 0);
   const date = `${String(year).padStart(4, '0')}-${pad2(month)}-${pad2(day)}`;
   return precision === 'minute'
     ? { takenAt: Math.floor(takenAt / 60_000) * 60_000, date }

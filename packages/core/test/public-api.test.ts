@@ -28,6 +28,15 @@ describe('public photos query', () => {
     expect(parsePublicPhotosQuery(params(publicPhotosQueryString(q)))).toEqual(q);
   });
 
+  it('rejects a `since` that is not an instant a Date can hold', () => {
+    const parse = (s: string) => parsePublicPhotosQuery(params(s));
+    expect(parse('bbox=1,2,3,4&since=8640000000000000')?.since).toBe(8.64e15);
+    expect(parse('bbox=1,2,3,4&since=8640000000000001')).toBeNull();
+    expect(parse('bbox=1,2,3,4&since=9000000000000000')).toBeNull();
+    expect(parse('bbox=1,2,3,4&since=1e300')).toBeNull();
+    expect(parse('bbox=1,2,3,4&since=-1')).toBeNull();
+  });
+
   it('needs a valid bbox and caps the limit', () => {
     const parse = (s: string) => parsePublicPhotosQuery(params(s));
     expect(parse('')).toBeNull();

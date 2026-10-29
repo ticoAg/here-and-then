@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
-import { SYNC_MAX_CLOCK_SKEW_MS, SYNC_PUSH_MAX_ROWS } from '@hereandthen/core';
+import { SYNC_MAX_CLOCK_SKEW_MS, SYNC_PUSH_MAX_ROWS, type SyncPhotoRow } from '@hereandthen/core';
 import { cloudPhotos, createDb, privacyZones } from '../src/db';
 import { call, photo, publicOptions, pull, push, putReplica, zone } from './cloud-fixtures';
 import { createTestUser } from './helpers';
@@ -164,6 +164,30 @@ describe('push and pull', () => {
       { id: '', reason: 'invalid' },
     ]);
     expect(body.rejected.privacyZones).toEqual([{ id: 'z-bad', reason: 'invalid' }]);
+  });
+
+  it('rejects out-of-range numbers and over-long texts instead of storing them', async () => {
+    const { token } = await createTestUser(env);
+    const poison: [string, Partial<SyncPhotoRow>][] = [
+      ['p-takenat', { takenAt: 1e17 }],
+      ['p-offset', { takenOffsetMin: 1e15 }],
+      ['p-width', { width: -5 }],
+      ['p-bytes', { replicaBytes: 1e300 }],
+      ['p-heading', { headingDeg: 1e9 }],
+      ['p-make', { make: 'x'.repeat(10_000) }],
+      ['p-place', { correctedPlaceName: 'x'.repeat(10_000) }],
+      ['p-updated', { updatedAt: 2 ** 60 }],
+    ];
+    const result = await push(token, {
+      photos: [photo('p-fine'), ...poison.map(([id, over]) => photo(id, over))],
+      privacyZones: [zone('z-name', { name: 'x'.repeat(10_000) }), zone('z-fine')],
+    });
+    expect(result.accepted).toEqual({ photos: ['p-fine'], privacyZones: ['z-fine'] });
+    expect(result.rejected.photos).toEqual(
+      poison.map(([id]) => ({ id, reason: 'invalid' as const })),
+    );
+    expect(result.rejected.privacyZones).toEqual([{ id: 'z-name', reason: 'invalid' }]);
+    for (const [id] of poison) expect(await storedPhoto(id)).toBeUndefined();
   });
 
   it('refuses a body that is not a push or has too many rows', async () => {
