@@ -16,7 +16,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '@/db';
 import { i18n } from '@/i18n';
+import { requestSignIn } from '@/features/account/account-store';
 import { retryReplica } from '@/features/cloud';
+import { enforceZones, tellMadePrivate } from '@/features/privacy-zones/made-private';
 import { STORAGE_ICON } from '@/features/permissions/storage-ui';
 import { PhotoPoiValue } from '@/features/poi/PhotoPoiValue';
 import { putSelection } from '@/navigation/selection-handoff';
@@ -232,8 +234,15 @@ export function PhotoDetailScreen({ id }: { id: string }) {
             tone="warn"
             action={{
               label: t('originalHasGps.action'),
-              onPress: () =>
-                applyCorrection(db, { ids: [id], now: Date.now(), patch: { location: null } }),
+              onPress: () => {
+                // Back to the original position, which may lie in a privacy zone.
+                const now = Date.now();
+                const madePrivate = db.transaction((tx) => {
+                  applyCorrection(tx, { ids: [id], now, patch: { location: null } });
+                  return enforceZones(tx, now);
+                });
+                tellMadePrivate(madePrivate, 'moved');
+              },
             }}
           >
             {t('originalHasGps.message', {
@@ -377,7 +386,15 @@ export function PhotoDetailScreen({ id }: { id: string }) {
           ) : null}
           <View style={styles.visibilityActions}>
             {photo.replicaState === 'failed' ? (
-              <OutlineButton label={t('visibility.retry')} onPress={() => retryReplica([id])} />
+              <OutlineButton
+                label={t('visibility.retry')}
+                onPress={() => {
+                  // Retrying is a Cloud action: without an account there is no upload to retry.
+                  void requestSignIn('cloudStorage').then((ok) => {
+                    if (ok) retryReplica([id]);
+                  });
+                }}
+              />
             ) : null}
             <OutlineButton
               label={t('visibility.change')}
