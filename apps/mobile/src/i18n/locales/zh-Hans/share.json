@@ -34,6 +34,8 @@
     },
     "note": {
       "unsupported": "此版本没有共享模块，无法创建会话。",
+      "wifiOff": "Wi-Fi 开关没有打开。开热点需要打开 Wi-Fi 开关（不用连接任何网络）。",
+      "locationOff": "定位服务没有打开。Android 12 及以下不开定位服务就无法开启热点。",
       "unavailableOne": "有 {{n}} 张照片的原图暂时读取不到，不会共享。",
       "unavailable": "有 {{n}} 张照片的原图暂时读取不到，不会共享。",
       "headingLeftOutOne": "已去掉 {{n}} 张方向未知的照片。",

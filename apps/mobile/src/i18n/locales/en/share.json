@@ -34,6 +34,8 @@
     },
     "note": {
       "unsupported": "This build has no sharing module, so a session cannot start.",
+      "wifiOff": "Wi-Fi is off. A hotspot needs the Wi-Fi switch on (you do not have to join a network).",
+      "locationOff": "Location services are off. Android 12 and below cannot start a hotspot without them.",
       "unavailableOne": "{{n}} photo can't be read from its original right now and won't be shared.",
       "unavailable": "{{n}} photos can't be read from their originals right now and won't be shared.",
       "headingLeftOutOne": "{{n}} photo with unknown heading is left out.",

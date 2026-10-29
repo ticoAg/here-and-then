@@ -23,7 +23,7 @@ import { formatCoarseCoords } from '@/features/timeline/format';
 import { tCount } from '@/i18n/count';
 import { routes, type parseShareNewParams } from '@/navigation/routes';
 import { dropSelection, peekSelection } from '@/navigation/selection-handoff';
-import type { P2pQuality } from '@/platform/p2p';
+import type { P2pCapabilities, P2pQuality } from '@/platform/p2p';
 import { PrimaryButton } from '@/ui/Buttons';
 import { Card } from '@/ui/Card';
 import { formatNumber } from '@/ui/format';
@@ -110,6 +110,20 @@ export function CreateShareScreen({ params }: { params: Params }) {
   const selection = useShareSelection(library, p2pScope, options);
 
   const supported = transport().isSupported();
+  // What the phone can do now, for the hints about Wi-Fi and location services.
+  const [caps, setCaps] = useState<P2pCapabilities | null>(null);
+  useEffect(() => {
+    let alive = true;
+    transport()
+      .capabilities()
+      .then(
+        (c) => alive && setCaps(c),
+        () => undefined,
+      );
+    return () => {
+      alive = false;
+    };
+  }, []);
   const count = selection?.counts.selected ?? 0;
   const reason = !supported
     ? t('create.reason.unsupported')
@@ -220,7 +234,13 @@ export function CreateShareScreen({ params }: { params: Params }) {
           </View>
         </Card>
 
-        <Notes selection={selection} metadata={metadata} scope={scope} supported={supported} />
+        <Notes
+          selection={selection}
+          metadata={metadata}
+          scope={scope}
+          supported={supported}
+          caps={caps}
+        />
 
         {permission === 'blocked' ? (
           <Notice
@@ -489,17 +509,26 @@ function Notes({
   metadata,
   scope,
   supported,
+  caps,
 }: {
   selection: ReturnType<typeof useShareSelection>;
   metadata: boolean;
   scope: Scope;
   supported: boolean;
+  caps: P2pCapabilities | null;
 }) {
   const { t } = useTranslation('share');
   const c = selection?.counts;
   const rows: { key: string; tone?: 'warn'; text: string }[] = [];
   if (!supported)
     rows.push({ key: 'unsupported', tone: 'warn', text: t('create.note.unsupported') });
+  // A hotspot needs the Wi-Fi switch on (no network to join); before Android 13 also location services.
+  if (supported && caps && !caps.wifiEnabled) {
+    rows.push({ key: 'wifiOff', tone: 'warn', text: t('create.note.wifiOff') });
+  }
+  if (supported && caps && caps.apiLevel > 0 && caps.apiLevel < 33 && !caps.locationEnabled) {
+    rows.push({ key: 'locationOff', tone: 'warn', text: t('create.note.locationOff') });
+  }
   if (c) {
     if (c.unavailable > 0) {
       rows.push({
