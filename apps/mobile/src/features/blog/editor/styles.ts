@@ -41,7 +41,7 @@ button { cursor: pointer; }
 .blog-doc h3 { margin: 8px 0 0; font-size: 18px; font-weight: 700; line-height: 1.4; }
 .blog-doc h4 { margin: 4px 0 0; font-size: 16px; font-weight: 700; line-height: 1.4; }
 .blog-doc a { color: ${colors.link}; text-decoration: underline; }
-.blk.ProseMirror-selectednode { outline: 2px solid ${colors.ink}; outline-offset: 2px; border-radius: ${radii.control}px; }
+.ProseMirror-selectednode > .blk, .blk.ProseMirror-selectednode { outline: 2px solid ${colors.ink}; outline-offset: 2px; border-radius: ${radii.control}px; }
 .ProseMirror-gapcursor { display: none; pointer-events: none; position: relative; }
 .ProseMirror-gapcursor::after { content: ''; display: block; position: absolute; top: -2px; width: 20px; border-top: 1px solid ${colors.ink};
   animation: pm-blink 1.1s steps(2, start) infinite; }
@@ -59,7 +59,7 @@ button { cursor: pointer; }
 .day-folded-text small { font-size: 12px; color: ${colors.muted}; }
 .chevron { width: 36px; height: 36px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .day-head.folded .chevron { width: 24px; }
-.day-body { display: flex; flex-direction: column; gap: 12px; }
+.day-body > [data-node-view-content-react] { display: flex; flex-direction: column; gap: 12px; }
 .day-body.hidden { display: none; }
 .day-empty { font-size: 13px; color: ${colors.placeholder}; }
 

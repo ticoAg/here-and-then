@@ -9,7 +9,6 @@ import {
   poiCard,
   preservedParts,
   reconcileEdits,
-  type BlogDoc,
 } from '../src';
 import { generatedDraft } from './fixtures';
 

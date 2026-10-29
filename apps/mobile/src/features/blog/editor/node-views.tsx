@@ -249,7 +249,9 @@ export function RouteMapView(props: ReactNodeViewProps) {
   const svg = useMemo(
     () => {
       const points = routePoints(props, day);
-      return points.length === 0 ? null : renderRouteSvg(points, { label });
+      return points.length === 0
+        ? null
+        : renderRouteSvg(points, { label, width: 640, height: 260 });
     },
     // `version` stands for the edits of the document.
     // eslint-disable-next-line react-hooks/exhaustive-deps

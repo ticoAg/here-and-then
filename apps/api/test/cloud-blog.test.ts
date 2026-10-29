@@ -10,7 +10,7 @@ import {
 } from '@hereandthen/core';
 import { EMPTY_DOC } from '../src/blogs/convert';
 import { blogStops, blogs, createDb, places } from '../src/db';
-import { call, photo, pull, push, zone } from './cloud-fixtures';
+import { call, photo, push, zone } from './cloud-fixtures';
 import {
   blog,
   pullAll,

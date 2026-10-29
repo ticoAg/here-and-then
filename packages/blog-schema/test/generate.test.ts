@@ -103,7 +103,7 @@ const blocksOf = (day: number, draft: ReturnType<typeof buildBlogDraft>): BlogBl
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 describe('selectPhotos', () => {
-  const ps = (n: number, rank = (_i: number) => 0) =>
+  const ps = (n: number, rank: (i: number) => number = () => 0) =>
     Array.from({ length: n }, (_, i) => ({ id: `p${i}`, takenAt: 1000 + i, rank: rank(i) }));
 
   it('returns everything in time order when there are no more than asked for', () => {
