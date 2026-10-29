@@ -13,6 +13,7 @@ import {
   claimUnowned,
   enforcePrivacyZones,
   loadTransitionPhotos,
+  narrowOwnPublicPhotos,
   PRIVACY_ZONE_KINDS,
   PUBLIC_LOCATIONS,
   PUBLIC_SIZES,
@@ -396,3 +397,141 @@ describe('claimUnowned', () => {
     expect(claimUnowned(exec, 'me', 6000)).toEqual({ photoRecords: 0, privacyZones: 0, other: 0 });
   });
 });
+
+describe('narrowOwnPublicPhotos (re-publishing a blog)', () => {
+  const strict = {
+    location: 'approx500m',
+    heading: false,
+    time: 'date',
+    device: false,
+    size: 'long2048',
+  } as const;
+  const loose = {
+    location: 'exact',
+    heading: true,
+    time: 'minute',
+    device: true,
+    size: 'original',
+  } as const;
+
+  function seedPublic(
+    db: DatabaseSync,
+    id: string,
+    choices: Partial<Record<string, string | number | boolean | null>>,
+    state = 'cloudPublic',
+  ) {
+    seed(db, id, state, 'uploaded');
+    db.prepare(
+      `UPDATE photo_records SET public_location = ?, public_heading = ?, public_time = ?,
+        public_device = ?, public_size = ?, published_at = 7 WHERE id = ?`,
+    ).run(
+      (choices.location as string | null | undefined) ?? null,
+      choices.heading === undefined ? null : Number(choices.heading),
+      (choices.time as string | null | undefined) ?? null,
+      choices.device === undefined ? null : Number(choices.device),
+      (choices.size as string | null | undefined) ?? null,
+      id,
+    );
+  }
+
+  it('makes public photos stricter where the blog is stricter and bumps updated_at', () => {
+    const { db, exec } = setup();
+    seedPublic(db, 'p', loose);
+    const n = narrowOwnPublicPhotos(exec, { ids: ['p'], options: strict, ownerId: null, now: 900 });
+    expect(n).toBe(1);
+    expect(read(db, 'p')).toMatchObject({
+      public_location: 'approx500m',
+      public_heading: 0,
+      public_time: 'date',
+      public_device: 0,
+      public_size: 'original',
+      updated_at: 900,
+      published_at: 7,
+    });
+  });
+
+  it('never widens: stricter photos stay, and each field is decided on its own', () => {
+    const { db, exec } = setup();
+    seedPublic(db, 'strict', strict);
+    seedPublic(db, 'mixed', { ...loose, location: 'approx500m', time: 'minute' });
+    // The blog shows the exact location and the heading, but only the date.
+    const options = { ...loose, time: 'date', device: false } as const;
+    const n = narrowOwnPublicPhotos(exec, {
+      ids: ['strict', 'mixed'],
+      options,
+      ownerId: null,
+      now: 900,
+    });
+    expect(n).toBe(1);
+    expect(read(db, 'strict')).toMatchObject({ ...pick(strict), updated_at: 0 });
+    expect(read(db, 'mixed')).toMatchObject({
+      public_location: 'approx500m',
+      public_heading: 1,
+      public_time: 'date',
+      public_device: 0,
+      public_size: 'original',
+      updated_at: 900,
+    });
+  });
+
+  it('leaves photos that are not public, other accounts and photos without choices alone', () => {
+    const { db, exec } = setup();
+    seedPublic(db, 'private', loose, 'cloudPrivate');
+    seedPublic(db, 'theirs', loose);
+    db.prepare("UPDATE photo_records SET owner_id = 'other' WHERE id = 'theirs'").run();
+    seedPublic(db, 'hidden', {});
+    seed(db, 'local', 'localOnly');
+    const n = narrowOwnPublicPhotos(exec, {
+      ids: ['private', 'theirs', 'hidden', 'local', 'missing'],
+      options: strict,
+      ownerId: 'me',
+      now: 900,
+    });
+    expect(n).toBe(0);
+    for (const id of ['private', 'theirs', 'hidden', 'local']) {
+      expect(read(db, id)).toMatchObject({ updated_at: 0 });
+    }
+    // A photo without a location or time choice is not visible; setting them would show it.
+    expect(read(db, 'hidden')).toMatchObject({ public_location: null, public_time: null });
+  });
+
+  it('is a no-op for photos the same publish just made public, and counts only the old ones', () => {
+    const { db, exec } = setup();
+    seed(db, 'new', 'localOnly');
+    seedPublic(db, 'old', loose);
+    changeOwnStorage(exec, {
+      ids: ['new', 'old'],
+      target: 'cloudPublic',
+      zones: [],
+      publicOptions: strict,
+      now: 500,
+      ownerId: null,
+    });
+    const n = narrowOwnPublicPhotos(exec, {
+      ids: ['new', 'old'],
+      options: strict,
+      ownerId: null,
+      now: 500,
+    });
+    expect(n).toBe(1);
+    expect(read(db, 'new')).toMatchObject(pick(strict));
+    // The old photo keeps its own display size: only the privacy choices are narrowed.
+    expect(read(db, 'old')).toMatchObject(pick({ ...strict, size: 'original' }));
+  });
+});
+
+function pick(o: {
+  location: string;
+  heading: boolean;
+  time: string;
+  device: boolean;
+  size: string;
+}) {
+  return {
+    public_location: o.location,
+    public_heading: Number(o.heading),
+    public_time: o.time,
+    public_device: Number(o.device),
+    public_size: o.size,
+  };
+}

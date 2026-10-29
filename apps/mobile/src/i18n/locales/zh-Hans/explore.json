@@ -13,17 +13,19 @@
     "photographers": "拍摄者 {{n}} 人",
     "photographersOne": "拍摄者 {{n}} 人",
     "truncated": "显示前 {{n}} 张，放大查看更多",
-    "loading": "正在加载公开照片…"
+    "loading": "正在加载公开照片…",
+    "routes": "公开路线 {{n}} 条",
+    "routesOne": "公开路线 {{n}} 条",
+    "blogs": "游记 {{n}} 篇",
+    "blogsOne": "游记 {{n}} 篇",
+    "loadingBlogs": "正在加载游记…",
+    "blogsTruncated": "显示最新的 {{n}} 篇，放大查看更多"
   },
   "tabs": {
     "label": "内容类型",
     "photos": "照片",
     "routes": "路线",
     "blogs": "游记"
-  },
-  "later": {
-    "routes": "公开路线会随游记一起推出（M4）。",
-    "blogs": "公开游记会在游记功能上线后出现在这里（M4）。"
   },
   "empty": "这片区域还没有公开照片",
   "state": {
@@ -40,16 +42,20 @@
     "approx": "约 500 m",
     "approxLabel": "位置为约 500 m 的模糊位置",
     "label": "{{name}} 的公开照片，{{date}}，{{heading}}",
-    "open": "查看大图"
-  },
-  "viewer": {
-    "close": "关闭",
-    "failed": "照片加载失败"
+    "days": "{{n}} 天",
+    "daysOne": "{{n}} 天",
+    "stops": "{{n}} 站",
+    "stopsOne": "{{n}} 站",
+    "km": "{{km}} 公里",
+    "routeLabel": "路线《{{title}}》，作者 {{author}}，{{meta}}",
+    "blogLabel": "游记《{{title}}》，作者 {{author}}，{{meta}}"
   },
   "legend": {
     "mine": "我的",
     "public": "公开",
     "heading": "朝向",
     "unknown": "未知"
-  }
+  },
+  "emptyRoutes": "这片区域还没有公开路线",
+  "emptyBlogs": "这片区域还没有公开游记"
 }

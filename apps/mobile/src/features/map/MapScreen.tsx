@@ -6,7 +6,10 @@ import {
   boxAround,
   photoMatchesQuery,
   publicFiltersActive,
+  routesOf,
+  stopsBox,
   summarizeInBox,
+  type PublicBlogSummaryDto,
   type ViewportSummary,
 } from '@hereandthen/core';
 import type { HeadingFilter } from '@hereandthen/db';
@@ -24,6 +27,7 @@ import {
   publicImageUrl,
   publicMapAvailable,
   useExplore,
+  useExploreBlogs,
   usePlaceSearch,
   type PlaceHit,
 } from '@/features/explore';
@@ -33,8 +37,11 @@ import { routes } from '@/navigation/routes';
 import {
   PhotoMap,
   type MapCameraTarget,
+  type MapBounds,
+  type MapEventMarker,
   type MapPhoto,
   type MapPublicPhoto,
+  type MapRouteSegment,
   type MapViewport,
 } from '@/platform/photo-map';
 import { formatNumber } from '@/ui/format';
@@ -54,6 +61,8 @@ const VIEWPORT_DEBOUNCE_MS = 150;
 
 const NO_MINE_PHOTOS: readonly MapPhoto[] = [];
 const NO_PUBLIC_PHOTOS: readonly MapPublicPhoto[] = [];
+const NO_SEGMENTS: readonly MapRouteSegment[] = [];
+const NO_MARKERS: readonly MapEventMarker[] = [];
 /** Zoom of the map after picking a place from the search results. */
 const PLACE_ZOOM = 13;
 
@@ -193,6 +202,54 @@ export function MapScreen() {
     }));
   }, [isPublic, cloud, publicResult]);
 
+  // The 路线 and 游记 tabs list the public blogs of the same view (docs/tech-stack.md 7.4). They
+  // load when one of the tabs opens; the photos stay on the map either way.
+  const blogTab = isPublic && cloud ? explore.state.tab : 'photos';
+  const blogs = useExploreBlogs({
+    enabled: blogTab !== 'photos',
+    bounds: viewport?.bounds ?? null,
+  });
+  const blogResult = blogs.state.result;
+  const selectedBlogId = blogs.state.selectedId;
+
+  // 路线: every route as a line (the selected one stands out), the selected one with its
+  // numbered stops and the start of the others as a dot to tap. 游记: only the selected blog's.
+  const { routeSegments, routeMarkers } = useMemo(() => {
+    if (blogTab === 'photos' || !blogResult) {
+      return { routeSegments: NO_SEGMENTS, routeMarkers: NO_MARKERS };
+    }
+    const drawn =
+      blogTab === 'routes'
+        ? routesOf(blogResult.blogs)
+        : routesOf(blogResult.blogs).filter((b) => b.id === selectedBlogId);
+    const segments: MapRouteSegment[] = drawn.map((b) => ({
+      id: b.id,
+      points: b.stops,
+      tone: b.id === selectedBlogId ? 'active' : selectedBlogId ? 'muted' : 'normal',
+    }));
+    const markers: MapEventMarker[] = drawn.flatMap((b) =>
+      b.id === selectedBlogId
+        ? b.stops.map((s) => ({
+            id: `${b.id}:${s.ord}`,
+            lat: s.lat,
+            lng: s.lng,
+            number: s.ord + 1,
+          }))
+        : b.stops[0]
+          ? [
+              {
+                id: `${b.id}:${b.stops[0].ord}`,
+                lat: b.stops[0].lat,
+                lng: b.stops[0].lng,
+                number: 1,
+                tone: 'muted' as const,
+              },
+            ]
+          : [],
+    );
+    return { routeSegments: segments, routeMarkers: markers };
+  }, [blogTab, blogResult, selectedBlogId]);
+
   // Camera moves of the public layer: a picked place, or the photo of a tapped card. While the
   // public layer is on they replace the own-photo target; the own layer's target does not fire
   // again afterwards unless its key changes.
@@ -203,6 +260,11 @@ export function MapScreen() {
     focusCount.current += 1;
     setMineKeyAtFocus(target?.key ?? 'library');
     setFocus({ key: `${label}:${focusCount.current}`, center, zoom });
+  };
+  const fitTo = (box: MapBounds, label: string) => {
+    focusCount.current += 1;
+    setMineKeyAtFocus(target?.key ?? 'library');
+    setFocus({ key: `${label}:${focusCount.current}`, bounds: box });
   };
   const cameraTarget = isPublic
     ? (focus ?? undefined)
@@ -218,11 +280,30 @@ export function MapScreen() {
     setPickedPlace(hit.name);
     moveTo({ lat: hit.lat, lng: hit.lng }, PLACE_ZOOM, `place:${hit.id}`);
   };
-  const selectPublicCard = (id: string) => {
+  // A photo card: the map centres on the photo, and the photo's page opens.
+  const pressPublicPhoto = (id: string) => {
     explore.select(id);
     const photo = publicResult?.photos.find((p) => p.id === id);
     if (photo)
       moveTo({ lat: photo.lat, lng: photo.lng }, viewport?.zoom ?? PLACE_ZOOM, `photo:${id}`);
+    router.push(routes.publicPhoto(id));
+  };
+  // A route or travel note card: its route is shown on the map (highlighted when you come back)
+  // and screen 22 opens.
+  const pressBlog = (blog: PublicBlogSummaryDto) => {
+    blogs.select(blog.id);
+    const box = stopsBox(blog.stops);
+    if (box) {
+      const point = box.north - box.south < 1e-4 && box.east - box.west < 1e-4;
+      if (point) moveTo({ lat: box.south, lng: box.west }, PLACE_ZOOM, `blog:${blog.id}`);
+      else fitTo(box, `blog:${blog.id}`);
+    }
+    router.push(routes.publicBlog(blog.id));
+  };
+  // A stop on the map: the blog of that route is selected and its card comes into view.
+  const selectRouteMarker = (markerId: string) => {
+    blogs.select(markerId.slice(0, markerId.lastIndexOf(':')));
+    sheet.current?.snapToIndex(PANEL_SNAPS.length - 1);
   };
   const selectPublicMarker = (id: string) => {
     explore.select(id);
@@ -246,7 +327,13 @@ export function MapScreen() {
   const searchPlaceholder = t(isPublic ? 'search.placeholderPublic' : 'search.placeholder');
   const filterActive = isPublic ? publicFiltersActive(publicFilters) : headingFilter !== 'any';
   const noMatch = !isPublic && search.trim() !== '' && shown.length === 0;
-  const showHere = isPublic && cloud && explore.state.moved && !showPlaces;
+  const moved = explore.state.moved || (blogTab !== 'photos' && blogs.state.moved);
+  const showHere = isPublic && cloud && moved && !showPlaces;
+  // The photos stay on the map under every tab, so a new search renews them and the blogs.
+  const searchHere = () => {
+    explore.searchHere();
+    if (blogTab !== 'photos') blogs.searchHere();
+  };
 
   return (
     <GestureHandlerRootView style={styles.root}>
@@ -257,6 +344,9 @@ export function MapScreen() {
             publicPhotos={publicPhotos}
             selectedPublicId={explore.state.selectedId}
             onSelectPublicPhoto={selectPublicMarker}
+            route={routeSegments}
+            eventMarkers={routeMarkers}
+            onSelectEvent={selectRouteMarker}
             cameraTarget={cameraTarget}
             bottomInset={panelHeight}
             onReady={() => setLoadMs(Date.now() - startedAt)}
@@ -327,7 +417,7 @@ export function MapScreen() {
             >
               <Pressable
                 accessibilityRole="button"
-                onPress={explore.searchHere}
+                onPress={searchHere}
                 style={({ pressed }) => [styles.searchHereButton, pressed && { opacity: 0.85 }]}
               >
                 <Ionicons name="refresh" size={16} color={colors.onInk} />
@@ -383,8 +473,10 @@ export function MapScreen() {
               {isPublic ? (
                 <ExplorePanel
                   explore={explore}
+                  blogs={blogs}
                   available={cloud}
-                  onSelectPhoto={selectPublicCard}
+                  onPressPhoto={pressPublicPhoto}
+                  onPressBlog={pressBlog}
                 />
               ) : (
                 <ViewportPanel

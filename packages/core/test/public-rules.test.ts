@@ -5,7 +5,11 @@ import {
   DEFAULT_PUBLIC_OPTIONS,
   effectivePublicSize,
   haversineMeters,
+  narrowPublicOptions,
+  narrowsPublicOptions,
   publicTime,
+  type PublicOptions,
+  type StoredPublicOptions,
   type PublicSourceRow,
 } from '../src';
 
@@ -226,6 +230,85 @@ describe('computePublicFields', () => {
       visible: true,
       takenAt: null,
       takenDate: null,
+    });
+  });
+});
+
+describe('narrowPublicOptions', () => {
+  const loose: StoredPublicOptions = {
+    location: 'exact',
+    heading: true,
+    time: 'minute',
+    device: true,
+    size: 'original',
+  };
+  const strict: PublicOptions = {
+    location: 'approx500m',
+    heading: false,
+    time: 'date',
+    device: false,
+    size: 'long2048',
+  };
+
+  it('takes the more private choice per field', () => {
+    expect(narrowPublicOptions(loose, strict)).toEqual({ ...strict, size: 'original' });
+    expect(
+      narrowPublicOptions(loose, {
+        ...DEFAULT_PUBLIC_OPTIONS,
+        location: 'exact',
+        heading: true,
+        time: 'minute',
+        device: true,
+        size: 'original',
+      }),
+    ).toEqual(loose);
+    expect(narrowPublicOptions(loose, { ...strict, time: 'minute', heading: true })).toEqual({
+      ...strict,
+      time: 'minute',
+      heading: true,
+      size: 'original',
+    });
+  });
+
+  it('keeps the display size the photo was published with', () => {
+    const shown: StoredPublicOptions = { ...loose, ...strict, size: 'original' };
+    expect(narrowPublicOptions(shown, strict)).toEqual(shown);
+    expect(narrowsPublicOptions(shown, strict)).toBe(false);
+  });
+
+  it('never widens what a photo already hides', () => {
+    const hidden: StoredPublicOptions = { ...strict };
+    expect(
+      narrowPublicOptions(hidden, {
+        ...strict,
+        location: 'exact',
+        heading: true,
+        time: 'minute',
+        device: true,
+        size: 'original',
+      }),
+    ).toEqual(hidden);
+    expect(narrowsPublicOptions(hidden, DEFAULT_PUBLIC_OPTIONS)).toBe(false);
+  });
+
+  it('leaves a photo without a location or time choice alone (it is not visible)', () => {
+    const unset: StoredPublicOptions = { ...loose, location: null };
+    expect(narrowPublicOptions(unset, strict)).toBe(unset);
+    expect(narrowsPublicOptions({ ...loose, time: null }, strict)).toBe(false);
+  });
+
+  it('keeps empty heading, device and size columns empty', () => {
+    const partial: StoredPublicOptions = {
+      location: 'exact',
+      time: 'minute',
+      heading: null,
+      device: null,
+      size: null,
+    };
+    expect(narrowPublicOptions(partial, strict)).toEqual({
+      ...partial,
+      location: 'approx500m',
+      time: 'date',
     });
   });
 });

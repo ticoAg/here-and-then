@@ -1,0 +1,190 @@
+{
+  "back": "Back",
+  "state": {
+    "loading": "Loading…",
+    "retry": "Retry",
+    "backToMap": "Back to the map",
+    "photoGone": {
+      "title": "This photo is no longer public",
+      "body": "The photographer may have withdrawn it or changed who can see it."
+    },
+    "userGone": {
+      "title": "This photographer could not be found",
+      "body": "The profile does not exist any more."
+    },
+    "error": {
+      "notConfigured": "No server is configured, so public photos are not available.",
+      "offline": "Can't reach the server. Check your connection.",
+      "timeout": "The request took too long.",
+      "server": "The server could not answer right now.",
+      "badResponse": "The server sent an answer the app could not read.",
+      "unauthorized": "Your session has expired. Sign in again."
+    }
+  },
+  "photo": {
+    "hero": {
+      "label": "Public photo by {{name}}",
+      "expand": "View larger",
+      "close": "Close"
+    },
+    "onSite": "On site",
+    "title": {
+      "byName": "Photo by {{name}}",
+      "subOnSite": "Taken on site",
+      "subPlain": "Public photo"
+    },
+    "photographer": {
+      "caption": "Photographer · {{n}} public photos",
+      "captionOne": "Photographer · {{n}} public photo",
+      "captionBare": "Photographer",
+      "open": "Open the profile of {{name}}"
+    },
+    "follow": {
+      "follow": "Follow",
+      "following": "Following",
+      "failedTitle": "Couldn't update your follow",
+      "failed": "Check your connection and try again."
+    },
+    "info": {
+      "title": "Photo details",
+      "date": "Date taken",
+      "dateUnknown": "Unknown",
+      "dateMinute": "To the minute",
+      "dateDay": "Date only",
+      "heading": "Heading",
+      "headingUnknown": "Heading unknown",
+      "headingLabel": "Facing {{name}}, {{deg}} degrees",
+      "headingUnknownLabel": "Heading is not shared"
+    },
+    "location": {
+      "title": "Location",
+      "exact": "Exact location",
+      "approx": "Location blurred",
+      "approxCircle": "About 500 m",
+      "mapLabel": "Map of where the photo was taken"
+    },
+    "place": {
+      "caption": "Taken here · see more on-site photos of this place",
+      "open": "Open the place page of {{name}}"
+    },
+    "device": {
+      "title": "Device and settings",
+      "hidden": "The photographer has not shared device and settings",
+      "device": "Device",
+      "focal": "Focal length"
+    },
+    "blogs": {
+      "title": "In travel notes",
+      "open": "Open the travel note {{title}}"
+    },
+    "compare": {
+      "label": "Compare same spot",
+      "labelCount": "Compare same spot · {{n}}",
+      "approx": "Same-spot comparison needs the photographer to share the exact location.",
+      "noHeading": "Same-spot comparison needs the photographer to share the shooting direction.",
+      "both": "Same-spot comparison needs the photographer to share the exact location and the shooting direction."
+    },
+    "share": {
+      "label": "Share",
+      "message": "A public photo by {{name}} on Here & Then",
+      "failed": "Sharing is not available right now."
+    }
+  },
+  "user": {
+    "share": "Share profile",
+    "shareMessage": "{{name}} on Here & Then",
+    "stats": {
+      "photos": "Public photos",
+      "blogs": "Travel notes",
+      "followers": "Followers"
+    },
+    "tabs": {
+      "label": "Content type",
+      "photos": "Photos",
+      "blogs": "Travel notes"
+    },
+    "photosHint": "By capture time · only photos the photographer made public",
+    "shown": "Showing {{shown}} of {{total}}",
+    "loadMore": "Load more",
+    "loadingMore": "Loading…",
+    "tile": "Public photo {{date}}",
+    "tileOnSite": "Public photo {{date}}, on site",
+    "tileNoDate": "Public photo",
+    "empty": {
+      "photosTitle": "No public photos yet",
+      "photosBody": "{{name}} has not made any photo public.",
+      "blogsTitle": "No public travel notes yet",
+      "blogsBody": "Once {{name}} publishes a travel note, it will appear here. Have a look at the photos first.",
+      "viewPhotos": "View photos"
+    },
+    "blog": {
+      "days": "{{n}} days",
+      "daysOne": "{{n}} day",
+      "stops": "{{n}} stops",
+      "stopsOne": "{{n}} stop",
+      "latest": "Showing the latest {{n}} travel notes",
+      "noCover": "Travel note without a cover photo"
+    }
+  },
+  "same": {
+    "title": "Compare same spot",
+    "rule": "Within {{radius}} m · heading within {{tolerance}}°",
+    "eligibility": "Only photos with a shared exact location and shooting direction take part.",
+    "unavailable": {
+      "title": "This photo can't be compared",
+      "approx": "The photographer shares only an approximate location (about 500 m).",
+      "noHeading": "The photographer does not share the shooting direction.",
+      "both": "The photographer shares neither the exact location nor the shooting direction."
+    },
+    "compare": {
+      "title": "Compare",
+      "mode": "Comparison style",
+      "slide": "Slide",
+      "side": "Side by side",
+      "drag": "Drag to compare",
+      "dragHint": "Swipe up or down to move the divider",
+      "thisPhoto": "This photo",
+      "otherLabel": "Earlier photo from {{date}}",
+      "thisLabel": "This photo from {{date}}",
+      "view": "View photo",
+      "details": "{{label}} · heading {{deg}}° · {{diff}}° apart · {{dist}} m"
+    },
+    "filters": {
+      "seasonLabel": "Season",
+      "seasonSame": "Same season",
+      "seasonAll": "All",
+      "count": "{{n}} same-spot photos · this photo: {{label}} · {{deg}}°",
+      "countOne": "{{n}} same-spot photo · this photo: {{label}} · {{deg}}°",
+      "countPlain": "{{n}} same-spot photos",
+      "countPlainOne": "{{n}} same-spot photo",
+      "seasonOnly": " · same season only"
+    },
+    "strip": {
+      "label": "Same-spot photos",
+      "item": "Photo by {{name}}, {{date}}, {{label}}"
+    },
+    "empty": {
+      "pending": "None yet",
+      "baseLabel": "This photo",
+      "noneTitle": "No other photos from this spot yet",
+      "noneBody": "Public photos within {{radius}} m and {{tolerance}}° will appear here once someone takes one.",
+      "noneAction": "Look around on the public map",
+      "filteredTitle": "No photos match the filter",
+      "filteredBody": "Try another season. Other photos from this spot may have been taken at other times.",
+      "filteredAction": "Show all seasons"
+    }
+  },
+  "season": {
+    "spring": "Spring",
+    "summer": "Summer",
+    "autumn": "Autumn",
+    "winter": "Winter"
+  },
+  "slot": {
+    "dawn": "Dawn",
+    "day": "Day",
+    "sunset": "Sunset",
+    "night": "Night"
+  },
+  "noDate": "No date"
+}

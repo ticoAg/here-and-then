@@ -1,5 +1,5 @@
 import { normalizeSearchText } from '@hereandthen/core';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 
 import {
   dedupeByName,
@@ -10,6 +10,7 @@ import {
   type CachedPlace,
   type PhotonConfig,
 } from './photon';
+import { savePhotonPlaces } from './places-cache';
 import { RateLimited } from './rate-limit';
 
 export type PoiBindings = {
@@ -19,6 +20,8 @@ export type PoiBindings = {
   PHOTON_URL?: string;
   /** Outbound calls per second per isolate. */
   PHOTON_RATE_PER_SEC?: string;
+  /** D1: the shared `places` cache that fresh Photon answers are written to (the API Worker has it). */
+  DB?: D1Database;
 };
 
 export const NEARBY_TTL_S = 7 * 24 * 60 * 60;
@@ -98,6 +101,27 @@ function config(env: PoiBindings): PhotonConfig {
   };
 }
 
+/**
+ * Writes the places of an answer Photon just gave into the shared `places` cache. Best effort: it
+ * runs after the response when the runtime allows (`waitUntil`), and a failure is only logged.
+ */
+async function rememberPlaces(
+  c: Context<{ Bindings: PoiBindings }>,
+  found: readonly CachedPlace[],
+): Promise<void> {
+  const d1 = c.env.DB;
+  if (!d1 || found.length === 0) return;
+  const save = savePhotonPlaces(d1, found, Date.now()).catch((err) => {
+    console.error('places cache write failed', err);
+  });
+  try {
+    c.executionCtx.waitUntil(save);
+  } catch {
+    // No execution context (a test calling the app directly): wait for it here.
+    await save;
+  }
+}
+
 export const poi = new Hono<{ Bindings: PoiBindings }>();
 
 poi.onError((err, c) => {
@@ -131,6 +155,7 @@ poi.get('/nearby', async (c) => {
     NEARBY_TTL_S,
     () => photonNearby(config(c.env), center.lat, center.lng, (bucketM + CELL_MARGIN_M) / 1000),
   );
+  if (!hit) await rememberPlaces(c, value);
   const results = toResults(value, lang, at)
     .filter((r) => r.distanceM !== null && r.distanceM <= radiusM)
     .sort((a, b) => a.distanceM! - b.distanceM!)
@@ -161,6 +186,7 @@ poi.get('/search', async (c) => {
     SEARCH_TTL_S,
     () => photonSearch(config(c.env), q, bias),
   );
+  if (!hit) await rememberPlaces(c, value);
   const results = toResults(dedupeByName(value), lang, near).slice(0, MAX_SEARCH_RESULTS);
   c.header('X-Cache', hit ? 'HIT' : 'MISS');
   return c.json({ results });

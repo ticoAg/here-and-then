@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { BlogTripSummary, SyncBlogDoc } from '@hereandthen/core';
 import {
   index,
   integer,
@@ -551,8 +552,58 @@ export const notePhotos = sqliteTable(
   ],
 );
 
+/**
+ * A blog (游记, M4): the long text made from a trip and edited by the user. `doc` is the
+ * TipTap JSON of `@hereandthen/blog-schema` (`BlogDoc`; validate with `validateDoc` before
+ * trusting stored or pulled JSON). Like a photo it has a storage state: `localOnly` never
+ * leaves the device, `cloudPrivate` is synced for the owner, `cloudPublic` is published with the
+ * `public_*` choices of the publish page (26), which are kept when the blog is made private
+ * again. The Cloud copy is the row itself (there is no file), so a blog has no replica state;
+ * `cloud_synced_at` remembers that the server has seen it, so a blog set back to `localOnly` is
+ * pushed once more and the server can drop its copy. Photos the blog shows are published
+ * separately with `changeStorage`; the public version of the blog is built by the Worker.
+ * A trip can have several blogs; a blog belongs to one trip.
+ */
+export const blogs = sqliteTable(
+  'blogs',
+  {
+    id: text('id').primaryKey(),
+    tripId: text('trip_id')
+      .notNull()
+      .references(() => trips.id),
+    title: text('title').notNull().default(''),
+    /** `photo_records.id` of the cover; null = none. Not a foreign key: the photo may go away. */
+    coverPhotoId: text('cover_photo_id'),
+    /** The blog header's facts about the trip (dates, distance, origin, destination). */
+    tripSummary: text('trip_summary', { mode: 'json' }).$type<BlogTripSummary>(),
+    /** The document. Large (up to 512 KiB): list queries must not select it. */
+    doc: text('doc', { mode: 'json' }).$type<SyncBlogDoc>().notNull(),
+    /** When the draft was last generated from the trip; null = written from scratch. */
+    generatedAt: integer('generated_at'),
+
+    storageState: text('storage_state', { enum: STORAGE_STATES }).notNull().default('localOnly'),
+    // What the public sees, chosen on the blog's publish page; null until first published.
+    publicLocation: text('public_location', { enum: PUBLIC_LOCATIONS }),
+    publicHeading: integer('public_heading', { mode: 'boolean' }),
+    publicTime: text('public_time', { enum: PUBLIC_TIMES }),
+    publicDevice: integer('public_device', { mode: 'boolean' }),
+    publicSize: text('public_size', { enum: PUBLIC_SIZES }),
+    publishedAt: integer('published_at'),
+    /** Set by the sync engine when the server has accepted this blog; see above. */
+    cloudSyncedAt: integer('cloud_synced_at'),
+    ...sync,
+  },
+  (t) => [
+    index('blogs_trip').on(t.tripId, t.updatedAt),
+    // The push query: rows changed since the last push.
+    index('blogs_updated').on(t.updatedAt),
+  ],
+);
+
 export type PrivacyZoneRow = typeof privacyZones.$inferSelect;
 export type NewPrivacyZone = typeof privacyZones.$inferInsert;
+export type BlogRow = typeof blogs.$inferSelect;
+export type NewBlog = typeof blogs.$inferInsert;
 export type Trip = typeof trips.$inferSelect;
 export type NewTrip = typeof trips.$inferInsert;
 export type Poi = typeof pois.$inferSelect;

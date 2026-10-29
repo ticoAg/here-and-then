@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampPublishedAt,
   lwwWinner,
+  SYNC_MAX_CLOCK_SKEW_MS,
+  parseSyncBlogRow,
   parseSyncPhotoRow,
   parseSyncPrivacyZoneRow,
+  SYNC_BLOG_DOC_MAX_BYTES,
+  type SyncBlogRow,
   type SyncPhotoRow,
   type SyncPrivacyZoneRow,
 } from '../src';
@@ -160,5 +165,87 @@ describe('parseSyncPrivacyZoneRow', () => {
     expect(parseSyncPrivacyZoneRow(zone({ updatedAt: 1e300 }))).toBeNull();
     expect(parseSyncPrivacyZoneRow(zone({ updatedAt: 9e15 }))).toBeNull();
     expect(parseSyncPrivacyZoneRow(zone({ deletedAt: 9e15 }))).toBeNull();
+  });
+});
+
+describe('parseSyncBlogRow', () => {
+  const blog = (patch: Partial<SyncBlogRow> = {}): SyncBlogRow => ({
+    id: 'b1',
+    title: 'Three days in Daocheng',
+    coverPhotoId: 'p1',
+    tripSummary: {
+      startAt: 1_760_000_000_000,
+      endAt: 1_760_200_000_000,
+      offsetMin: 480,
+      distanceM: 786_000,
+      originName: 'Chengdu',
+      destinationName: 'Yading',
+    },
+    doc: { type: 'doc', content: [{ type: 'daySection', attrs: { day: 1 }, content: [] }] },
+    generatedAt: 1_760_300_000_000,
+    storageState: 'cloudPublic',
+    publicLocation: 'exact',
+    publicHeading: true,
+    publicTime: 'date',
+    publicDevice: false,
+    publicSize: 'long2048',
+    publishedAt: 1_760_400_000_000,
+    updatedAt: 1_760_400_000_000,
+    deletedAt: null,
+    ...patch,
+  });
+
+  it('accepts a blog row as it is and keeps the document untouched', () => {
+    expect(parseSyncBlogRow(blog())).toEqual(blog());
+    expect(parseSyncBlogRow(blog({ coverPhotoId: null, generatedAt: null }))).not.toBeNull();
+  });
+
+  it('rejects a missing or mistyped field, extra fields are dropped', () => {
+    expect(parseSyncBlogRow({ ...blog(), title: undefined })).toBeNull();
+    expect(parseSyncBlogRow(blog({ storageState: 'x' as never }))).toBeNull();
+    expect(parseSyncBlogRow(blog({ title: 'x'.repeat(201) }))).toBeNull();
+    expect(parseSyncBlogRow(blog({ id: 'a/b' }))).toBeNull();
+    expect(parseSyncBlogRow(blog({ coverPhotoId: 'a b' }))).toBeNull();
+    expect(parseSyncBlogRow(blog({ updatedAt: 1e300 }))).toBeNull();
+    expect(parseSyncBlogRow(blog({ publicHeading: 'yes' as never }))).toBeNull();
+    expect(parseSyncBlogRow({ ...blog(), tripId: 'trip-1' })).toEqual(blog());
+  });
+
+  it('bounds the trip summary', () => {
+    const summary = blog().tripSummary;
+    expect(parseSyncBlogRow(blog({ tripSummary: { ...summary, distanceM: -1 } }))).toBeNull();
+    expect(parseSyncBlogRow(blog({ tripSummary: { ...summary, offsetMin: 5000 } }))).toBeNull();
+    expect(
+      parseSyncBlogRow(blog({ tripSummary: { ...summary, originName: 'x'.repeat(201) } })),
+    ).toBeNull();
+    expect(parseSyncBlogRow({ ...blog(), tripSummary: null })).toBeNull();
+  });
+
+  it('bounds the document: shape, days and size', () => {
+    expect(parseSyncBlogRow({ ...blog(), doc: { type: 'paragraph', content: [] } })).toBeNull();
+    expect(parseSyncBlogRow({ ...blog(), doc: { type: 'doc' } })).toBeNull();
+    expect(parseSyncBlogRow({ ...blog(), doc: [] })).toBeNull();
+    const days = Array.from({ length: 101 }, () => ({ type: 'daySection' }));
+    expect(parseSyncBlogRow({ ...blog(), doc: { type: 'doc', content: days } })).toBeNull();
+    const huge = {
+      type: 'doc',
+      content: [{ type: 'x', text: 'a'.repeat(SYNC_BLOG_DOC_MAX_BYTES) }],
+    };
+    expect(parseSyncBlogRow({ ...blog(), doc: huge })).toBeNull();
+  });
+});
+
+describe('clampPublishedAt', () => {
+  const now = 1_760_000_000_000;
+  it('keeps a publish time that is not ahead of the allowed skew', () => {
+    expect(clampPublishedAt(null, now)).toBeNull();
+    expect(clampPublishedAt(now - 86_400_000, now)).toBe(now - 86_400_000);
+    expect(clampPublishedAt(now + SYNC_MAX_CLOCK_SKEW_MS, now)).toBe(now + SYNC_MAX_CLOCK_SKEW_MS);
+  });
+  it('cuts a time further ahead down to now plus the skew', () => {
+    expect(clampPublishedAt(now + SYNC_MAX_CLOCK_SKEW_MS + 1, now)).toBe(
+      now + SYNC_MAX_CLOCK_SKEW_MS,
+    );
+    expect(clampPublishedAt(Date.UTC(2099, 0, 1), now)).toBe(now + SYNC_MAX_CLOCK_SKEW_MS);
   });
 });

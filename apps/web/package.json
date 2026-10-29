@@ -1,0 +1,22 @@
+{
+  "name": "@hereandthen/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --env dev",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hereandthen/blog-schema": "workspace:*",
+    "@hereandthen/core": "workspace:*",
+    "hono": "^4.13.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.4.9",
+    "@cloudflare/workers-types": "^5.20261027.1",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.154.0"
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "unnamed": "Unnamed place",
+  "share": "Share this place",
+  "favorite": {
+    "add": "Save this place",
+    "remove": "Remove from saved places",
+    "failed": "Couldn't update your saved places. Try again."
+  },
+  "stats": {
+    "photos": "On-site photos",
+    "photographers": "Photographers",
+    "latest": "Latest photo"
+  },
+  "ago": {
+    "now": "Just now",
+    "minuteOne": "{{n}} minute ago",
+    "minute": "{{n}} minutes ago",
+    "hourOne": "{{n}} hour ago",
+    "hour": "{{n}} hours ago",
+    "dayOne": "{{n}} day ago",
+    "day": "{{n}} days ago"
+  },
+  "heading": {
+    "label": "Where the photos point",
+    "most": "Most photos face {{sector}}",
+    "spread": "Photos face {{sector}} most often",
+    "none": "None of these photos shows its direction"
+  },
+  "sector": {
+    "N": "north",
+    "NE": "northeast",
+    "E": "east",
+    "SE": "southeast",
+    "S": "south",
+    "SW": "southwest",
+    "W": "west",
+    "NW": "northwest"
+  },
+  "range": {
+    "label": "Time range",
+    "recent30d": "Last 30 days",
+    "season": "Same season",
+    "all": "All"
+  },
+  "count": "{{formatted}} on-site photos · only photos whose GPS and time both match are shown",
+  "countOne": "{{formatted}} on-site photo · only photos whose GPS and time both match are shown",
+  "loadingPhotos": "Loading photos…",
+  "photo": {
+    "onSite": "On site",
+    "label": "On-site photo by {{name}}, {{date}}, {{heading}}",
+    "noDate": "no date",
+    "unknownHeading": "heading unknown"
+  },
+  "empty": {
+    "title": "No on-site photos here yet",
+    "body": "Public photos whose GPS and capture time both match this place appear here.",
+    "filtered": "No on-site photos match this filter",
+    "filteredBody": "Try another time range or time of day."
+  },
+  "showMore": "Show more photos",
+  "routes": {
+    "title": "Routes through here",
+    "stopsOne": "{{n}} stop",
+    "stops": "{{n}} stops"
+  },
+  "nearby": {
+    "title": "Nearby",
+    "photos": "On-site photos",
+    "label": "{{name}}, {{n}} on-site photos, {{distance}}"
+  },
+  "distance": {
+    "m": "{{value}} m",
+    "km": "{{value}} km"
+  },
+  "plan": "Add to trip plan",
+  "state": {
+    "notConfigured": "No server is configured, so place pages are not available.",
+    "offline": "Can't reach the server. Check your connection.",
+    "timeout": "The request took too long.",
+    "server": "This place page is unavailable right now.",
+    "badResponse": "The server sent an answer the app could not read.",
+    "notFound": "This place can't be found, or it has no page.",
+    "moreFailed": "Couldn't load more photos",
+    "retry": "Retry"
+  },
+  "kind": {
+    "viewpoint": "Viewpoint",
+    "attraction": "Attraction",
+    "museum": "Museum",
+    "artwork": "Artwork",
+    "gallery": "Gallery",
+    "zoo": "Zoo",
+    "theme_park": "Theme park",
+    "aquarium": "Aquarium",
+    "castle": "Castle",
+    "monument": "Monument",
+    "memorial": "Memorial",
+    "ruins": "Ruins",
+    "archaeological_site": "Archaeological site",
+    "place_of_worship": "Place of worship",
+    "temple": "Temple",
+    "shrine": "Shrine",
+    "peak": "Peak",
+    "hill": "Hill",
+    "lake": "Lake",
+    "river": "River",
+    "beach": "Beach",
+    "waterfall": "Waterfall",
+    "cave_entrance": "Cave",
+    "park": "Park",
+    "garden": "Garden",
+    "nature_reserve": "Nature reserve",
+    "bridge": "Bridge",
+    "tower": "Tower",
+    "lighthouse": "Lighthouse",
+    "island": "Island",
+    "station": "Station",
+    "building": "Building"
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "unnamed": "名称のない場所",
+  "share": "この場所を共有",
+  "favorite": {
+    "add": "この場所を保存",
+    "remove": "保存を解除",
+    "failed": "保存を更新できませんでした。もう一度お試しください。"
+  },
+  "stats": {
+    "photos": "現地の写真",
+    "photographers": "人の撮影者",
+    "latest": "最新の写真"
+  },
+  "ago": {
+    "now": "たった今",
+    "minuteOne": "{{n}} 分前",
+    "minute": "{{n}} 分前",
+    "hourOne": "{{n}} 時間前",
+    "hour": "{{n}} 時間前",
+    "dayOne": "{{n}} 日前",
+    "day": "{{n}} 日前"
+  },
+  "heading": {
+    "label": "撮影方向の分布",
+    "most": "多くの写真は{{sector}}向きです",
+    "spread": "{{sector}}向きの写真が最も多いです",
+    "none": "方向を公開している写真はありません"
+  },
+  "sector": {
+    "N": "北",
+    "NE": "北東",
+    "E": "東",
+    "SE": "南東",
+    "S": "南",
+    "SW": "南西",
+    "W": "西",
+    "NW": "北西"
+  },
+  "range": {
+    "label": "期間",
+    "recent30d": "直近 30 日",
+    "season": "同じ季節",
+    "all": "すべて"
+  },
+  "count": "{{formatted}} 枚 · GPS と撮影時刻の両方が一致する現地の写真だけを表示",
+  "countOne": "{{formatted}} 枚 · GPS と撮影時刻の両方が一致する現地の写真だけを表示",
+  "loadingPhotos": "写真を読み込み中…",
+  "photo": {
+    "onSite": "現地",
+    "label": "{{name}} さんの現地の写真、{{date}}、{{heading}}",
+    "noDate": "日付なし",
+    "unknownHeading": "方向不明"
+  },
+  "empty": {
+    "title": "まだ現地の写真がありません",
+    "body": "GPS と撮影時刻がこの場所に一致する公開写真がここに表示されます。",
+    "filtered": "この条件に合う現地の写真はありません",
+    "filteredBody": "別の期間や時間帯をお試しください。"
+  },
+  "showMore": "さらに写真を表示",
+  "routes": {
+    "title": "ここを通るルート",
+    "stopsOne": "{{n}} か所",
+    "stops": "{{n}} か所"
+  },
+  "nearby": {
+    "title": "周辺",
+    "photos": "現地の写真",
+    "label": "{{name}}、現地の写真 {{n}} 枚、{{distance}}"
+  },
+  "distance": {
+    "m": "{{value}} m",
+    "km": "{{value}} km"
+  },
+  "plan": "旅の計画に追加",
+  "state": {
+    "notConfigured": "サーバーが設定されていないため、場所のページは利用できません。",
+    "offline": "サーバーに接続できません。接続を確認してください。",
+    "timeout": "リクエストがタイムアウトしました。",
+    "server": "この場所のページは現在利用できません。",
+    "badResponse": "サーバーの応答をアプリで読み取れませんでした。",
+    "notFound": "この場所が見つからないか、ページがありません。",
+    "moreFailed": "写真をさらに読み込めませんでした",
+    "retry": "再試行"
+  },
+  "kind": {
+    "viewpoint": "展望スポット",
+    "attraction": "観光名所",
+    "museum": "博物館",
+    "artwork": "アート作品",
+    "gallery": "ギャラリー",
+    "zoo": "動物園",
+    "theme_park": "テーマパーク",
+    "aquarium": "水族館",
+    "castle": "城",
+    "monument": "記念碑",
+    "memorial": "慰霊・記念施設",
+    "ruins": "遺跡",
+    "archaeological_site": "遺跡",
+    "place_of_worship": "宗教施設",
+    "temple": "寺院",
+    "shrine": "神社",
+    "peak": "山頂",
+    "hill": "丘",
+    "lake": "湖",
+    "river": "川",
+    "beach": "ビーチ",
+    "waterfall": "滝",
+    "cave_entrance": "洞窟",
+    "park": "公園",
+    "garden": "庭園",
+    "nature_reserve": "自然保護区",
+    "bridge": "橋",
+    "tower": "塔",
+    "lighthouse": "灯台",
+    "island": "島",
+    "station": "駅",
+    "building": "建物"
+  }
+}
