@@ -28,6 +28,7 @@ import { formatCoarseCoords } from '@/features/timeline/format';
 
 import { errorKey } from './errors';
 import { answerJoin, useSender, type JoinRequest } from './sender-store';
+import { transport } from './transport';
 import { ProgressBar } from './ui';
 
 // The parts of a running sender session that the session screen (/share/session) and the S6
@@ -63,9 +64,56 @@ export function qualityText(
 }
 
 /** The QR, the session code (LAN only) and the hint about how the other phone joins. */
+/**
+ * 校验码一致: after a code join the receiver compares the six digits with the sender's screen
+ * before anything is downloaded. The sender has allowed the join already; this is the receiver's
+ * half of the same check, so a device in the middle shows up on at least one side.
+ */
+export function ReceiverVerifyCard({
+  code,
+  senderName,
+  onMatch,
+  onMismatch,
+}: {
+  code: string | null;
+  senderName: string;
+  onMatch: () => void;
+  onMismatch: () => void;
+}) {
+  const { t } = useTranslation('share');
+  return (
+    <Card style={styles.verifyCard}>
+      <Text style={text.cardTitle}>{t('receive.verifyTitle')}</Text>
+      <Text style={text.small}>{t('receive.verifyBody', { name: senderName })}</Text>
+      {code ? (
+        <MonoText
+          medium
+          accessibilityLabel={t('approval.codeLabel', { code: code.split('').join(' ') })}
+          style={styles.verification}
+        >
+          {formatVerificationCode(code)}
+        </MonoText>
+      ) : null}
+      <PrimaryButton label={t('receive.verifyMatch')} onPress={onMatch} />
+      <OutlineButton label={t('receive.verifyMismatch')} onPress={onMismatch} />
+    </Card>
+  );
+}
+
 export function SessionQrCard({ info }: { info: P2pSessionInfo }) {
   const { t } = useTranslation('share');
   const hotspot = info.mode === 'hotspot';
+
+  // The QR code carries the session key (and the hotspot password): while it is on screen the
+  // window is secure, so there is no screenshot, recents thumbnail or screen recording of it.
+  useEffect(() => {
+    const p2p = transport();
+    p2p.setScreenSecure(true).catch(() => undefined);
+    return () => {
+      p2p.setScreenSecure(false).catch(() => undefined);
+    };
+  }, []);
+
   return (
     <Card style={styles.qrCard}>
       <View style={styles.center}>
@@ -353,6 +401,7 @@ const styles = StyleSheet.create({
   },
   deviceName: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.ink },
   verification: { fontSize: 40, letterSpacing: 4, textAlign: 'center', paddingVertical: 4 },
+  verifyCard: { gap: 12, padding: 16 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 6 },
   errorText: { fontSize: 14, lineHeight: 22, color: colors.inkSoft, textAlign: 'center' },
 });

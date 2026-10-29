@@ -4,6 +4,7 @@ import {
   encodeQrPayload,
   formatVerificationCode,
   normalizeSessionCode,
+  p2pJoinPath,
   type P2pQrPayload,
   type QrDecodeResult,
 } from '@hereandthen/core';
@@ -84,7 +85,7 @@ export function JoinPanel({
   const start = useCallback(
     async (target: JoinTarget) => {
       setProblem(null);
-      const outcome = await ensureP2pPermissions('receiver', async (missing) =>
+      const outcome = await ensureP2pPermissions('receiver', p2pJoinPath(target), async (missing) =>
         confirmDialog({
           title: t('permission.title'),
           message: missing.includes('nearbyWifiDevices')

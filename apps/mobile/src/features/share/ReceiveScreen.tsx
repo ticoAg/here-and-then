@@ -18,13 +18,15 @@ import { errorKey } from './errors';
 import { confirmDialog } from './permissions';
 import {
   cancelReceiver,
+  confirmVerification,
   downloadShare,
   receiverBusy,
+  rejectVerification,
   resetReceiver,
   retryDownload,
   useReceiver,
 } from './receiver-store';
-import { TransferProgress } from './SessionParts';
+import { ReceiverVerifyCard, TransferProgress } from './SessionParts';
 import { EmptyState, ScreenHeader } from './ui';
 
 /**
@@ -81,6 +83,13 @@ export function ReceiveScreen() {
     if (!ok) router.replace(routes.shareJoin('code'));
   };
 
+  // The digits did not match: somebody may be in the middle. Nothing was downloaded; start over.
+  const mismatch = async () => {
+    await rejectVerification();
+    leave();
+    router.replace(routes.shareJoin('code'));
+  };
+
   const goHome = () => {
     // While files are coming, going back is caught by the prompt above.
     if (!receiverBusy(useReceiver.getState().phase)) {
@@ -131,11 +140,15 @@ export function ReceiveScreen() {
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={text.cardTitle}>{title}</Text>
-              <Text style={text.small}>{statusText(t, r.phase, r.stored, r.failed.length)}</Text>
+              <Text style={text.small}>
+                {r.awaitingConfirm
+                  ? t('receive.status.verify')
+                  : statusText(t, r.phase, r.stored, r.failed.length)}
+              </Text>
             </View>
           </View>
 
-          {r.phase === 'downloading' || r.phase === 'joined' ? (
+          {r.awaitingConfirm ? null : r.phase === 'downloading' || r.phase === 'joined' ? (
             <TransferProgress
               progress={r.progress}
               bytesPerSecond={r.bytesPerSecond}
@@ -162,6 +175,15 @@ export function ReceiveScreen() {
           ) : null}
           {r.join && !r.join.metadata ? <Notice>{t('receive.noMetadata')}</Notice> : null}
         </Card>
+
+        {r.awaitingConfirm && r.join ? (
+          <ReceiverVerifyCard
+            code={r.verificationCode}
+            senderName={r.join.senderName}
+            onMatch={() => void confirmVerification()}
+            onMismatch={() => void mismatch()}
+          />
+        ) : null}
 
         <Notice>{t('receive.localOnly')}</Notice>
       </ScrollView>

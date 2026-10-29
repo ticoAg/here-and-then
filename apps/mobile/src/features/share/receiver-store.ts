@@ -13,7 +13,7 @@ import type {
 } from '@/platform/p2p';
 
 import { codeOf, sessionGone } from './errors';
-import { storeReceivedItem, storedItemIds } from './received-repo';
+import { cleanupReceivedSession, storeReceivedItem, storedItemIds } from './received-repo';
 import { transport } from './transport';
 
 // The receiver's side (docs/tech-stack.md 7.5): join a session with the QR text or the 8-digit
@@ -43,6 +43,12 @@ type ReceiverState = {
   joinPhase: P2pJoinPhase | null;
   /** The 6 digits to compare with the sender's screen (code path). */
   verificationCode: string | null;
+  /**
+   * The code path joined, and nothing is downloaded until the receiver has said that the digits
+   * match the sender's screen (`confirmVerification`): the sender's approval alone does not show
+   * that the key came from the sender. QR joins have nothing to compare (the key was scanned).
+   */
+  awaitingConfirm: boolean;
   join: P2pJoinResult | null;
   target: JoinTarget | null;
   progress: P2pProgress | null;
@@ -62,6 +68,7 @@ const INITIAL: ReceiverState = {
   phase: 'idle',
   joinPhase: null,
   verificationCode: null,
+  awaitingConfirm: false,
   join: null,
   target: null,
   progress: null,
@@ -82,6 +89,15 @@ const get = useReceiver.getState;
 let unsubscribe: (() => void) | null = null;
 let rate: ReturnType<typeof nextRate> | null = null;
 let generation = 0;
+/**
+ * The code of the last fatal `error` event of this session. A fatal error (the sender's hotspot
+ * went away) ends the session by cancelling whatever runs, and what a cancelled call rejects with
+ * says `cancelled`: the cause is what the screen should show.
+ */
+let fatalCode: P2pErrorCode | null = null;
+
+const causeOf = (code: P2pErrorCode): P2pErrorCode =>
+  code === 'cancelled' && fatalCode !== null ? fatalCode : code;
 
 /** A join or a download is running: leaving the screen needs a cancel. */
 export const receiverBusy = (phase: ReceiverPhase) =>
@@ -117,11 +133,14 @@ function onEvent(event: P2pEvent, gen: number) {
       set({ progress: event.progress, bytesPerSecond: rate.bytesPerSecond });
       return;
     }
+    case 'error':
+      if (event.fatal) fatalCode = event.code;
+      return;
     case 'fileReceived': {
       const { join } = get();
       if (!join) return;
       const now = Date.now();
-      const ok = storeReceivedItem({ join, item: event.item, uri: event.uri, now });
+      const ok = storeReceivedItem({ join, item: event.item, name: event.name, now });
       if (ok) {
         set((s) => ({
           files: [...s.files, { id: event.item.id, at: now, bytes: event.item.bytes }],
@@ -154,6 +173,7 @@ export async function joinShare(
   if (receiverBusy(get().phase)) return { ok: false, code: 'busy' };
   const gen = ++generation;
   rate = null;
+  fatalCode = null;
   set({ ...INITIAL, phase: 'joining', target });
   listen(gen);
   const t = transport();
@@ -161,10 +181,17 @@ export async function joinShare(
     const join =
       target.kind === 'qr' ? await t.joinWithQr(target.payload) : await t.joinWithCode(target.code);
     if (gen !== generation) return { ok: false, code: 'cancelled' };
-    set({ phase: 'joined', join, joinPhase: null, verificationCode: null });
+    set((s) => ({
+      phase: 'joined',
+      join,
+      joinPhase: null,
+      // Kept for the code path: the receiver compares it before anything is downloaded.
+      awaitingConfirm: target.kind === 'code',
+      verificationCode: target.kind === 'code' ? s.verificationCode : null,
+    }));
     return { ok: true, join };
   } catch (error) {
-    const code = codeOf(error);
+    const code = causeOf(codeOf(error));
     if (gen === generation) {
       stopListening();
       set({ phase: code === 'cancelled' ? 'cancelled' : 'failed', error: code, joinPhase: null });
@@ -176,7 +203,7 @@ export async function joinShare(
 /** Pulls the files of the joined session. Skips what is already stored, so it also resumes. */
 export async function downloadShare(): Promise<void> {
   const { join } = get();
-  if (!join || get().phase === 'downloading') return;
+  if (!join || get().phase === 'downloading' || get().awaitingConfirm) return;
   const gen = generation;
   const sessionId = join.sessionId;
   mediaFiles.ensureDir(receivedDir(sessionId));
@@ -206,8 +233,11 @@ export async function downloadShare(): Promise<void> {
       finishedAt: Date.now(),
     });
   } catch (error) {
+    // The module's call has settled (and its `fileReceived` events came before it, in order): what it left
+    // behind that no row points to goes, `.part` files first of all.
+    cleanupReceivedSession(sessionId);
     if (gen !== generation) return;
-    const code = codeOf(error);
+    const code = causeOf(codeOf(error));
     set({
       phase: code === 'cancelled' ? 'cancelled' : sessionGone(code) ? 'senderEnded' : 'failed',
       error: code,
@@ -217,6 +247,19 @@ export async function downloadShare(): Promise<void> {
   } finally {
     if (gen === generation) stopListening();
   }
+}
+
+/** 校验码一致: the receiver compared the digits with the sender's screen; the download starts. */
+export async function confirmVerification(): Promise<void> {
+  if (!get().awaitingConfirm) return;
+  set({ awaitingConfirm: false, verificationCode: null });
+  await downloadShare();
+}
+
+/** 不一致: somebody else may be in the middle. Leave the session; nothing was downloaded. */
+export async function rejectVerification(): Promise<void> {
+  set({ awaitingConfirm: false, verificationCode: null });
+  await cancelReceiver();
 }
 
 /**
@@ -258,6 +301,7 @@ export async function cancelReceiver(): Promise<void> {
       phase: 'cancelled',
       error: 'cancelled',
       joinPhase: null,
+      awaitingConfirm: false,
       stored: s.join ? countStored(s.join.sessionId) : s.stored,
     }));
     stopListening();
@@ -266,6 +310,7 @@ export async function cancelReceiver(): Promise<void> {
 
 export function resetReceiver(): void {
   generation++;
+  fatalCode = null;
   stopListening();
   rate = null;
   set(INITIAL);

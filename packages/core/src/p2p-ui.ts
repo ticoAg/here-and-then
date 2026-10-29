@@ -1,6 +1,6 @@
 import { localDayEndMs, localDayStartMs, localDateParts } from './calendar';
 import type { GeoBox } from './map-view';
-import { receivedFileName, type P2pManifestItem } from './p2p-protocol';
+import { decodeQrPayload, receivedFileName, type P2pManifestItem } from './p2p-protocol';
 
 // Pure helpers behind the P2P share screens (docs/tech-stack.md 7.5): progress numbers, the
 // per-day histogram of the time-range scope, the box a rectangle on the map stands for, where a
@@ -186,6 +186,41 @@ export function receivedRelPath(
   item: Pick<P2pManifestItem, 'id' | 'mime'>,
 ): string {
   return `${receivedDir(sessionId)}/${receivedFileName(item)}`;
+}
+
+/**
+ * Where a file the module stored goes in the document directory, from the name the module
+ * reports for it (inside the share's folder) and its manifest item. Null when the name is not
+ * what the item's file is called (`<id>.<extension>`, never a path): the file is not ours to
+ * record. The path is built from the name rather than read from the module's `file://` URI,
+ * which can spell the app's folder (`/data/data/...` or `/data/user/0/...`) differently from the
+ * document directory.
+ */
+export function receivedStoredPath(
+  sessionId: string,
+  name: string,
+  item: Pick<P2pManifestItem, 'id' | 'mime'>,
+): string | null {
+  return name === receivedFileName(item) ? `${receivedDir(sessionId)}/${name}` : null;
+}
+
+/** A name the module could report for a stored file: a base name and an extension, no separators. */
+export const isStoredFileName = (name: string): boolean =>
+  /^[A-Za-z0-9_-]{1,64}\.[a-z0-9]{1,5}$/.test(name);
+
+/**
+ * The network path a receiver's join takes, which decides what it needs: a QR with a hotspot
+ * joins that hotspot (`hotspot`, and needs the nearby-devices or location permission); the
+ * session code and a QR with mode `l` stay on the Wi-Fi both phones are on (`lan`, no
+ * permission). A QR that does not decode counts as `lan`: the join fails on its own, and a
+ * permission prompt would only be a surprise.
+ */
+export function p2pJoinPath(
+  target: { kind: 'code' } | { kind: 'qr'; payload: string },
+): 'hotspot' | 'lan' {
+  if (target.kind === 'code') return 'lan';
+  const decoded = decodeQrPayload(target.payload);
+  return decoded.ok && decoded.payload.mode === 'hotspot' ? 'hotspot' : 'lan';
 }
 
 /**

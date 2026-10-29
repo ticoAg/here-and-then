@@ -160,7 +160,10 @@ function onEvent(event: P2pEvent, gen: number) {
       set({
         phase,
         ...(phase === 'done' && { finishedAt: Date.now() }),
-        ...(phase === 'waiting' && { request: null }),
+        // The module reports where the session truly stands whenever a join request is over
+        // (answered, expired, or moot because a receiver connected), so a state event other than
+        // the `pairing` that goes with a request means the request is gone.
+        ...(phase !== 'pairing' && { request: null }),
       });
       return;
     }
@@ -172,11 +175,14 @@ function onEvent(event: P2pEvent, gen: number) {
         verificationCode: event.verificationCode,
         receivedAt: Date.now(),
       };
-      set({ request, phase: 'pairing' });
-      // The receiver gave up after this long; so does the sender's sheet.
+      // The phase is the module's to set: it moves to `pairing` only from `waiting`, and a request
+      // that arrives while files move must not turn the screen around.
+      set({ request });
+      // The receiver gave up after this long; so does the sender's sheet. The phase is left alone:
+      // the module tells it (a state event) when it expires the request on its side.
       approvalTimer = setTimeout(() => {
         if (get().request?.requestId === request.requestId) {
-          set({ request: null, notice: 'join_timeout', phase: 'waiting' });
+          set({ request: null, notice: 'join_timeout' });
         }
       }, P2P_JOIN_APPROVAL_TIMEOUT_MS);
       return;
@@ -263,11 +269,12 @@ export async function answerJoin(allow: boolean): Promise<void> {
   const request = get().request;
   if (!request) return;
   clearApprovalTimer();
-  set({ request: null, phase: allow ? get().phase : 'waiting' });
+  // The sheet goes; the phase follows what the module reports once it has handled the answer.
+  set({ request: null });
   try {
     await transport().approveJoin(request.requestId, allow);
   } catch (error) {
-    set({ notice: codeOf(error), phase: 'waiting' });
+    set({ notice: codeOf(error) });
   }
 }
 

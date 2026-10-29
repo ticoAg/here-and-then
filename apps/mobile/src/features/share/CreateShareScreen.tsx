@@ -142,7 +142,7 @@ export function CreateShareScreen({ params }: { params: Params }) {
     setBusy(true);
     setPermission(null);
     try {
-      const outcome = await ensureP2pPermissions('sender', async (missing) =>
+      const outcome = await ensureP2pPermissions('sender', 'hotspot', async (missing) =>
         confirmDialog({
           title: t('permission.title'),
           message: missing.includes('nearbyWifiDevices')

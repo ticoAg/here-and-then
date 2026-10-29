@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   boxFromViewFractions,
+  encodeQrPayload,
+  isStoredFileName,
+  p2pJoinPath,
+  receivedStoredPath,
   dayHistogram,
   defaultTimeRange,
   formatBenchReport,
@@ -232,5 +236,55 @@ describe('S6 summary', () => {
     expect(text).toContain('Throughput: 1.00 MB/s');
     expect(text).toContain('p4: hash_mismatch');
     expect(text).toContain('p2, 3000, 3000000');
+  });
+});
+
+describe('where a stored file goes', () => {
+  const item = { id: 'p7', mime: 'image/jpeg' };
+
+  it('is built from the name the module reports', () => {
+    expect(receivedStoredPath('SESSION', 'p7.jpg', item)).toBe('p2p/SESSION/p7.jpg');
+    expect(receivedStoredPath('SESSION', 'p7.jpg', item)).toBe(receivedRelPath('SESSION', item));
+  });
+
+  it('is null for a name that is not the item file', () => {
+    expect(receivedStoredPath('SESSION', 'p8.jpg', item)).toBeNull();
+    expect(receivedStoredPath('SESSION', 'p7.png', item)).toBeNull();
+    expect(receivedStoredPath('SESSION', '../p7.jpg', item)).toBeNull();
+    expect(receivedStoredPath('SESSION', 'p7.jpg.part', item)).toBeNull();
+  });
+
+  it('knows a plain file name from a path', () => {
+    for (const ok of ['p1.jpg', 'a_b-C.heic', 'x.img']) expect(isStoredFileName(ok), ok).toBe(true);
+    for (const bad of ['', 'p1', '../p1.jpg', 'a/b.jpg', 'p1.jpg.part', 'p 1.jpg', '.jpg']) {
+      expect(isStoredFileName(bad), bad).toBe(false);
+    }
+  });
+});
+
+describe('the network path of a join', () => {
+  const base = {
+    version: 1,
+    sessionId: 'AAECAwQFBgcICQoLDA0ODw',
+    key: '__79_Pv6-fj39vX08_Lx8O_u7ezr6uno5-bl5OPi4eA',
+    host: '192.168.43.1',
+    port: 8421,
+  } as const;
+
+  it('needs the hotspot permission only for a QR with a hotspot', () => {
+    const hotspot = encodeQrPayload({
+      ...base,
+      mode: 'hotspot',
+      ssid: 'AndroidShare',
+      passphrase: 'password1',
+    });
+    const lan = encodeQrPayload({ ...base, host: '192.168.1.23', mode: 'lan' });
+    expect(p2pJoinPath({ kind: 'qr', payload: hotspot })).toBe('hotspot');
+    expect(p2pJoinPath({ kind: 'qr', payload: lan })).toBe('lan');
+  });
+
+  it('is the LAN for the session code and for text that is not a share QR', () => {
+    expect(p2pJoinPath({ kind: 'code' })).toBe('lan');
+    expect(p2pJoinPath({ kind: 'qr', payload: 'https://example.com' })).toBe('lan');
   });
 });

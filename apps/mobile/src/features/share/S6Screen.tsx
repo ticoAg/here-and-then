@@ -29,14 +29,17 @@ import {
 } from './permissions';
 import {
   cancelReceiver,
+  confirmVerification,
   downloadShare,
   receiverBusy,
+  rejectVerification,
   resetReceiver,
   useReceiver,
 } from './receiver-store';
 import { deleteShare } from './received-repo';
 import { endSender, resetSender, senderActive, startSender, useSender } from './sender-store';
 import {
+  ReceiverVerifyCard,
   SenderApproval,
   SessionQrCard,
   SessionSummaryCard,
@@ -206,7 +209,7 @@ function SenderSide({ caps, supported }: { caps: P2pCapabilities | null; support
 
   const start = async () => {
     setPermission(null);
-    const outcome = await ensureP2pPermissions('sender', (missing) =>
+    const outcome = await ensureP2pPermissions('sender', 'hotspot', (missing) =>
       confirmDialog({
         title: t('permission.title'),
         message: missing.includes('nearbyWifiDevices')
@@ -361,7 +364,15 @@ function ReceiverSide({ caps, supported }: { caps: P2pCapabilities | null; suppo
       {r.error && r.phase === 'failed' && !r.join ? (
         <Notice tone="error">{t(errorKey(r.error))}</Notice>
       ) : null}
-      {r.phase === 'joined' || r.phase === 'downloading' ? (
+      {r.awaitingConfirm && r.join ? (
+        <ReceiverVerifyCard
+          code={r.verificationCode}
+          senderName={r.join.senderName}
+          onMatch={() => void confirmVerification()}
+          onMismatch={() => void rejectVerification()}
+        />
+      ) : null}
+      {(r.phase === 'joined' || r.phase === 'downloading') && !r.awaitingConfirm ? (
         <Card style={{ gap: 12 }}>
           <Text style={text.cardTitle}>
             {t('receive.from', { name: r.join?.senderName ?? '' })}

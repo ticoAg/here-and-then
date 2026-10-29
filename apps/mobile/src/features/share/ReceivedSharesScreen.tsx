@@ -3,7 +3,7 @@ import { formatBytes } from '@hereandthen/core';
 import { receivedPhotosQuery, receivedSessionsQuery, type ReceivedPhotoRow } from '@hereandthen/db';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -18,6 +18,8 @@ import { Notice } from '@/ui/Notice';
 import { colors, radii, spacing, text } from '@/ui/theme';
 
 import { ReceivedImage } from './ReceivedImage';
+import { deleteReceivedOrphans } from './received-repo';
+import { receiverBusy, useReceiver } from './receiver-store';
 import { EmptyState, ScreenHeader } from './ui';
 
 const STRIP = 3;
@@ -27,6 +29,18 @@ export function ReceivedSharesScreen() {
   const { t, i18n } = useTranslation('share');
   const { data: sessions } = useLiveQuery(receivedSessionsQuery(db));
   const { data: photos } = useLiveQuery(receivedPhotosQuery(db));
+
+  // Files that no row points to (a receive cut off by a crash, a `.part` of a download nobody
+  // finished) are leftovers: they go when the list opens, unless a receive is running right now.
+  useEffect(() => {
+    const { phase, join } = useReceiver.getState();
+    if (receiverBusy(phase)) return;
+    try {
+      deleteReceivedOrphans(join?.sessionId ?? null);
+    } catch {
+      // A leftover that cannot be removed now is removed the next time.
+    }
+  }, []);
 
   // The first few photos of each share, for the thumbnails on its row.
   const strips = useMemo(() => {
