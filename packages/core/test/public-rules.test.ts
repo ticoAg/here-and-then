@@ -251,7 +251,7 @@ describe('narrowPublicOptions', () => {
   };
 
   it('takes the more private choice per field', () => {
-    expect(narrowPublicOptions(loose, strict)).toEqual(strict);
+    expect(narrowPublicOptions(loose, strict)).toEqual({ ...strict, size: 'original' });
     expect(
       narrowPublicOptions(loose, {
         ...DEFAULT_PUBLIC_OPTIONS,
@@ -266,7 +266,14 @@ describe('narrowPublicOptions', () => {
       ...strict,
       time: 'minute',
       heading: true,
+      size: 'original',
     });
+  });
+
+  it('keeps the display size the photo was published with', () => {
+    const shown: StoredPublicOptions = { ...loose, ...strict, size: 'original' };
+    expect(narrowPublicOptions(shown, strict)).toEqual(shown);
+    expect(narrowsPublicOptions(shown, strict)).toBe(false);
   });
 
   it('never widens what a photo already hides', () => {

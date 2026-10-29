@@ -444,7 +444,7 @@ describe('narrowOwnPublicPhotos (re-publishing a blog)', () => {
       public_heading: 0,
       public_time: 'date',
       public_device: 0,
-      public_size: 'long2048',
+      public_size: 'original',
       updated_at: 900,
       published_at: 7,
     });
@@ -515,7 +515,8 @@ describe('narrowOwnPublicPhotos (re-publishing a blog)', () => {
     });
     expect(n).toBe(1);
     expect(read(db, 'new')).toMatchObject(pick(strict));
-    expect(read(db, 'old')).toMatchObject(pick(strict));
+    // The old photo keeps its own display size: only the privacy choices are narrowed.
+    expect(read(db, 'old')).toMatchObject(pick({ ...strict, size: 'original' }));
   });
 });
 

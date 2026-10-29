@@ -74,7 +74,8 @@ export type StoredPublicOptions = {
 /**
  * Applies the choices of a blog's publish page to a photo that is public already, only where they
  * narrow what the photo shows (per field the more private of the two: ~500 m over exact, date
- * over minute, hidden over shown, 2048 px over the original). Never widens: a photo the author
+ * over minute, hidden over shown). The display size is not a privacy choice and is left as the
+ * photo has it. Never widens: a photo the author
  * made more private elsewhere stays so. A photo that is not visible by its own choices (no
  * location or time choice, see `computePublicFields`) is returned as it is, because setting them
  * would make it visible.
@@ -92,7 +93,7 @@ export function narrowPublicOptions(
     time: current.time === 'date' || requested.time === 'date' ? 'date' : 'minute',
     heading: current.heading === true && !requested.heading ? false : current.heading,
     device: current.device === true && !requested.device ? false : current.device,
-    size: current.size === 'original' && requested.size === 'long2048' ? 'long2048' : current.size,
+    size: current.size,
   };
 }
 
@@ -106,8 +107,7 @@ export function narrowsPublicOptions(
     next.location !== current.location ||
     next.time !== current.time ||
     next.heading !== current.heading ||
-    next.device !== current.device ||
-    next.size !== current.size
+    next.device !== current.device
   );
 }
 
