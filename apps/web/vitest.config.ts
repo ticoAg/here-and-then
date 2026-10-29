@@ -4,6 +4,9 @@ import { defineConfig } from 'vitest/config';
 import { mockApi } from './test/mock-api.ts';
 
 export default defineConfig({
+  // The first request of a test file starts the Worker; with the other workspaces' tests running
+  // beside it that can take longer than the default 5 s.
+  test: { testTimeout: 30_000 },
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc', environment: 'dev' },
