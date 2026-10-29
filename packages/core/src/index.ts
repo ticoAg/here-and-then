@@ -14,6 +14,7 @@ export * from './map-view';
 export * from './note-membership';
 export * from './p2p-protocol';
 export * from './p2p-selection';
+export * from './p2p-ui';
 export * from './proc-memory';
 export * from './poi-match';
 export * from './place-photos';
