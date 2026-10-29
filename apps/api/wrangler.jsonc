@@ -3,6 +3,9 @@
   "name": "hereandthen-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
+  // Better Auth keeps the request it is serving in AsyncLocalStorage (its hooks read the endpoint
+  // context there); without the flag the invite check of a sign-up cannot see the request.
+  "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   // Real resource IDs must come from the Cloudflare account, never from this file in git. The KV,
   // D1 and R2 bindings below have no `id`: Wrangler creates the resources on the first deploy of

@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 
+import { account } from './account/routes';
+import { authRoutes } from './auth/routes';
 import type { AuthVariables } from './auth/session';
 import { poi, type PoiBindings } from './poi/routes';
 
@@ -45,5 +47,9 @@ app.get('/health', (c) => c.json({ status: 'ok', environment: c.env.ENVIRONMENT 
 
 // POI proxy for the app (Photon behind a KV cache and a rate limit): docs/tech-stack.md 3.4.
 app.route('/poi', poi);
+
+// Accounts (docs/tech-stack.md 7.3): Better Auth under /auth, the signed-in user under /account.
+app.route('/auth', authRoutes);
+app.route('/account', account);
 
 export default app;
