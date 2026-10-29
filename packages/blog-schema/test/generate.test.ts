@@ -1,3 +1,4 @@
+import { getSchema } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 import {
   buildBlogDraft,
@@ -17,6 +18,7 @@ import {
   type DraftNote,
   type DraftPhoto,
 } from '../src';
+import { blogExtensions } from '../src/tiptap';
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 9, 26, 1, 0, 0); // 09:00 at +08:00
@@ -411,5 +413,20 @@ describe('buildBlogDraft', () => {
     const merged = mergeRegenerated(edited, more.doc);
     expect(merged.content[0]!.content[0]).toEqual(summary);
     expect(collectPhotoIds(merged).sort()).toEqual(['p1', 'p2', 'p3']);
+  });
+
+  it('is a document the editor accepts, and round-trips through its schema', () => {
+    const events = [
+      event('e1', 1, 0, { poiId: 'poi1', place: place('1', 'A', 30.6, 104.0) }),
+      event('e2', 1, 1, { center: { lat: 31, lng: 105 } }),
+      event('e3', 2, 2, { place: place('3', 'C', 29.5, 100.5) }),
+    ];
+    const photos = Array.from({ length: 12 }, (_, i) => photo(`p${i}`, 'e1', T0 + i));
+    const notes = [note('n1', 'e1', { kind: 'voice' }), note('n2', null, { createdAt: T0 + DAY })];
+    const draft = buildBlogDraft(base({ events, photos, notes }));
+    const schema = getSchema(blogExtensions());
+    const node = schema.nodeFromJSON(draft.doc);
+    node.check();
+    expect(validateDoc(node.toJSON())).toEqual({ ok: true, doc: draft.doc });
   });
 });
