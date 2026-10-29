@@ -13,17 +13,19 @@
     "photographers": "撮影者 {{n}} 人",
     "photographersOne": "撮影者 {{n}} 人",
     "truncated": "先頭の {{n}} 枚を表示中。拡大するとさらに表示されます",
-    "loading": "公開写真を読み込んでいます…"
+    "loading": "公開写真を読み込んでいます…",
+    "routes": "公開ルート {{n}} 件",
+    "routesOne": "公開ルート {{n}} 件",
+    "blogs": "旅行記 {{n}} 件",
+    "blogsOne": "旅行記 {{n}} 件",
+    "loadingBlogs": "旅行記を読み込んでいます…",
+    "blogsTruncated": "新しい {{n}} 件を表示中。拡大するとさらに表示されます"
   },
   "tabs": {
     "label": "コンテンツの種類",
     "photos": "写真",
     "routes": "ルート",
     "blogs": "旅行記"
-  },
-  "later": {
-    "routes": "公開ルートは旅行記と一緒に追加されます（M4）。",
-    "blogs": "公開旅行記は旅行記の機能と一緒に追加されます（M4）。"
   },
   "empty": "このエリアにはまだ公開写真がありません",
   "state": {
@@ -40,16 +42,20 @@
     "approx": "約 500 m",
     "approxLabel": "位置は約 500 m のおおよその位置です",
     "label": "{{name}} さんの公開写真、{{date}}、{{heading}}",
-    "open": "拡大して見る"
-  },
-  "viewer": {
-    "close": "閉じる",
-    "failed": "写真を読み込めませんでした"
+    "days": "{{n}} 日間",
+    "daysOne": "{{n}} 日間",
+    "stops": "{{n}} か所",
+    "stopsOne": "{{n}} か所",
+    "km": "{{km}} km",
+    "routeLabel": "ルート「{{title}}」、{{author}} さん、{{meta}}",
+    "blogLabel": "旅行記「{{title}}」、{{author}} さん、{{meta}}"
   },
   "legend": {
     "mine": "自分",
     "public": "公開",
     "heading": "向き",
     "unknown": "不明"
-  }
+  },
+  "emptyRoutes": "このエリアにはまだ公開ルートがありません",
+  "emptyBlogs": "このエリアにはまだ公開旅行記がありません"
 }

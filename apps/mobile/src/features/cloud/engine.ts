@@ -194,7 +194,8 @@ export function startCloudEngine(ownerId: string): () => void {
   setCloudStatus({ active: true });
 
   const changes = addDatabaseChangeListener(({ tableName }) => {
-    if (tableName === 'photo_records' || tableName === 'privacy_zones') requestCloudSync('change');
+    if (tableName === 'photo_records' || tableName === 'privacy_zones' || tableName === 'blogs')
+      requestCloudSync('change');
   });
   const appState = AppState.addEventListener('change', (state) => {
     if (state === 'active') requestCloudSync('foreground');
