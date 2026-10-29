@@ -30,7 +30,7 @@ type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-type Counters = { blocks: number; text: number };
+type Counters = { blocks: number; text: number; photoIds: Set<string> };
 
 function object(v: unknown, path: string): Json {
   return isObject(v) ? v : fail(path, 'expected an object');
@@ -178,11 +178,13 @@ function readBlock(v: unknown, path: string, counters: Counters): BlogBlock {
     case 'photo': {
       onlyKeys(node, ['type', 'attrs'], path);
       const attrs = readAttrs(node.attrs, at, ['photoId', 'caption']);
+      const photoId = id(attrs.photoId, `${at}.photoId`);
+      counters.photoIds.add(photoId);
       return {
         type,
         attrs: {
           ...readMeta(attrs, at),
-          photoId: id(attrs.photoId, `${at}.photoId`),
+          photoId,
           caption: text(
             orDefault(attrs.caption, '', (x) => string(x, `${at}.caption`, BLOG_LIMITS.maxCaption)),
           ),
@@ -197,6 +199,7 @@ function readBlock(v: unknown, path: string, counters: Counters): BlogBlock {
         return fail(`${at}.photoIds`, `expected 1 to ${BLOG_LIMITS.maxGridPhotos} photos`);
       }
       const photoIds = attrs.photoIds.map((p, i) => id(p, `${at}.photoIds[${i}]`));
+      for (const photoId of photoIds) counters.photoIds.add(photoId);
       return { type, attrs: { ...readMeta(attrs, at), photoIds } };
     }
     case 'poiCard': {
@@ -335,9 +338,10 @@ export function validateDoc(json: unknown): ValidationResult {
     const days = root.content as unknown[];
     if (days.length < 1) fail('doc.content', 'a document needs at least one day');
     if (days.length > BLOG_LIMITS.maxDays) fail('doc.content', 'too many days');
-    const counters: Counters = { blocks: 0, text: 0 };
+    const counters: Counters = { blocks: 0, text: 0, photoIds: new Set() };
     const content = days.map((d, i) => readDay(d, `content[${i}]`, counters));
     if (counters.text > BLOG_LIMITS.maxTotalText) fail('doc', 'too much text');
+    if (counters.photoIds.size > BLOG_LIMITS.maxCitedPhotos) fail('doc', 'too many photos');
     return { ok: true, doc: { type: 'doc', content } };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: error.message };
