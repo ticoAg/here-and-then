@@ -262,9 +262,14 @@ export type QrDecodeResult =
   | { ok: true; payload: P2pQrPayload }
   | { ok: false; reason: 'not_p2p' | 'unsupported_version' | 'malformed' };
 
-/** An IPv4 address in 10/8, 172.16/12, 192.168/16 or 169.254/16: never a public host. */
+/**
+ * An IPv4 address in 10/8, 172.16/12, 192.168/16 or 169.254/16: never a public host. Octets are
+ * plain decimal without leading zeros: `010.0.0.1` is 8.0.0.1 to the C library's `inet_aton`
+ * (octal), so a name that reads differently to two parsers is refused.
+ */
 export function isPrivateIPv4(host: string): boolean {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  const octet = '(0|[1-9]\\d{0,2})';
+  const m = new RegExp(`^${octet}\\.${octet}\\.${octet}\\.${octet}$`).exec(host);
   if (!m) return false;
   const [a, b, c, d] = m.slice(1).map(Number) as [number, number, number, number];
   if ([a, b, c, d].some((n) => n > 255)) return false;

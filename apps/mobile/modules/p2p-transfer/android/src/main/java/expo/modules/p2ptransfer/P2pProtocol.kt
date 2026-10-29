@@ -133,8 +133,11 @@ object P2p {
     val passphrase: String? = null,
   )
 
+  /** Octets are plain decimal without leading zeros (`010.0.0.1` is 8.0.0.1 to `inet_aton`): the same rule as `isPrivateIPv4` in @hereandthen/core. */
+  private val IPV4 = Regex("^(0|[1-9]\\d{0,2})\\.(0|[1-9]\\d{0,2})\\.(0|[1-9]\\d{0,2})\\.(0|[1-9]\\d{0,2})$")
+
   fun isPrivateIPv4(host: String): Boolean {
-    val m = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").matchEntire(host) ?: return false
+    val m = IPV4.matchEntire(host) ?: return false
     val n = m.groupValues.drop(1).map { it.toInt() }
     if (n.any { it > 255 }) return false
     val (a, b) = n

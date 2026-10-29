@@ -259,6 +259,13 @@ describe('QR payload', () => {
       '10.0.0',
       'localhost',
       '10.0.0.256',
+      // Leading zeros read as octal elsewhere ("010" is 8): refused outright.
+      '010.0.0.1',
+      '10.00.0.1',
+      '192.168.001.1',
+      '192.168.0.01',
+      '172.016.0.1',
+      '10.0.0.1 ',
     ]) {
       expect(isPrivateIPv4(bad), bad).toBe(false);
     }

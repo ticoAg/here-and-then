@@ -70,7 +70,9 @@ class ProtocolRulesTest {
 
   @Test fun onlyPrivateIPv4Hosts() {
     for (ok in listOf("10.1.2.3", "172.16.0.1", "172.31.255.254", "192.168.0.1", "169.254.1.1")) assertTrue(ok, P2p.isPrivateIPv4(ok))
-    for (bad in listOf("172.32.0.1", "172.15.0.1", "8.8.8.8", "127.0.0.1", "10.0.0", "localhost", "10.0.0.256")) assertFalse(bad, P2p.isPrivateIPv4(bad))
+    for (bad in listOf("172.32.0.1", "172.15.0.1", "8.8.8.8", "127.0.0.1", "10.0.0", "localhost", "10.0.0.256", "010.0.0.1", "10.00.0.1", "192.168.001.1", "192.168.0.01", "172.016.0.1", "10.0.0.1 ")) {
+      assertFalse(bad, P2p.isPrivateIPv4(bad))
+    }
   }
 
   @Test fun uriComponentsMatchJavaScript() {
