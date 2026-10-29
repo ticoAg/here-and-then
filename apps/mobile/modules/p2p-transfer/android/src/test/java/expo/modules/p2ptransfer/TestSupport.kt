@@ -51,10 +51,15 @@ class FakePreparer(
   /** A hash to claim instead of the real one, per id (a sender that lies about a file). */
   private val liesAbout: Map<String, String> = emptyMap(),
   private val openDelayMs: Long = 0,
+  /** What `prepare` throws for an id (anything: an IOException, a bug, an Error). */
+  private val throwing: Map<String, () -> Throwable> = emptyMap(),
+  /** The bytes behind an id, when a test wants to change them from call to call (a flaky source). */
+  private val sourceFor: (String, ByteArray) -> ByteSource = { _, data -> ByteArraySource(data, openDelayMs) },
 ) : ItemPreparer {
   val prepared = CopyOnWriteArrayList<String>()
 
   override fun prepare(item: SourceItem, quality: String, tempDir: File): PreparedItem {
+    throwing[item.id]?.let { throw it() }
     if (item.id in failing) throw P2pError("source_unavailable", "gone")
     val data = files[item.id] ?: throw P2pError("source_unavailable", "unknown")
     val withMetadata = item.metadata == "write"
@@ -74,7 +79,7 @@ class FakePreparer(
       nonce = Base64Url.encode(P2p.randomBytes(12)),
     )
     prepared.add(item.id)
-    return PreparedItem(manifest, ByteArraySource(data, openDelayMs), null)
+    return PreparedItem(manifest, sourceFor(item.id, data), null)
   }
 }
 
@@ -102,9 +107,16 @@ class Harness(
   idleTimeoutMs: Long = P2p.IDLE_TIMEOUT_MS,
   val clock: () -> Long = System::currentTimeMillis,
   openDelayMs: Long = 0,
+  throwing: Map<String, () -> Throwable> = emptyMap(),
+  sourceFor: (String, ByteArray) -> ByteSource = { _, data -> ByteArraySource(data, openDelayMs) },
+  maxPerAddress: Int = 2,
+  maxHeadReaders: Int = 6,
+  headDeadlineMs: Long = Http.HEAD_DEADLINE_MS,
 ) {
   val events = CopyOnWriteArrayList<Map<String, Any?>>()
-  val preparer = FakePreparer(files, failing, liesAbout, openDelayMs)
+  val preparer = FakePreparer(files, failing, liesAbout, openDelayMs, throwing, sourceFor)
+  /** Exceptions that escaped a thread of the HTTP server: in the app each of them would end the process. */
+  val uncaught = CopyOnWriteArrayList<Throwable>()
   val tempDir: File = Files.createTempDirectory("p2p-sender").toFile()
   val endedReasons = CopyOnWriteArrayList<String>()
   val requests = CopyOnWriteArrayList<Http.Request>()
@@ -116,9 +128,16 @@ class Harness(
     { endedReasons.add(it) },
     clock,
   )
-  private val executor = Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
+  private val executor = Executors.newCachedThreadPool(P2pThreads.factory("p2p-http", NO_LOG) { uncaught.add(it) })
   private val serverSocket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
-  val server = Http.Server(serverSocket, executor) {
+  val server = Http.Server(
+    serverSocket,
+    executor,
+    maxHeadReaders = maxHeadReaders,
+    maxPerAddress = maxPerAddress,
+    headDeadlineMs = headDeadlineMs,
+    isAuthenticated = session::isAuthorized,
+  ) {
     requests.add(it)
     session.handle(it)
   }.also { it.start() }

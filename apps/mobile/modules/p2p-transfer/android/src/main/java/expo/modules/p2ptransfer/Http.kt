@@ -11,7 +11,6 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.Collections
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Semaphore
 
 /**
  * Plain HTTP/1.1 over sockets (docs/tech-stack.md 7.5: own sockets, no cleartext-traffic flag).
@@ -23,6 +22,12 @@ object Http {
   const val MAX_HEADERS = 64
   const val MAX_PATH_CHARS = 512
 
+  /** A request head must arrive within this long in total, however slowly the bytes trickle in (slowloris). */
+  const val HEAD_DEADLINE_MS = 5_000L
+
+  /** The body (at most one wire chunk) gets this long from the end of the head. */
+  const val BODY_DEADLINE_MS = 10_000L
+
   class Request(
     val method: String,
     /** The path without the query, percent-decoded. */
@@ -31,8 +36,12 @@ object Http {
     /** Header names in lower case. */
     val headers: Map<String, String>,
     val body: ByteArray,
+    /** The address the connection came from (set by the server, never by the client). */
+    val remote: String = "",
   ) {
     fun header(name: String): String? = headers[name.lowercase()]
+
+    fun from(address: String) = Request(method, path, query, headers, body, address)
   }
 
   /** A response. `stream` writes exactly `contentLength` body bytes when set. */
@@ -123,8 +132,12 @@ object Http {
     return out
   }
 
-  /** Parses one request from the stream; throws `invalid_payload` (400) for anything malformed. */
-  fun parseRequest(input: InputStream): Request {
+  /**
+   * Parses one request from the stream; throws `invalid_payload` (400) for anything malformed.
+   * [beforeBody] runs once the head is valid and before the body is read (the server starts the
+   * body's deadline there).
+   */
+  fun parseRequest(input: InputStream, beforeBody: () -> Unit = {}): Request {
     val (requestLine, headerLines) = splitHead(readHead(input))
     val parts = requestLine.split(' ')
     if (parts.size != 3) throw P2pError("invalid_payload", "Malformed request line")
@@ -147,11 +160,13 @@ object Http {
     if (method == "POST" && length == null) throw P2pError("invalid_payload", "Content-Length required")
     if (length != null && length > P2p.MAX_BODY_BYTES) throw P2pError("invalid_payload", "Body too large")
     val body = ByteArray(length ?: 0)
+    beforeBody()
     if (body.isNotEmpty()) input.readExactly(body, body.size)
     return Request(method, path, query, headers, body)
   }
 
-  fun writeResponse(out: OutputStream, response: Response) {
+  /** Writes the head, then the body; [onHeadSent] runs between them (after it, an error can only close the connection). */
+  fun writeResponse(out: OutputStream, response: Response, onHeadSent: () -> Unit = {}) {
     val head = StringBuilder()
     head.append("HTTP/1.1 ").append(response.status).append(' ').append(reason(response.status)).append("\r\n")
     head.append("Content-Length: ").append(response.contentLength).append("\r\n")
@@ -163,6 +178,7 @@ object Http {
     }
     head.append("\r\n")
     out.write(head.toString().toByteArray(Charsets.ISO_8859_1))
+    onHeadSent()
     val stream = response.stream
     if (stream != null) stream(out) else out.write(response.body)
     out.flush()
@@ -177,15 +193,81 @@ object Http {
 
   // ---- server --------------------------------------------------------------------------------
 
-  /** Serves `handler` on `serverSocket`, one thread per connection (at most `maxConnections` at once). */
+  /** Reads from a socket under a total deadline: every read waits only for what is left of it. */
+  private class DeadlineInput(private val socket: Socket, private val raw: InputStream) : InputStream() {
+    private var deadlineAt = 0L
+
+    fun expireIn(ms: Long) {
+      deadlineAt = System.nanoTime() + ms * 1_000_000
+    }
+
+    /** No deadline any more; a single silent read may then take the usual request timeout. */
+    fun clear() {
+      deadlineAt = 0
+      socket.soTimeout = P2p.REQUEST_TIMEOUT_MS.toInt()
+    }
+
+    private fun arm() {
+      if (deadlineAt == 0L) return
+      val leftMs = (deadlineAt - System.nanoTime()) / 1_000_000
+      if (leftMs <= 0) throw SocketTimeoutException("The request did not arrive in time")
+      socket.soTimeout = minOf(leftMs, P2p.REQUEST_TIMEOUT_MS).toInt()
+    }
+
+    override fun read(): Int {
+      arm()
+      return raw.read()
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+      arm()
+      return raw.read(b, off, len)
+    }
+  }
+
+  private class Connection(val socket: Socket, val address: String) {
+    /** Where the connection stands: it reads its head, then it is a stranger's call (pairing) or an authenticated one. */
+    var phase = Phase.HEAD
+    var evicted = false
+  }
+
+  private enum class Phase { HEAD, PAIRING, AUTHENTICATED, NONE }
+
+  /**
+   * Serves `handler` on `serverSocket`, one thread per connection.
+   *
+   * A stranger can open sockets and say nothing, or trickle a request in, so the capacity is split
+   * by what a connection has proven:
+   *  - a *new* connection reads its head under [headDeadlineMs] in total. At most [maxHeadReaders]
+   *    do at once and [maxPerAddress] per address; when the readers are full the *oldest* one is
+   *    closed to make room, so a legitimate receiver's connection (which delivers its head at
+   *    once) is never starved by sockets that are merely held open;
+   *  - once the head shows the session's token ([isAuthenticated]) the connection moves to one of
+   *    [maxConnections] authenticated slots that no stranger can take;
+   *  - anything else (the pairing calls, or garbage) moves to one of [maxPairing] slots, still
+   *    counted against its address.
+   */
   class Server(
     private val serverSocket: ServerSocket,
     private val executor: ExecutorService,
     private val maxConnections: Int = 8,
+    private val maxHeadReaders: Int = 6,
+    private val maxPairing: Int = 4,
+    private val maxPerAddress: Int = 2,
+    private val headDeadlineMs: Long = HEAD_DEADLINE_MS,
+    private val bodyDeadlineMs: Long = BODY_DEADLINE_MS,
+    private val addressOf: (Socket) -> String = { it.inetAddress?.hostAddress.orEmpty() },
+    /** Whether a parsed request carries the session's credentials. No side effects: it runs before the handler. */
+    private val isAuthenticated: (Request) -> Boolean = { false },
+    private val log: P2pLogger = NO_LOG,
     private val handler: (Request) -> Response,
   ) {
     private val connections: MutableSet<Socket> = Collections.synchronizedSet(HashSet())
-    private val slots = Semaphore(maxConnections)
+    private val gate = Any()
+    private val headReaders = LinkedHashSet<Connection>()
+    private var pairing = 0
+    private var authenticated = 0
+    private val perAddress = HashMap<String, Int>()
 
     @Volatile private var stopped = false
 
@@ -209,6 +291,71 @@ object Http {
       }
     }
 
+    private fun countAddress(address: String, by: Int) {
+      val left = (perAddress[address] ?: 0) + by
+      if (left <= 0) perAddress.remove(address) else perAddress[address] = left
+    }
+
+    /** Admits a new connection as a head reader, making room by closing the oldest reader. False: refused. */
+    private fun admit(connection: Connection): Boolean {
+      val victim: Connection?
+      synchronized(gate) {
+        if ((perAddress[connection.address] ?: 0) >= maxPerAddress) return false
+        victim = if (headReaders.size >= maxHeadReaders) {
+          headReaders.first().also {
+            headReaders.remove(it)
+            it.evicted = true
+            countAddress(it.address, -1)
+          }
+        } else {
+          null
+        }
+        headReaders.add(connection)
+        countAddress(connection.address, 1)
+      }
+      if (victim != null) closeQuietly(victim.socket)
+      return true
+    }
+
+    /** The head is in: the connection takes a slot for what it turned out to be. False: none is free. */
+    private fun classify(connection: Connection, proven: Boolean): Boolean = synchronized(gate) {
+      if (connection.evicted) return false
+      headReaders.remove(connection)
+      connection.phase = Phase.NONE
+      if (proven) {
+        countAddress(connection.address, -1)
+        if (authenticated >= maxConnections) return false
+        authenticated++
+        connection.phase = Phase.AUTHENTICATED
+      } else {
+        if (pairing >= maxPairing) {
+          countAddress(connection.address, -1)
+          return false
+        }
+        pairing++
+        connection.phase = Phase.PAIRING
+      }
+      true
+    }
+
+    private fun release(connection: Connection) {
+      synchronized(gate) {
+        if (connection.evicted) return
+        when (connection.phase) {
+          Phase.HEAD -> {
+            headReaders.remove(connection)
+            countAddress(connection.address, -1)
+          }
+          Phase.PAIRING -> {
+            pairing--
+            countAddress(connection.address, -1)
+          }
+          Phase.AUTHENTICATED -> authenticated--
+          Phase.NONE -> Unit
+        }
+      }
+    }
+
     private fun acceptLoop() {
       while (!stopped) {
         val socket = try {
@@ -216,44 +363,59 @@ object Http {
         } catch (_: IOException) {
           return
         }
-        if (!slots.tryAcquire()) {
+        val connection = Connection(socket, addressOf(socket))
+        if (!admit(connection)) {
           closeQuietly(socket)
           continue
         }
         connections.add(socket)
         try {
-          executor.execute { serve(socket) }
+          executor.execute { serve(connection) }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
           connections.remove(socket)
-          slots.release()
+          release(connection)
           closeQuietly(socket)
         }
       }
     }
 
-    private fun serve(socket: Socket) {
+    private fun serve(connection: Connection) {
+      val socket = connection.socket
+      var headSent = false
       try {
         socket.soTimeout = P2p.REQUEST_TIMEOUT_MS.toInt()
         socket.tcpNoDelay = true
-        val input = BufferedInputStream(socket.getInputStream(), 8192)
+        val deadline = DeadlineInput(socket, socket.getInputStream())
+        deadline.expireIn(headDeadlineMs)
+        val input = BufferedInputStream(deadline, 8192)
         val output = socket.getOutputStream()
         val response = try {
-          handler(parseRequest(input))
+          val request = parseRequest(input) { deadline.expireIn(bodyDeadlineMs) }.from(connection.address)
+          deadline.clear()
+          if (classify(connection, isAuthenticated(request))) handler(request) else errorResponse("busy")
         } catch (e: P2pError) {
           errorResponse(e.code)
         } catch (_: EOFException) {
           return
         }
-        writeResponse(output, response)
+        writeResponse(output, response) { headSent = true }
       } catch (_: SocketTimeoutException) {
-        // A client that stops talking is dropped.
+        // A client that stops talking, or talks too slowly, is dropped.
       } catch (_: IOException) {
         // The client went away mid-response.
-      } catch (_: RuntimeException) {
-        // A bug in a handler must not take the server down; the connection is simply closed.
+      } catch (e: Exception) {
+        // A bug in a handler, or a source that fails while it is being streamed, must not take the
+        // server (or the app) down. Before the head the client is told; after it only closing is left.
+        log("p2p-http: ${e.javaClass.simpleName}: ${e.message}", e)
+        if (!headSent) {
+          try {
+            writeResponse(socket.getOutputStream(), errorResponse("source_unavailable"))
+          } catch (_: IOException) {
+          }
+        }
       } finally {
         connections.remove(socket)
-        slots.release()
+        release(connection)
         closeQuietly(socket)
       }
     }

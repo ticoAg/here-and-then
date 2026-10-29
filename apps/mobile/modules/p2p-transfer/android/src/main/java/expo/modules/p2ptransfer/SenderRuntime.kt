@@ -2,6 +2,7 @@ package expo.modules.p2ptransfer
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
@@ -29,6 +30,7 @@ class SenderRuntime(
   private val nsd = Nsd(context)
   private val locks = SessionLocks(context, activity)
   private val lock = Any()
+  private val log: P2pLogger = { message, error -> Log.e("P2pTransfer", message, error) }
 
   private var session: SenderSession? = null
   private var server: Http.Server? = null
@@ -137,7 +139,10 @@ class SenderRuntime(
 
     val dir = File(context.cacheDir, "p2p-$sessionId").also { it.mkdirs() }
     tempDir = dir
-    val executor = Executors.newCachedThreadPool { r -> Thread(r, "p2p-http").apply { isDaemon = true } }
+    // An exception that escapes one of the session's threads would end the app: log it and end the session instead.
+    var running: SenderSession? = null
+    val onCrash: (Throwable) -> Unit = { error -> running?.fail(error) ?: teardown() }
+    val executor = Executors.newCachedThreadPool(P2pThreads.factory("p2p-http", log, onCrash))
     val created = SenderSession(
       SenderSession.Config(
         sessionId = sessionId,
@@ -151,10 +156,23 @@ class SenderRuntime(
       dir,
       emit,
       onEnded = { teardown() },
+      log = log,
     )
-    val http = Http.Server(serverSocket, executor) { created.handle(it) }
-    val ticker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "p2p-tick").apply { isDaemon = true } }
-    ticker.scheduleWithFixedDelay({ runCatching { created.tick() } }, 1, 1, TimeUnit.SECONDS)
+    running = created
+    val http = Http.Server(serverSocket, executor, isAuthenticated = created::isAuthorized, log = log) { created.handle(it) }
+    val ticker = Executors.newSingleThreadScheduledExecutor(P2pThreads.factory("p2p-tick", log, onCrash))
+    ticker.scheduleWithFixedDelay(
+      {
+        try {
+          created.tick()
+        } catch (e: Exception) {
+          log("The session tick failed", e)
+        }
+      },
+      1,
+      1,
+      TimeUnit.SECONDS,
+    )
     synchronized(lock) {
       session = created
       server = http
