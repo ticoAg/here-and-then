@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   countInPrivacyZones,
   countReplicasToDelete,
+  countWithServerState,
   DEFAULT_PUBLIC_OPTIONS,
   planStorageChange,
   planZoneEnforcement,
@@ -233,5 +234,19 @@ describe('replica state', () => {
     expect(countReplicasToDelete(photos, 'localOnly')).toBe(2);
     expect(countReplicasToDelete(photos, 'cloudPrivate')).toBe(0);
     expect(countReplicasToDelete([], 'localOnly')).toBe(0);
+  });
+
+  it('counts the photos the server knows about', () => {
+    const photos = [
+      photo('a', 'cloudPrivate', 'uploaded'),
+      photo('b', 'cloudPublic', 'pendingUpload'),
+      photo('c', 'cloudPrivate', 'none'),
+      photo('d', 'localOnly', 'none'),
+      photo('e', 'localOnly', 'pendingDelete'),
+      photo('f', 'localOnly', 'failed'),
+    ];
+    expect(countWithServerState(photos)).toBe(5);
+    expect(countWithServerState([photo('d', 'localOnly', 'none')])).toBe(0);
+    expect(countWithServerState([])).toBe(0);
   });
 });

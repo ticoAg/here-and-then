@@ -76,7 +76,10 @@
     "confirm": "改为私人",
     "doneTitle": "已全部改为私人",
     "done": "{{n}} 张照片仍在 Cloud，已从公开地图撤下。",
-    "doneOne": "{{n}} 张照片仍在 Cloud，已从公开地图撤下。"
+    "doneOne": "{{n}} 张照片仍在 Cloud，已从公开地图撤下。",
+    "otherAccountTitle": "部分照片仍是公开",
+    "otherAccount": "有 {{n}} 张照片属于这部手机上的另一个账号，未做改动。",
+    "otherAccountOne": "有 {{n}} 张照片属于这部手机上的另一个账号，未做改动。"
   },
   "error": {
     "title": "无法修改照片",
@@ -145,8 +148,21 @@
         "skippedPrivacyZoneOne": "跳过隐私区域内 {{n}} 张",
         "unchanged": "{{n}} 张本来就是",
         "unchangedOne": "{{n}} 张本来就是"
-      }
+      },
+      "otherAccount": "{{n}} 张属于另一个账号，未做改动",
+      "otherAccountOne": "{{n}} 张属于另一个账号，未做改动",
+      "withNote": "{{text}}。{{note}}"
     },
     "error": "无法修改照片，没有任何改动。"
+  },
+  "retryAll": {
+    "label": "有 {{n}} 张照片上传失败",
+    "labelOne": "有 {{n}} 张照片上传失败",
+    "action": "全部重试",
+    "actionLabel": "重试全部 {{n}} 张上传失败的照片",
+    "actionLabelOne": "重试上传失败的照片",
+    "hint": "原图无法读取的照片会再次失败，直到原图可用。",
+    "done": "已重新排队 {{n}} 张照片。",
+    "doneOne": "已重新排队 {{n}} 张照片。"
   }
 }

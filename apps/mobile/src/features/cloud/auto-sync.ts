@@ -1,4 +1,4 @@
-import { autoSyncCandidatesQuery, changeStorage, uuidV7Floor } from '@hereandthen/db';
+import { autoSyncCandidatesQuery, changeOwnStorage, uuidV7Floor } from '@hereandthen/db';
 
 import { db } from '@/db';
 import { getAccount } from '@/features/account/account-store';
@@ -21,16 +21,18 @@ export function autoSyncNewPhotos(scanStartedAt: number, now: number = Date.now(
       .all()
       .map((row) => row.id);
     if (ids.length === 0) return 0;
-    db.transaction((tx) => {
-      changeStorage(tx, {
+    // Photos of another account on this phone stay local: the engine only syncs the signed-in one.
+    const { plan } = db.transaction((tx) =>
+      changeOwnStorage(tx, {
         ids,
         target: 'cloudPrivate',
         zones: [],
         replicaQuality: settings.cloudReplicaQuality,
         now,
-      });
-    });
-    return ids.length;
+        ownerId: getAccount().user?.userId ?? null,
+      }),
+    );
+    return plan.summary.total;
   } catch (error) {
     console.warn('Automatic Cloud sync of new photos failed', error);
     return 0;

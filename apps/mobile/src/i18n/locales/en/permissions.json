@@ -76,7 +76,10 @@
     "confirm": "Make private",
     "doneTitle": "All set to private",
     "done": "{{n}} photos are still in Cloud and were taken off the public map.",
-    "doneOne": "{{n}} photo is still in Cloud and was taken off the public map."
+    "doneOne": "{{n}} photo is still in Cloud and was taken off the public map.",
+    "otherAccountTitle": "Some photos were left public",
+    "otherAccount": "{{n}} photos belong to another account on this phone and were left unchanged.",
+    "otherAccountOne": "{{n}} photo belongs to another account on this phone and was left unchanged."
   },
   "error": {
     "title": "Could not change the photos",
@@ -145,8 +148,21 @@
         "skippedPrivacyZoneOne": "skip {{n}} in a privacy zone",
         "unchanged": "{{n}} already were",
         "unchangedOne": "{{n}} already was"
-      }
+      },
+      "otherAccount": "{{n}} belong to another account and were left unchanged",
+      "otherAccountOne": "{{n}} belongs to another account and was left unchanged",
+      "withNote": "{{text}}. {{note}}"
     },
     "error": "Could not change the photos. Nothing was changed."
+  },
+  "retryAll": {
+    "label": "{{n}} uploads failed",
+    "labelOne": "{{n}} upload failed",
+    "action": "Retry all",
+    "actionLabel": "Retry all {{n}} failed uploads",
+    "actionLabelOne": "Retry the failed upload",
+    "hint": "Photos whose original cannot be read fail again until it is available.",
+    "done": "Queued {{n}} photos for upload again.",
+    "doneOne": "Queued {{n}} photo for upload again."
   }
 }

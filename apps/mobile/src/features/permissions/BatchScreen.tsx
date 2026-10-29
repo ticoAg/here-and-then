@@ -43,7 +43,12 @@ import { MonoText } from '@/ui/MonoText';
 import { colors, radii, spacing } from '@/ui/theme';
 
 import { BatchTile, type BatchRow } from './BatchTile';
-import { applyStorage, confirm, replicasToDelete } from './change-storage';
+import {
+  applyStorage,
+  confirm,
+  ensureAccountForServerPhotos,
+  replicasToDelete,
+} from './change-storage';
 import { leave } from './leave';
 import { STORAGE_ICON, ZONE_ICON } from './storage-ui';
 import { batchToastText } from './summary-text';
@@ -141,6 +146,8 @@ export function BatchScreen({ requestId }: { requestId: string }) {
     ) {
       return;
     }
+    // The copies are deleted by the sync engine: signed out, that never happens.
+    if (!(await ensureAccountForServerPhotos(ids))) return;
     finish(ids, 'localOnly');
   };
 
@@ -152,9 +159,9 @@ export function BatchScreen({ requestId }: { requestId: string }) {
 
   const finish = (ids: string[], target: 'localOnly' | 'cloudPrivate') => {
     try {
-      const plan = applyStorage(ids, target);
+      const { plan, otherAccount } = applyStorage(ids, target);
       setSelection(EMPTY_SELECTION);
-      showToast(batchToastText(t, target, plan.summary));
+      showToast(batchToastText(t, target, plan.summary, otherAccount));
     } catch {
       Alert.alert(t('error.title'), t('batchScreen.error'));
     }

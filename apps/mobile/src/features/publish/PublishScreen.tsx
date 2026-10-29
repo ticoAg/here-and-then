@@ -5,7 +5,7 @@ import {
   publishOutcome,
   type PublicOptions,
 } from '@hereandthen/core';
-import { changeStorage, listPrivacyZonesQuery, toPrivacyZone } from '@hereandthen/db';
+import { changeOwnStorage, listPrivacyZonesQuery, toPrivacyZone } from '@hereandthen/db';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -14,7 +14,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '@/db';
-import { requestSignIn } from '@/features/account/account-store';
+import { getAccount, requestSignIn } from '@/features/account/account-store';
 import { useThumbnail } from '@/features/gallery/thumbnails';
 import { useSettings } from '@/features/sources/settings-store';
 import { tCount } from '@/i18n/count';
@@ -96,17 +96,23 @@ export function PublishScreen({ requestId }: { requestId: string }) {
     try {
       // The first Cloud action asks for an account; backing out keeps everything as it was.
       if (!(await requestSignIn('publish'))) return;
-      const plan = db.transaction((tx) =>
-        changeStorage(tx, {
+      // Only photos without an owner or of this account: the engine never pushes the others.
+      const { plan, foreign } = db.transaction((tx) =>
+        changeOwnStorage(tx, {
           ids: selection.photos.map((p) => p.id),
           target: 'cloudPublic',
           zones: listPrivacyZonesQuery(tx).all().map(toPrivacyZone),
           publicOptions: options,
           replicaQuality: settings.cloudReplicaQuality,
           now: Date.now(),
+          ownerId: getAccount().user?.userId ?? null,
         }),
       );
-      const message = outcomeMessage(t, publishOutcome(plan.summary));
+      const message = outcomeMessage(
+        t,
+        publishOutcome(plan.summary),
+        selection.otherAccount + foreign,
+      );
       router.back();
       notify(message);
     } catch {
@@ -164,6 +170,11 @@ export function PublishScreen({ requestId }: { requestId: string }) {
           {preview.withoutPosition > 0 ? (
             <InfoRow icon="location-outline">
               {tCount(t, 'info.noPosition', preview.withoutPosition)}
+            </InfoRow>
+          ) : null}
+          {selection.otherAccount > 0 ? (
+            <InfoRow icon="person-outline">
+              {tCount(t, 'info.otherAccount', selection.otherAccount)}
             </InfoRow>
           ) : null}
         </View>

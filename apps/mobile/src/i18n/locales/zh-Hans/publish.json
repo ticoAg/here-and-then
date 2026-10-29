@@ -17,7 +17,9 @@
     "alreadyPublic": "{{n}} 张已经公开，保持原来的设置",
     "alreadyPublicOne": "{{n}} 张已经公开，保持原来的设置",
     "noPosition": "{{n}} 张没有位置，不会出现在公开地图上",
-    "noPositionOne": "{{n}} 张没有位置，不会出现在公开地图上"
+    "noPositionOne": "{{n}} 张没有位置，不会出现在公开地图上",
+    "otherAccount": "有 {{n}} 张照片属于这部手机上的另一个账号，不会被公开",
+    "otherAccountOne": "有 {{n}} 张照片属于这部手机上的另一个账号，不会被公开"
   },
   "option": {
     "location": "位置",
@@ -52,6 +54,8 @@
     "partlyUploadedOne": "已公开 {{n}} 张，其中上传 {{m}} 张",
     "skipped": "跳过隐私区域内 {{n}} 张",
     "skippedOne": "跳过隐私区域内 {{n}} 张",
-    "join": "，"
+    "join": "，",
+    "otherAccount": "{{n}} 张属于另一个账号，未做改动",
+    "otherAccountOne": "{{n}} 张属于另一个账号，未做改动"
   }
 }

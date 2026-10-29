@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { db } from '@/db';
 import { tCount } from '@/i18n/count';
 import { requestSignIn, useAccount } from '@/features/account/account-store';
+import { retryReplica, useCloudStatus } from '@/features/cloud';
 import { updateSetting, useSettings } from '@/features/sources/settings-store';
 import { routes } from '@/navigation/routes';
 import { appConfig } from '@/platform/app-config';
@@ -27,7 +28,12 @@ import { Notice } from '@/ui/Notice';
 import { PrimaryButton } from '@/ui/Buttons';
 import { colors, radii, spacing, text } from '@/ui/theme';
 
-import { applyStorage, confirm, publicPhotoIds } from './change-storage';
+import {
+  applyStorage,
+  confirm,
+  ensureAccountForServerPhotos,
+  publicPhotoIds,
+} from './change-storage';
 import { leave } from './leave';
 import { STORAGE_COLOR, STORAGE_ICON, ZONE_ICON, type IconName } from './storage-ui';
 
@@ -80,6 +86,13 @@ export function PermissionsScreen() {
 
   const [madePrivate, setMadePrivate] = useState<number | null>(null);
 
+  // Uploads that gave up (the engine keeps the count while it runs, i.e. while signed in).
+  const failedUploads = useCloudStatus((s) => s.failedUploads);
+  // What the last "全部重试" queued, for the failure count it was pressed at: the note goes away
+  // by itself when the count changes.
+  const [retried, setRetried] = useState<{ queued: number; failed: number } | null>(null);
+  const retryAll = () => setRetried({ queued: retryReplica(), failed: failedUploads });
+
   const toggleAutoSync = async (value: boolean) => {
     // Turning it on is a Cloud action: ask for an account first and stay off without one.
     if (value && !(await requestSignIn('autoSync'))) return;
@@ -95,8 +108,18 @@ export function PermissionsScreen() {
     });
     if (!ok) return;
     try {
-      const plan = applyStorage(publicPhotoIds(), 'cloudPrivate');
+      const ids = publicPhotoIds();
+      // Taking photos off the public map goes through the server: sign in first, or nothing
+      // would be withdrawn there.
+      if (!(await ensureAccountForServerPhotos(ids))) return;
+      const { plan, otherAccount } = applyStorage(ids, 'cloudPrivate');
       setMadePrivate(plan.summary.unpublish);
+      if (otherAccount > 0) {
+        Alert.alert(
+          t('makePrivate.otherAccountTitle'),
+          tCount(t, 'makePrivate.otherAccount', otherAccount),
+        );
+      }
     } catch {
       Alert.alert(t('error.title'), t('error.message'));
     }
@@ -218,6 +241,26 @@ export function PermissionsScreen() {
             />
           </Card>
           <Text style={styles.hint}>{t('sync.qualityHint')}</Text>
+          {cloud && failedUploads > 0 ? (
+            <Card style={styles.makePrivate}>
+              <Text style={styles.makePrivateDone}>
+                {tCount(t, 'retryAll.label', failedUploads)}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tCount(t, 'retryAll.actionLabel', failedUploads)}
+                onPress={retryAll}
+                style={styles.makePrivateAction}
+              >
+                <Text style={styles.makePrivateText}>{t('retryAll.action')}</Text>
+              </Pressable>
+              <Text style={text.caption}>
+                {retried?.failed === failedUploads
+                  ? tCount(t, 'retryAll.done', retried.queued)
+                  : t('retryAll.hint')}
+              </Text>
+            </Card>
+          ) : null}
           {cloud && accountStatus === 'signedOut' ? (
             <Text style={styles.hint}>{t('sync.signedOut')}</Text>
           ) : null}

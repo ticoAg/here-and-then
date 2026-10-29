@@ -208,6 +208,52 @@ export function changeStorage(
 export type { TransitionSummary };
 
 /**
+ * Splits photo ids by who may change them: `own` are photos without an owner or owned by
+ * `ownerId`, `foreign` belong to another account (the second account on the same phone). Photos
+ * that are deleted or unknown are in neither. With `ownerId = null` (signed out) only photos
+ * without an owner are `own`. The sync engine never pushes a foreign photo, so a Cloud change
+ * queued for one would never run.
+ */
+export function splitByOwner(
+  db: SyncSqliteDb,
+  ids: readonly string[],
+  ownerId: string | null,
+): { own: string[]; foreign: string[] } {
+  const rows = new Map<string, string | null>();
+  for (const chunk of chunked(ids, SQL_IN_CHUNK)) {
+    for (const r of db
+      .select({ id: c.id, ownerId: c.ownerId })
+      .from(c)
+      .where(and(isNull(c.deletedAt), inArray(c.id, chunk)))
+      .all()) {
+      rows.set(r.id, r.ownerId);
+    }
+  }
+  const own: string[] = [];
+  const foreign: string[] = [];
+  for (const id of ids) {
+    if (!rows.has(id)) continue;
+    const owner = rows.get(id) ?? null;
+    (owner === null || owner === ownerId ? own : foreign).push(id);
+  }
+  return { own, foreign };
+}
+
+/**
+ * `changeStorage` for the photos `ownerId` may change (`splitByOwner`). Photos of another account
+ * are left as they are; `foreign` says how many (tell the user). `plan.summary.total` counts only
+ * the photos that were planned.
+ */
+export function changeOwnStorage(
+  db: SyncSqliteDb,
+  args: Parameters<typeof changeStorage>[1] & { ownerId: string | null },
+): { plan: StoragePlan; foreign: number } {
+  const { ownerId, ids, ...rest } = args;
+  const { own, foreign } = splitByOwner(db, ids, ownerId);
+  return { plan: changeStorage(db, { ...rest, ids: own }), foreign: foreign.length };
+}
+
+/**
  * First sign-in (decision 2): every local row without an owner now belongs to `ownerId`. Call it
  * inside a transaction, after sign-in. Rows with another owner are not touched. `localOnly`
  * photos get an owner too but are never pushed (the push query selects `storage_state <>
