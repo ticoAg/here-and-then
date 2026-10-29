@@ -5,6 +5,7 @@ export type {
   MapCameraTarget,
   MapEventMarker,
   MapPhoto,
+  MapPublicPhoto,
   MapRouteSegment,
   MapViewport,
   PhotoMapProps,

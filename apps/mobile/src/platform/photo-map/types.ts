@@ -15,6 +15,21 @@ export type MapPhoto = {
   source?: PhotoRef;
 };
 
+/**
+ * A public photo of the public layer (prototype 11): drawn as a square thumbnail loaded from a
+ * URL, not from the device. Domain data only.
+ */
+export type MapPublicPhoto = {
+  id: string;
+  /** WGS-84 degrees. An approximate location is passed as it is (the centre of its cell). */
+  lat: number;
+  lng: number;
+  /** Camera heading in degrees clockwise from north; null when unknown. */
+  headingDeg: number | null;
+  /** Thumbnail image URL (about 320 px on the long edge). */
+  thumbUrl: string;
+};
+
 /** WGS-84 box. `west > east` means it crosses the antimeridian. */
 export type MapBounds = { south: number; west: number; north: number; east: number };
 
@@ -68,6 +83,15 @@ export type PhotoMapProps = {
   photos: readonly MapPhoto[];
   /** A photo marker was tapped. */
   onSelectPhoto?: (id: string) => void;
+  /**
+   * Public photos, drawn as square thumbnails with the same heading fan, unknown-heading ring and
+   * clustering as `photos`, under them. Absent: no public layer (nothing is drawn or queried).
+   */
+  publicPhotos?: readonly MapPublicPhoto[];
+  /** The public photo to highlight; it is drawn above the others, even inside a cluster. */
+  selectedPublicId?: string | null;
+  /** A public photo marker was tapped. */
+  onSelectPublicPhoto?: (id: string) => void;
   initialViewport?: MapCamera;
   cameraTarget?: MapCameraTarget;
   /**

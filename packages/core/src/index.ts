@@ -16,6 +16,7 @@ export * from './poi-match';
 export * from './poi-search';
 export * from './privacy';
 export * from './public-api';
+export * from './public-map';
 export * from './public-rules';
 export * from './scan-diff';
 export * from './storage-transitions';
