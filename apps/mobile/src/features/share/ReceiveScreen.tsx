@@ -46,21 +46,24 @@ export function ReceiveScreen() {
     if (useReceiver.getState().phase === 'joined') void downloadShare();
   }, []);
 
-  // Leaving while files are coming asks first, and cancels.
-  const disablePrevention = usePreventRemove(receiverBusy(r.phase) && !allowLeave, ({ repeat }) => {
-    void confirmDialog({
-      title: t('receive.cancelTitle'),
-      message: t('receive.cancelMessage'),
-      confirmLabel: t('receive.cancelConfirm'),
-      cancelLabel: t('receive.keep'),
-      destructive: true,
-    }).then(async (yes) => {
-      if (!yes) return;
-      setAllowLeave(true);
-      await cancelReceiver();
-      repeat();
-    });
-  });
+  // Leaving while files are coming (or while the code check waits for an answer) asks first, and cancels.
+  const disablePrevention = usePreventRemove(
+    (receiverBusy(r.phase) || r.awaitingConfirm) && !allowLeave,
+    ({ repeat }) => {
+      void confirmDialog({
+        title: t('receive.cancelTitle'),
+        message: t('receive.cancelMessage'),
+        confirmLabel: t('receive.cancelConfirm'),
+        cancelLabel: t('receive.keep'),
+        destructive: true,
+      }).then(async (yes) => {
+        if (!yes) return;
+        setAllowLeave(true);
+        await cancelReceiver();
+        repeat();
+      });
+    },
+  );
 
   const leave = () => {
     setAllowLeave(true);
@@ -90,10 +93,12 @@ export function ReceiveScreen() {
     router.replace(routes.shareJoin('code'));
   };
 
-  const goHome = () => {
+  const goHome = async () => {
     // While files are coming, going back is caught by the prompt above.
     if (!receiverBusy(useReceiver.getState().phase)) {
       leave();
+      // Leaving without answering the code check leaves the session (the sender sees us go).
+      if (useReceiver.getState().awaitingConfirm) await rejectVerification();
       resetReceiver();
     }
     if (router.canGoBack()) router.back();
@@ -119,7 +124,7 @@ export function ReceiveScreen() {
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title={t('receive.title')} onBack={goHome} />
+      <ScreenHeader title={t('receive.title')} onBack={() => void goHome()} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Card style={styles.card}>
           <View style={styles.titleRow}>
