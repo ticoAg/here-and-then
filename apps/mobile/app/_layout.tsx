@@ -97,6 +97,14 @@ function AppShell() {
           <Stack.Screen name="permissions/batch" />
           <Stack.Screen name="publish" options={{ presentation: 'modal' }} />
           <Stack.Screen name="privacy-zones/[id]" />
+          {/* Blogs and public content (M4). See src/navigation/routes.ts for the owners. */}
+          <Stack.Screen name="blog/[id]/index" />
+          <Stack.Screen name="blog/[id]/publish" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="place/[provider]/[providerId]" />
+          <Stack.Screen name="public/blog/[id]" />
+          <Stack.Screen name="public/photo/[id]/index" />
+          <Stack.Screen name="public/photo/[id]/same-spot" />
+          <Stack.Screen name="public/user/[id]" />
         </Stack.Protected>
       </Stack>
     </>

@@ -1,3 +1,4 @@
+import { parsePlaceRef, type PlaceProvider } from '@hereandthen/core';
 import type { Bbox } from '@hereandthen/db';
 import type { Href } from 'expo-router';
 
@@ -30,6 +31,14 @@ import type { Href } from 'expo-router';
  * | `/permissions/batch`     | app/permissions/batch.tsx | permissions (#25)    | `requestId?`: preselected photos (selection-handoff) |
  * | `/publish` (modal)       | app/publish.tsx           | publish (#26)        | `requestId`: the photos (selection-handoff) |
  * | `/privacy-zones/[id]`    | app/privacy-zones/[id].tsx | publish (#26)       | `id`: privacy_zones.id, or `new`    |
+ * | `/blog/[id]`             | app/blog/[id]/index.tsx   | blog (#28)           | `id`: blogs.id, or `new` with `tripId` |
+ * | `/blog/[id]/publish` (modal) | app/blog/[id]/publish.tsx | blog (#28)       | `id`: blogs.id (26 发布确认)        |
+ * | `/me/s3`                 | app/(tabs)/me/s3.tsx      | blog (#28)           | none (S3 editor test tool)          |
+ * | `/place/[provider]/[providerId]` | app/place/[provider]/[providerId].tsx | place (#29) | `provider`, `providerId`, `lat?`, `lng?`, `name?` |
+ * | `/public/blog/[id]`      | app/public/blog/[id].tsx  | public blog (#30)    | `id`: the public blog id (22)       |
+ * | `/public/photo/[id]`     | app/public/photo/[id]/index.tsx | public photo (#32) | `id`: the public photo id (23)  |
+ * | `/public/photo/[id]/same-spot` | app/public/photo/[id]/same-spot.tsx | public photo (#32) | `id`: the base photo (25) |
+ * | `/public/user/[id]`      | app/public/user/[id].tsx  | public photo (#32)   | `id`: the photographer's user id (24) |
  *
  * The gallery's filter params come from the "view deleted" link on a source card in 我的:
  * - `sourceId`: `sources.id`. Only photos of this source.
@@ -59,6 +68,22 @@ import type { Href } from 'expo-router';
  *   reads it with `takeSelection(requestId)`. `/permissions/batch` without `requestId` starts
  *   with nothing selected.
  * - `/privacy-zones/[id]`: `id` is a zone id, or the word `new` to add one.
+ *
+ * M4 params (blogs and public content, docs/tech-stack.md 7.4):
+ * - `/blog/[id]`: `id` is a blog id, or the word `new` with `tripId` to make a blog for a trip
+ *   (`routes.blog(id)`, `routes.newBlog(tripId)`; read with `parseBlogParams`). `/blog/[id]/publish`
+ *   is the blog's own publish confirmation (26), a modal.
+ * - `/place/[provider]/[providerId]`: `provider` is `osm` or `custom`; `providerId` is the OSM id
+ *   (`node/123`, one URL segment: expo-router percent-encodes the slash) or the custom id.
+ *   `lat`, `lng`, `name` are optional hints for a first render before the server answers
+ *   (`parsePlaceParams`). Only `osm` places have a page; `routes.place(...)` takes a place that
+ *   `parsePlaceRef` of @hereandthen/core accepts.
+ * - `/public/*`: the id is the public id the API returns (`PublicBlogDto.blog.id`, `PublicPhotoDto.id`,
+ *   `PublicPhotographer.id`).
+ * - Planned places: "复制路线" on a public blog and "加入旅程计划" on a place page both end in
+ *   开始旅程 (`/trips/new`). The places are not put in the URL: `putPlannedPlaces(places)` of
+ *   `planned-places-handoff.ts` returns a `requestId`, passed as `plannedRequestId`
+ *   (`routes.newTrip({ plannedRequestId })`); the form reads it with `peekPlannedPlaces`.
  */
 
 const STATUSES = ['available', 'cloudOnly', 'missing', 'noAccess'] as const;
@@ -117,12 +142,15 @@ export type NewTripParams = {
   /** UTC milliseconds. */
   start?: number;
   end?: number;
+  /** Places to plan, from `putPlannedPlaces` (M4: copied route, place page). */
+  plannedRequestId?: string;
 };
 
 export function parseNewTripParams(raw: RawParams): {
   backfill: boolean;
   start: number | null;
   end: number | null;
+  plannedRequestId: string | null;
 } {
   const num = (v: string | string[] | undefined) => {
     const n = Number(first(v));
@@ -132,6 +160,7 @@ export function parseNewTripParams(raw: RawParams): {
     backfill: first(raw.mode) === 'backfill',
     start: num(raw.start),
     end: num(raw.end),
+    plannedRequestId: first(raw.plannedRequestId) || null,
   };
 }
 
@@ -223,6 +252,76 @@ export function parsePrivacyZoneParams(raw: RawParams): { zoneId: string | null 
   return { zoneId: !id || id === NEW_PRIVACY_ZONE ? null : id };
 }
 
+/** `new` in place of an id means "make a blog". */
+export const NEW_BLOG = 'new';
+
+/** The params of `/blog/[id]`: `blogId` is null for a new blog, which then needs `tripId`. */
+export function parseBlogParams(raw: RawParams): { blogId: string | null; tripId: string | null } {
+  const id = first(raw.id);
+  return { blogId: !id || id === NEW_BLOG ? null : id, tripId: first(raw.tripId) || null };
+}
+
+/** The params of `/blog/[id]/publish`. */
+export function parseBlogPublishParams(raw: RawParams): { blogId: string } {
+  return { blogId: first(raw.id) ?? '' };
+}
+
+export type PlaceParams = {
+  provider: PlaceProvider;
+  providerId: string;
+  /** A first guess of where the place is and what it is called, for the first render. */
+  lat?: number;
+  lng?: number;
+  name?: string;
+};
+
+/**
+ * The params of `/place/[provider]/[providerId]`: `place` is null when the provider or the id is
+ * not valid (`parsePlaceRef` of @hereandthen/core), `hint` is null unless `lat` and `lng` are
+ * both valid. A provider id that arrives still percent-encoded (`node%2F123`) is decoded first.
+ */
+export function parsePlaceParams(raw: RawParams): {
+  place: { provider: PlaceProvider; providerId: string } | null;
+  hint: { lat: number; lng: number; name: string | null } | null;
+} {
+  let providerId = first(raw.providerId);
+  if (providerId?.includes('%')) {
+    try {
+      providerId = decodeURIComponent(providerId);
+    } catch {
+      // keep it as it is: it will not be a valid id
+    }
+  }
+  const lat = Number(first(raw.lat));
+  const lng = Number(first(raw.lng));
+  const valid =
+    first(raw.lat) &&
+    first(raw.lng) &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180;
+  return {
+    place: parsePlaceRef(first(raw.provider), providerId),
+    hint: valid ? { lat, lng, name: first(raw.name) || null } : null,
+  };
+}
+
+/** The id of a public blog (22). */
+export function parsePublicBlogParams(raw: RawParams): { id: string } {
+  return { id: first(raw.id) ?? '' };
+}
+
+/** The id of a public photo (23) or the base photo of a same-spot comparison (25). */
+export function parsePublicPhotoParams(raw: RawParams): { id: string } {
+  return { id: first(raw.id) ?? '' };
+}
+
+/** The id of a photographer (24). */
+export function parsePublicUserParams(raw: RawParams): { id: string } {
+  return { id: first(raw.id) ?? '' };
+}
+
 const optional = (params: Record<string, string | number | undefined>) =>
   Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
 
@@ -250,7 +349,12 @@ export const routes = {
   trips: '/trips' as Href,
   newTrip: (params: NewTripParams = {}): Href => ({
     pathname: '/trips/new',
-    params: optional({ mode: params.mode, start: params.start, end: params.end }),
+    params: optional({
+      mode: params.mode,
+      start: params.start,
+      end: params.end,
+      plannedRequestId: params.plannedRequestId,
+    }),
   }),
   trip: (params: TripParams | string): Href => {
     const p = typeof params === 'string' ? { id: params } : params;
@@ -295,6 +399,36 @@ export const routes = {
     pathname: '/privacy-zones/[id]',
     params: { id: id ?? NEW_PRIVACY_ZONE },
   }),
+  /** The editor of a blog. */
+  blog: (id: string): Href => ({ pathname: '/blog/[id]', params: { id } }),
+  /** A new blog for a trip. */
+  newBlog: (tripId: string): Href => ({
+    pathname: '/blog/[id]',
+    params: { id: NEW_BLOG, tripId },
+  }),
+  /** 26 发布确认 of a blog (a modal). */
+  blogPublish: (id: string): Href => ({ pathname: '/blog/[id]/publish', params: { id } }),
+  /** 21 地点. */
+  place: (params: PlaceParams): Href => ({
+    pathname: '/place/[provider]/[providerId]',
+    params: {
+      provider: params.provider,
+      providerId: params.providerId,
+      ...optional({ lat: params.lat, lng: params.lng, name: params.name }),
+    },
+  }),
+  /** 22 他人的游记. */
+  publicBlog: (id: string): Href => ({ pathname: '/public/blog/[id]', params: { id } }),
+  /** 23 公开照片详情. */
+  publicPhoto: (id: string): Href => ({ pathname: '/public/photo/[id]', params: { id } }),
+  /** 24 拍摄者主页. */
+  publicUser: (id: string): Href => ({ pathname: '/public/user/[id]', params: { id } }),
+  /** 25 同机位对比. */
+  sameSpot: (photoId: string): Href => ({
+    pathname: '/public/photo/[id]/same-spot',
+    params: { id: photoId },
+  }),
+  benchmarkS3: '/me/s3' as Href,
   benchmarkS4: '/me/s4' as Href,
   benchmarkS5: '/me/s5' as Href,
   benchmarkS7: '/me/s7' as Href,
