@@ -238,7 +238,7 @@ describe('GET /public/photos/:id', () => {
         ['', '西湖'],
       ];
       for (const [header, name] of expected) {
-        const headers = header ? { 'Accept-Language': header } : {};
+        const headers: Record<string, string> = header ? { 'Accept-Language': header } : {};
         expect((await detail('p1', headers)).body.place?.name, `photo ${header}`).toBe(name);
         const page = await getJson<PublicPlaceDto>('/public/places/osm/node%2F777', headers);
         expect(page.body.place.name, `place ${header}`).toBe(name);
