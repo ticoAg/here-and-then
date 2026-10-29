@@ -28,6 +28,9 @@ class ReceiverRuntime(
   private var joined: WifiJoiner.Joined? = null
   private var busy = false
 
+  /** The sender's hotspot went away: whatever the call that was running then reports, it is `network_lost`, not a cancel. */
+  @Volatile private var networkLost = false
+
   /** The same receiver keeps the same client id for a session, so it can come back while the sender still remembers it. */
   private val clientIds = ConcurrentHashMap<String, String>()
 
@@ -47,6 +50,7 @@ class ReceiverRuntime(
   /** `joinWithQr`: decodes the payload (again), joins the hotspot if there is one, and announces to the sender. */
   fun joinWithQr(text: String): Map<String, Any?> {
     val cancel = begin()
+    networkLost = false
     emit(mapOf("type" to "state", "role" to "receiver", "state" to "starting"))
     try {
       val payload = when (val decoded = P2p.decodeQrPayload(text)) {
@@ -60,6 +64,7 @@ class ReceiverRuntime(
         }
         emit(mapOf("type" to "joinPhase", "phase" to "connectingWifi"))
         val result = joiner.join(payload.ssid!!, payload.passphrase!!, P2p.WIFI_JOIN_TIMEOUT_MS, cancel) {
+          networkLost = true
           emit(mapOf("type" to "error", "code" to "network_lost", "message" to "The sender's hotspot went away", "fatal" to true))
           cancelRunning()
         }
@@ -84,8 +89,9 @@ class ReceiverRuntime(
       emit(mapOf("type" to "state", "role" to "receiver", "state" to "connected"))
       return result.toMap()
     } catch (e: Throwable) {
-      fail(e)
-      throw e
+      val actual = lostAware(e)
+      fail(actual)
+      throw actual
     } finally {
       finishCall()
     }
@@ -94,6 +100,7 @@ class ReceiverRuntime(
   /** `joinWithCode`: NSD discovery, the pairing handshake with the sender's approval, then the same join. */
   fun joinWithCode(input: String): Map<String, Any?> {
     val cancel = begin()
+    networkLost = false
     emit(mapOf("type" to "state", "role" to "receiver", "state" to "starting"))
     try {
       val code = P2p.normalizeSessionCode(input) ?: throw P2pError("invalid_payload", "The code is 8 digits")
@@ -113,8 +120,9 @@ class ReceiverRuntime(
       emit(mapOf("type" to "state", "role" to "receiver", "state" to "connected"))
       return result.toMap()
     } catch (e: Throwable) {
-      fail(e)
-      throw e
+      val actual = lostAware(e)
+      fail(actual)
+      throw actual
     } finally {
       finishCall()
     }
@@ -131,8 +139,9 @@ class ReceiverRuntime(
       release()
       return summary.toMap()
     } catch (e: Throwable) {
-      fail(e)
-      throw e
+      val actual = lostAware(e)
+      fail(actual)
+      throw actual
     } finally {
       finishCall()
       cancel.cancel()
@@ -157,6 +166,10 @@ class ReceiverRuntime(
     cancel.onCancel { http.closeAll() }
     return http
   }
+
+  /** A call that the loss of the network cut short reports the loss, not the cancel that cleaned up after it. */
+  private fun lostAware(e: Throwable): Throwable =
+    if (networkLost && e is P2pError && e.code == "cancelled") P2pError("network_lost", "The sender's hotspot went away", e) else e
 
   /** A failed or cancelled call: report `ended`, free the network. */
   private fun fail(e: Throwable) {

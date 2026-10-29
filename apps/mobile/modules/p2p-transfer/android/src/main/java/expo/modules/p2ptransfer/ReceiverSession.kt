@@ -42,6 +42,10 @@ class ReceiverSession(
   private val emit: (Map<String, Any?>) -> Unit,
   private val sleep: (Long) -> Unit = { Thread.sleep(it) },
   private val clock: () -> Long = System::currentTimeMillis,
+  /** Free bytes where the files go. */
+  private val freeSpace: (File) -> Long = { it.usableSpace },
+  private val maxSessionBytes: Long = P2p.MAX_SESSION_BYTES,
+  private val diskMarginBytes: Long = P2p.DISK_MARGIN_BYTES,
 ) {
   private val authHeader = "Bearer " + P2pCrypto.deriveAuthToken(sessionId, key)
   private val metaKey = P2pCrypto.deriveMetaKey(sessionId, key)
@@ -167,6 +171,9 @@ class ReceiverSession(
   fun download(destDir: File, skip: Set<String>): DownloadSummary {
     if (!destDir.isDirectory && !destDir.mkdirs()) throw P2pError("internal", "Cannot create the destination folder")
     emit(mapOf("type" to "state", "role" to "receiver", "state" to "transferring"))
+    // What this session may take: the absolute cap, and the free space less a margin (what is stored already is not counted).
+    val budget = minOf(maxSessionBytes, freeSpace(destDir) - diskMarginBytes)
+    var planned = 0L
     var next = 0
     while (true) {
       checkCancelled()
@@ -174,6 +181,9 @@ class ReceiverSession(
       val page = ManifestPage.parse(raw) ?: throw P2pError("invalid_payload", "Malformed manifest page")
       if (page.sessionId != sessionId || page.from != next) throw P2pError("invalid_payload", "Unexpected manifest page")
       itemsTotal = page.total
+      // A page that would take the session past what the phone can hold is refused before any of its files is fetched.
+      planned += page.items.filter { it.id !in skip }.sumOf { it.bytes }
+      if (planned > budget) throw P2pError("disk_full", "The photos need $planned bytes; this session may take $budget")
       for (item in page.items) {
         if (item.id in skip) {
           itemsDone++
@@ -213,6 +223,9 @@ class ReceiverSession(
   private fun transfer(item: ManifestItem, destDir: File) {
     val finalFile = File(destDir, P2p.receivedFileName(item.id, item.mime))
     val part = File(destDir, finalFile.name + ".part")
+    if (!(finalFile.isFile && finalFile.length() == item.bytes) && freeSpace(destDir) - diskMarginBytes < item.bytes - (if (part.isFile) part.length() else 0L)) {
+      throw P2pError("disk_full", "Not enough room for ${item.id}")
+    }
     var last: P2pError? = null
     for (attempt in 1..P2p.FILE_ATTEMPTS) {
       checkCancelled()
@@ -228,7 +241,9 @@ class ReceiverSession(
         bytesReceived += item.bytes
         pendingAcks.add(item.id)
         val event = LinkedHashMap<String, Any?>(item.toJson())
-        emit(mapOf("type" to "fileReceived", "item" to event, "uri" to "file://" + finalFile.absolutePath))
+        // `name` is the file's name inside the destination folder: JavaScript derives the stored path from it
+        // (the `uri` may spell the app's folder differently from the document directory it knows).
+        emit(mapOf("type" to "fileReceived", "item" to event, "uri" to "file://" + finalFile.absolutePath, "name" to finalFile.name))
         progress(force = true)
         return
       } catch (e: P2pError) {

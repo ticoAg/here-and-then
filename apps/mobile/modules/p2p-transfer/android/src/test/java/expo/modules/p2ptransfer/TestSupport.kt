@@ -153,7 +153,10 @@ class Harness(
     key: ByteArray = Vectors.keyBytes,
     sessionId: String = Vectors.SID,
     http: Http.Client = client(),
-  ) = ReceiverSession(sessionId, key, "lan", http, clientId, "Bob", { destEvents.add(it) }, sleep = {})
+    /** Free bytes the receiver sees (a terabyte unless a test is about room). */
+    freeSpace: Long = 1L shl 40,
+    maxSessionBytes: Long = P2p.MAX_SESSION_BYTES,
+  ) = ReceiverSession(sessionId, key, "lan", http, clientId, "Bob", { destEvents.add(it) }, sleep = {}, freeSpace = { freeSpace }, maxSessionBytes = maxSessionBytes)
 
   fun close() {
     server.stop()

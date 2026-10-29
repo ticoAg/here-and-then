@@ -454,4 +454,41 @@ class HardeningTest {
     ack(emptyList(), listOf("p1"))
     assertEquals(404, fileStatus())
   }
+
+  // ---- 12: a session cannot take more than the phone can hold --------------------------------
+
+  @Test fun aManifestBeyondTheRoomOnThePhoneIsRefusedBeforeAnyFileIsFetched() {
+    val h = harness(photos("p1" to 6_000, "p2" to 6_000))
+    offer(h, listOf("p1", "p2"))
+    val receiver = h.receiver(freeSpace = P2p.DISK_MARGIN_BYTES + 10_000)
+    receiver.join()
+    assertEquals("disk_full", assertThrows(P2pError::class.java) { receiver.download(dest(), emptySet()) }.code)
+    assertEquals(0, h.requests.count { it.path.startsWith("/files/") })
+  }
+
+  @Test fun theAbsoluteCapAppliesWhateverTheFreeSpace() {
+    val h = harness(photos("p1" to 6_000, "p2" to 6_000))
+    offer(h, listOf("p1", "p2"))
+    val receiver = h.receiver(maxSessionBytes = 10_000)
+    receiver.join()
+    assertEquals("disk_full", assertThrows(P2pError::class.java) { receiver.download(dest(), emptySet()) }.code)
+    assertEquals(0, h.requests.count { it.path.startsWith("/files/") })
+  }
+
+  @Test fun filesStoredEarlierDoNotCountAgainstTheRoom() {
+    val h = harness(photos("p1" to 6_000, "p2" to 6_000))
+    offer(h, listOf("p1", "p2"))
+    val receiver = h.receiver(maxSessionBytes = 10_000)
+    receiver.join()
+    val summary = receiver.download(dest(), setOf("p1"))
+    assertEquals(1, summary.received)
+  }
+
+  @Test fun aSessionWithinTheLimitsIsTakenInFull() {
+    val h = harness(photos("p1" to 6_000, "p2" to 6_000))
+    offer(h, listOf("p1", "p2"))
+    val receiver = h.receiver(freeSpace = P2p.DISK_MARGIN_BYTES + 12_000, maxSessionBytes = 12_000)
+    receiver.join()
+    assertEquals(2, receiver.download(dest(), emptySet()).received)
+  }
 }

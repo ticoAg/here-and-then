@@ -23,6 +23,12 @@ object P2p {
 
   const val MAX_ITEMS = 2000
   const val MAX_ITEM_BYTES = 200L * 1024 * 1024
+
+  /** The most a receiver agrees to take in one session, however much room it has. */
+  const val MAX_SESSION_BYTES = 8L * 1024 * 1024 * 1024
+
+  /** Room the receiver leaves free on the phone when it takes a session. */
+  const val DISK_MARGIN_BYTES = 256L * 1024 * 1024
   const val MANIFEST_PAGE_ITEMS = 50
   const val ITEM_NAME_MAX = 128
   const val LONG_EDGE_PX = 2048
