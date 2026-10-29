@@ -1,0 +1,193 @@
+{
+  "back": "戻る",
+  "state": {
+    "loading": "読み込み中…",
+    "retry": "再試行",
+    "backToMap": "地図に戻る",
+    "photoGone": {
+      "title": "この写真は公開されていません",
+      "body": "撮影者が公開を取り消したか、公開範囲を変更した可能性があります。"
+    },
+    "userGone": {
+      "title": "この撮影者が見つかりません",
+      "body": "このプロフィールはもう存在しません。"
+    },
+    "error": {
+      "notConfigured": "サーバーが設定されていないため、公開写真は利用できません。",
+      "offline": "サーバーに接続できません。接続を確認してください。",
+      "timeout": "リクエストがタイムアウトしました。",
+      "server": "サーバーが今は応答できません。",
+      "badResponse": "サーバーの応答をアプリが読み取れませんでした。",
+      "unauthorized": "ログインの有効期限が切れました。もう一度ログインしてください。"
+    }
+  },
+  "photo": {
+    "hero": {
+      "label": "{{name}} さんの公開写真",
+      "expand": "拡大して見る",
+      "close": "閉じる"
+    },
+    "onSite": "現地",
+    "title": {
+      "byName": "{{name}} さんの写真",
+      "subOnSite": "現地で撮影",
+      "subPlain": "公開写真"
+    },
+    "photographer": {
+      "caption": "撮影者 · 公開写真 {{n}} 枚",
+      "captionOne": "撮影者 · 公開写真 {{n}} 枚",
+      "captionBare": "撮影者",
+      "open": "撮影者 {{name}} さんのプロフィールを開く"
+    },
+    "follow": {
+      "follow": "フォロー",
+      "following": "フォロー中",
+      "failedTitle": "フォローを更新できませんでした",
+      "failed": "接続を確認して、もう一度お試しください。"
+    },
+    "info": {
+      "title": "撮影情報",
+      "date": "撮影日",
+      "dateUnknown": "不明",
+      "dateMinute": "分まで",
+      "dateDay": "日付のみ",
+      "heading": "向き",
+      "headingUnknown": "向き不明",
+      "headingLabel": "{{name}}向き、{{deg}} 度",
+      "headingUnknownLabel": "向きは公開されていません"
+    },
+    "location": {
+      "title": "撮影場所",
+      "exact": "正確な位置",
+      "approx": "位置をぼかしています",
+      "approxCircle": "約 500 m",
+      "mapLabel": "写真の撮影場所の地図"
+    },
+    "place": {
+      "caption": "ここで撮影 · この場所の現地写真をもっと見る",
+      "open": "場所 {{name}} を開く"
+    },
+    "device": {
+      "title": "機種と撮影設定",
+      "hidden": "撮影者は機種と撮影設定を公開していません",
+      "device": "機種",
+      "focal": "焦点距離"
+    },
+    "blogs": {
+      "title": "掲載されている旅行記",
+      "open": "旅行記 {{title}} を開く"
+    },
+    "compare": {
+      "label": "同じ場所で比べる",
+      "labelCount": "同じ場所で比べる · {{n}}",
+      "approx": "同じ場所での比較には、撮影者が正確な位置を公開している必要があります。",
+      "noHeading": "同じ場所での比較には、撮影者が撮影方向を公開している必要があります。",
+      "both": "同じ場所での比較には、撮影者が正確な位置と撮影方向を公開している必要があります。"
+    },
+    "share": {
+      "label": "共有",
+      "message": "{{name}} さんが「Here & Then」で公開した写真",
+      "failed": "今は共有できません。"
+    }
+  },
+  "user": {
+    "share": "プロフィールを共有",
+    "shareMessage": "「Here & Then」の {{name}} さん",
+    "stats": {
+      "photos": "公開写真",
+      "blogs": "旅行記",
+      "followers": "フォロワー"
+    },
+    "tabs": {
+      "label": "コンテンツの種類",
+      "photos": "写真",
+      "blogs": "旅行記"
+    },
+    "photosHint": "撮影日時順 · 撮影者が公開した写真のみ",
+    "shown": "{{total}} 枚中 {{shown}} 枚を表示",
+    "loadMore": "もっと見る",
+    "loadingMore": "読み込み中…",
+    "tile": "公開写真 {{date}}",
+    "tileOnSite": "公開写真 {{date}}、現地",
+    "tileNoDate": "公開写真",
+    "empty": {
+      "photosTitle": "公開された写真はまだありません",
+      "photosBody": "{{name}} さんはまだ写真を公開していません。",
+      "blogsTitle": "公開された旅行記はまだありません",
+      "blogsBody": "{{name}} さんが旅行記を公開すると、ここに表示されます。まずは撮った写真を見てみましょう。",
+      "viewPhotos": "写真を見る"
+    },
+    "blog": {
+      "days": "{{n}} 日",
+      "daysOne": "{{n}} 日",
+      "stops": "{{n}} か所",
+      "stopsOne": "{{n}} か所",
+      "latest": "最新の旅行記 {{n}} 件を表示",
+      "noCover": "カバー写真のない旅行記"
+    }
+  },
+  "same": {
+    "title": "同じ場所で比べる",
+    "rule": "{{radius}} m 以内 · 向きの差 {{tolerance}}° 以内",
+    "eligibility": "正確な位置と撮影方向が公開されている写真だけが比較の対象です。",
+    "unavailable": {
+      "title": "この写真は比較できません",
+      "approx": "撮影者は大まかな位置（約 500 m）しか公開していません。",
+      "noHeading": "撮影者は撮影方向を公開していません。",
+      "both": "撮影者は正確な位置も撮影方向も公開していません。"
+    },
+    "compare": {
+      "title": "比較",
+      "mode": "比較の方法",
+      "slide": "スライド",
+      "side": "並べて表示",
+      "drag": "ドラッグして比較",
+      "dragHint": "上下にスワイプして境界線を動かします",
+      "thisPhoto": "この写真",
+      "otherLabel": "{{date}} の写真",
+      "thisLabel": "この写真 {{date}}",
+      "view": "写真を見る",
+      "details": "{{label}} · 向き {{deg}}° · 差 {{diff}}° · {{dist}} m"
+    },
+    "filters": {
+      "seasonLabel": "季節",
+      "seasonSame": "同じ季節",
+      "seasonAll": "すべて",
+      "slotLabel": "時間帯",
+      "slotAll": "すべての時間帯",
+      "count": "同じ場所の写真 {{n}} 枚 · この写真: {{label}} · {{deg}}°",
+      "countOne": "同じ場所の写真 {{n}} 枚 · この写真: {{label}} · {{deg}}°",
+      "countPlain": "同じ場所の写真 {{n}} 枚",
+      "countPlainOne": "同じ場所の写真 {{n}} 枚",
+      "seasonOnly": " · 同じ季節のみ",
+      "slotNote": "日付のみ公開の写真には時間帯がないため、時間帯を選ぶと表示されません。"
+    },
+    "strip": {
+      "label": "同じ場所の写真",
+      "item": "{{name}} さんの写真、{{date}}、{{label}}"
+    },
+    "empty": {
+      "pending": "まだありません",
+      "baseLabel": "この写真",
+      "noneTitle": "この場所の他の写真はまだありません",
+      "noneBody": "{{radius}} m 以内、向きの差 {{tolerance}}° 以内の公開写真が撮られると、ここに表示されます。",
+      "noneAction": "公開地図で周辺を見る",
+      "filteredTitle": "条件に合う写真がありません",
+      "filteredBody": "別の季節や時間帯を試してください。同じ場所の他の写真は別の時期に撮られたのかもしれません。",
+      "filteredAction": "すべての季節と時間帯を表示"
+    }
+  },
+  "season": {
+    "spring": "春",
+    "summer": "夏",
+    "autumn": "秋",
+    "winter": "冬"
+  },
+  "slot": {
+    "dawn": "早朝",
+    "day": "昼",
+    "sunset": "夕暮れ",
+    "night": "夜"
+  },
+  "noDate": "日付なし"
+}

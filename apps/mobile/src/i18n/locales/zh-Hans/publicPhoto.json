@@ -1,0 +1,193 @@
+{
+  "back": "返回",
+  "state": {
+    "loading": "正在加载…",
+    "retry": "重试",
+    "backToMap": "返回地图",
+    "photoGone": {
+      "title": "这张照片已不再公开",
+      "body": "拍摄者可能已撤回照片，或改了可见范围。"
+    },
+    "userGone": {
+      "title": "找不到这位拍摄者",
+      "body": "这个主页已经不存在。"
+    },
+    "error": {
+      "notConfigured": "没有配置服务器，公开照片不可用。",
+      "offline": "无法连接服务器，请检查网络。",
+      "timeout": "请求超时。",
+      "server": "服务器暂时无法回答。",
+      "badResponse": "服务器的回复无法识别。",
+      "unauthorized": "登录已过期，请重新登录。"
+    }
+  },
+  "photo": {
+    "hero": {
+      "label": "{{name}} 的公开照片",
+      "expand": "查看大图",
+      "close": "关闭"
+    },
+    "onSite": "实地",
+    "title": {
+      "byName": "{{name}} 的照片",
+      "subOnSite": "在现场拍摄",
+      "subPlain": "公开照片"
+    },
+    "photographer": {
+      "caption": "拍摄者 · {{n}} 张公开照片",
+      "captionOne": "拍摄者 · {{n}} 张公开照片",
+      "captionBare": "拍摄者",
+      "open": "查看拍摄者 {{name}} 的主页"
+    },
+    "follow": {
+      "follow": "关注",
+      "following": "已关注",
+      "failedTitle": "无法更新关注",
+      "failed": "请检查网络后再试。"
+    },
+    "info": {
+      "title": "拍摄信息",
+      "date": "拍摄日期",
+      "dateUnknown": "未知",
+      "dateMinute": "到分钟",
+      "dateDay": "仅日期",
+      "heading": "朝向",
+      "headingUnknown": "方向未知",
+      "headingLabel": "朝向{{name}}，{{deg}} 度",
+      "headingUnknownLabel": "拍摄者没有公开朝向"
+    },
+    "location": {
+      "title": "拍摄位置",
+      "exact": "精确位置",
+      "approx": "位置已模糊",
+      "approxCircle": "约 500 m",
+      "mapLabel": "照片拍摄位置的地图"
+    },
+    "place": {
+      "caption": "在这里拍摄 · 查看地点的更多实地照片",
+      "open": "打开地点 {{name}}"
+    },
+    "device": {
+      "title": "设备与拍摄参数",
+      "hidden": "拍摄者没有公开设备与拍摄参数",
+      "device": "设备",
+      "focal": "焦距"
+    },
+    "blogs": {
+      "title": "出现在游记中",
+      "open": "打开游记 {{title}}"
+    },
+    "compare": {
+      "label": "同机位对比",
+      "labelCount": "同机位对比 · {{n}}",
+      "approx": "同机位对比需要拍摄者公开精确位置。",
+      "noHeading": "同机位对比需要拍摄者公开拍摄朝向。",
+      "both": "同机位对比需要拍摄者公开精确位置和拍摄朝向。"
+    },
+    "share": {
+      "label": "分享",
+      "message": "{{name}} 在「Here & Then」公开的一张照片",
+      "failed": "暂时无法分享。"
+    }
+  },
+  "user": {
+    "share": "分享主页",
+    "shareMessage": "{{name}} 在「Here & Then」",
+    "stats": {
+      "photos": "公开照片",
+      "blogs": "游记",
+      "followers": "关注者"
+    },
+    "tabs": {
+      "label": "内容类型",
+      "photos": "照片",
+      "blogs": "游记"
+    },
+    "photosHint": "按拍摄时间 · 只列出拍摄者公开的照片",
+    "shown": "已显示 {{shown}} / {{total}} 张",
+    "loadMore": "加载更多",
+    "loadingMore": "正在加载…",
+    "tile": "公开照片 {{date}}",
+    "tileOnSite": "公开照片 {{date}}，实地",
+    "tileNoDate": "公开照片",
+    "empty": {
+      "photosTitle": "还没有公开的照片",
+      "photosBody": "{{name}} 还没有公开任何照片。",
+      "blogsTitle": "还没有公开的游记",
+      "blogsBody": "{{name}} 公开游记后，会出现在这里。先去看看 TA 拍的照片吧。",
+      "viewPhotos": "查看照片"
+    },
+    "blog": {
+      "days": "{{n}} 天",
+      "daysOne": "{{n}} 天",
+      "stops": "{{n}} 站",
+      "stopsOne": "{{n}} 站",
+      "latest": "显示最近的 {{n}} 篇游记",
+      "noCover": "没有封面照片的游记"
+    }
+  },
+  "same": {
+    "title": "同机位对比",
+    "rule": "{{radius}} m 内 · 朝向相差 {{tolerance}}° 以内",
+    "eligibility": "只有公开了精确位置和拍摄朝向的照片才会参与对比。",
+    "unavailable": {
+      "title": "这张照片无法对比",
+      "approx": "拍摄者只公开了大致位置（约 500 m）。",
+      "noHeading": "拍摄者没有公开拍摄朝向。",
+      "both": "拍摄者既没有公开精确位置，也没有公开拍摄朝向。"
+    },
+    "compare": {
+      "title": "对比",
+      "mode": "对比方式",
+      "slide": "滑动",
+      "side": "并排",
+      "drag": "拖动对比",
+      "dragHint": "上下滑动可移动分隔线",
+      "thisPhoto": "这张",
+      "otherLabel": "{{date}} 的照片",
+      "thisLabel": "这张 {{date}}",
+      "view": "查看照片",
+      "details": "{{label}} · 朝向 {{deg}}° · 相差 {{diff}}° · {{dist}} m"
+    },
+    "filters": {
+      "seasonLabel": "季节范围",
+      "seasonSame": "同一季节",
+      "seasonAll": "全部",
+      "slotLabel": "时段",
+      "slotAll": "全部时段",
+      "count": "共 {{n}} 张同机位照片 · 这张拍于 {{label}} · {{deg}}°",
+      "countOne": "共 {{n}} 张同机位照片 · 这张拍于 {{label}} · {{deg}}°",
+      "countPlain": "共 {{n}} 张同机位照片",
+      "countPlainOne": "共 {{n}} 张同机位照片",
+      "seasonOnly": " · 仅同一季节",
+      "slotNote": "只公开了日期的照片没有时段，选了时段后不会显示。"
+    },
+    "strip": {
+      "label": "同机位照片",
+      "item": "{{name}} 的照片，{{date}}，{{label}}"
+    },
+    "empty": {
+      "pending": "暂无",
+      "baseLabel": "这张照片",
+      "noneTitle": "这个机位还没有其他照片",
+      "noneBody": "{{radius}} m 内、朝向相差 {{tolerance}}° 以内的公开照片，会在有人拍到后出现在这里。",
+      "noneAction": "在公开地图中看看附近",
+      "filteredTitle": "没有符合筛选的照片",
+      "filteredBody": "换一个季节或时段试试，同机位的其他照片可能在别的时候拍的。",
+      "filteredAction": "查看全部季节和时段"
+    }
+  },
+  "season": {
+    "spring": "春",
+    "summer": "夏",
+    "autumn": "秋",
+    "winter": "冬"
+  },
+  "slot": {
+    "dawn": "清晨",
+    "day": "白天",
+    "sunset": "日落",
+    "night": "夜晚"
+  },
+  "noDate": "无日期"
+}
