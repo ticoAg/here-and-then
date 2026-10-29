@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 
 import type { AuthVariables } from './auth/session';
 import { poi, type PoiBindings } from './poi/routes';
+import { publicRoutes } from './public/routes';
 
 export type { AuthUser, AuthVariables } from './auth/session';
 
@@ -45,5 +46,8 @@ app.get('/health', (c) => c.json({ status: 'ok', environment: c.env.ENVIRONMENT 
 
 // POI proxy for the app (Photon behind a KV cache and a rate limit): docs/tech-stack.md 3.4.
 app.route('/poi', poi);
+
+// Public map: photo listing and images, no login (docs/tech-stack.md 7.3).
+app.route('/public', publicRoutes);
 
 export default app;
