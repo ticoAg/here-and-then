@@ -4,6 +4,8 @@
 //           missing 404 | boom 500 | notjson 200 with a body that is not JSON
 //   places  osm/node%2F123 normal (the query string it got is echoed in `subtitle`)
 //           node%2F999 hostile text | node%2F404 404 | node%2F500 500
+//           node%2F777 not cached: 404, but with a lat / lng / name hint it renders the hint
+//           node%2F778 cached without a name
 import { blogDto, placeDto, XSS } from './fixtures.ts';
 
 const json = (body: unknown, status = 200) =>
@@ -56,6 +58,15 @@ function placeAnswer(providerId: string, search: string, acceptLanguage: string 
       return json(placeDto(echo, { name: `${XSS}"'`, photos: [] }));
     case 'node%2F500':
       return json({ error: 'internal' }, 500);
+    case 'node%2F777': {
+      // What the real API does for a place it has no row for: only a hint makes a page.
+      const hint = new URLSearchParams(search).get('name');
+      return hint === null
+        ? json({ error: 'not_found' }, 404)
+        : json(placeDto(echo, { name: hint }));
+    }
+    case 'node%2F778':
+      return json(placeDto(echo, { name: '' }));
     default:
       return json({ error: 'not_found' }, 404);
   }

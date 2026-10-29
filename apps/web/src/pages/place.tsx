@@ -27,7 +27,7 @@ export type PlacePageProps = {
   lang: WebLang;
   s: Strings;
   dto: PublicPlaceDto;
-  /** The filter and hint the visitor asked for, as forwarded to the API. */
+  /** The filter and page the visitor asked for, as forwarded to the API (never a name hint). */
   query: PublicPlaceQuery;
   imageOrigin: string | null;
   baseUrl?: string;
@@ -43,7 +43,6 @@ export function placeFilterHref(
     range: change.range ?? query.range,
     slot: change.slot === undefined ? query.slot : change.slot,
   };
-  if (query.hint) next.hint = query.hint;
   if (query.limit !== undefined) next.limit = query.limit;
   if (change.cursor) next.cursor = change.cursor;
   return `${webPlacePath(place.provider, place.providerId)}?${publicPlaceQueryString(next)}`;
@@ -83,7 +82,9 @@ function PhotoCell(props: { photo: PublicPhotoDto; src: string | null; lang: Web
 
 export function PlacePage(props: PlacePageProps) {
   const { lang, s, dto, query, imageOrigin, baseUrl } = props;
-  const { place, counts } = dto;
+  const { counts } = dto;
+  // A cached place can have no usable name; the page never invents one.
+  const place = { ...dto.place, name: dto.place.name || s.unnamedPlace };
   const ref = { provider: place.provider, providerId: place.providerId };
   const headings = dto.headings;
   const dominant = headings.dominant

@@ -45,6 +45,7 @@ export type Strings = {
   statStops: string;
   statPhotos: string;
   // place
+  unnamedPlace: string;
   placeDescription: (name: string, photos: number, photographers: number) => string;
   statOnSitePhotos: string;
   statPhotographers: string;
@@ -92,6 +93,7 @@ const STRINGS: Record<WebLang, Strings> = {
     statDistance: 'km',
     statStops: 'Stops',
     statPhotos: 'Photos',
+    unnamedPlace: 'Unnamed place',
     placeDescription: (name, photos, photographers) =>
       `${name}: ${photos} on-site photos from ${photographers} photographers`,
     statOnSitePhotos: 'On-site photos',
@@ -145,6 +147,7 @@ const STRINGS: Record<WebLang, Strings> = {
     statDistance: '公里',
     statStops: '站',
     statPhotos: '照片',
+    unnamedPlace: '未命名地点',
     placeDescription: (name, photos, photographers) =>
       `${name}：${photographers} 位拍摄者的 ${photos} 张实地照片`,
     statOnSitePhotos: '实地照片',
@@ -189,6 +192,7 @@ const STRINGS: Record<WebLang, Strings> = {
     statDistance: 'km',
     statStops: '立ち寄り',
     statPhotos: '写真',
+    unnamedPlace: '名称未設定の場所',
     placeDescription: (name, photos, photographers) =>
       `${name}：${photographers} 人の撮影者による現地写真 ${photos} 枚`,
     statOnSitePhotos: '現地写真',
