@@ -1,0 +1,129 @@
+{
+  "unnamed": "未命名地点",
+  "share": "分享地点",
+  "favorite": {
+    "add": "收藏地点",
+    "remove": "取消收藏",
+    "failed": "没能更新收藏，请重试。"
+  },
+  "stats": {
+    "photos": "实地照片",
+    "photographers": "位拍摄者",
+    "latest": "最近一张"
+  },
+  "ago": {
+    "now": "刚刚",
+    "minuteOne": "{{n}} 分钟前",
+    "minute": "{{n}} 分钟前",
+    "hourOne": "{{n}} 小时前",
+    "hour": "{{n}} 小时前",
+    "dayOne": "{{n}} 天前",
+    "day": "{{n}} 天前"
+  },
+  "heading": {
+    "label": "拍摄朝向分布",
+    "most": "多数照片朝{{sector}}拍",
+    "spread": "朝{{sector}}拍的最多",
+    "none": "这些照片都没有公开拍摄朝向"
+  },
+  "sector": {
+    "N": "北",
+    "NE": "东北",
+    "E": "东",
+    "SE": "东南",
+    "S": "南",
+    "SW": "西南",
+    "W": "西",
+    "NW": "西北"
+  },
+  "range": {
+    "label": "时间范围",
+    "recent30d": "最近 30 天",
+    "season": "同一季节",
+    "all": "全部"
+  },
+  "slot": {
+    "label": "时段",
+    "all": "全部时段",
+    "dawn": "清晨",
+    "day": "白天",
+    "sunset": "日落",
+    "night": "夜晚"
+  },
+  "count": "共 {{formatted}} 张 · 只显示 GPS 和时间都吻合的实地照片",
+  "countOne": "共 {{formatted}} 张 · 只显示 GPS 和时间都吻合的实地照片",
+  "loadingPhotos": "正在加载照片…",
+  "slotNote": "只公开了日期的照片没有拍摄时刻，选择时段后不会出现。",
+  "photo": {
+    "onSite": "实地",
+    "label": "{{name}} 拍摄的实地照片，{{date}}，{{heading}}",
+    "noDate": "日期未知",
+    "unknownHeading": "方向未知"
+  },
+  "empty": {
+    "title": "这里还没有实地照片",
+    "body": "公开的、GPS 和拍摄时间都吻合的照片会出现在这里。",
+    "filtered": "这个筛选下没有实地照片",
+    "filteredBody": "换一个时间范围或时段试试。"
+  },
+  "showMore": "显示更多照片",
+  "routes": {
+    "title": "经过这里的路线",
+    "stopsOne": "{{n}} 站",
+    "stops": "{{n}} 站"
+  },
+  "nearby": {
+    "title": "附近",
+    "photos": "实地照片",
+    "label": "{{name}}，实地照片 {{n}} 张，{{distance}}"
+  },
+  "distance": {
+    "m": "{{value}} m",
+    "km": "{{value}} km"
+  },
+  "plan": "加入旅程计划",
+  "state": {
+    "notConfigured": "没有配置服务器，看不了地点页。",
+    "offline": "无法连接服务器，请检查网络。",
+    "timeout": "请求超时。",
+    "server": "地点页暂时无法使用。",
+    "badResponse": "服务器返回了应用无法读取的内容。",
+    "notFound": "找不到这个地点，或者它没有地点页。",
+    "moreFailed": "没能加载更多照片",
+    "retry": "重试"
+  },
+  "kind": {
+    "viewpoint": "观景点",
+    "attraction": "景点",
+    "museum": "博物馆",
+    "artwork": "艺术品",
+    "gallery": "美术馆",
+    "zoo": "动物园",
+    "theme_park": "主题乐园",
+    "aquarium": "水族馆",
+    "castle": "城堡",
+    "monument": "纪念碑",
+    "memorial": "纪念地",
+    "ruins": "遗址",
+    "archaeological_site": "考古遗址",
+    "place_of_worship": "宗教场所",
+    "temple": "寺庙",
+    "shrine": "神社",
+    "peak": "山峰",
+    "hill": "山丘",
+    "lake": "湖",
+    "river": "河",
+    "beach": "海滩",
+    "waterfall": "瀑布",
+    "cave_entrance": "洞穴",
+    "park": "公园",
+    "garden": "花园",
+    "nature_reserve": "自然保护区",
+    "bridge": "桥",
+    "tower": "塔",
+    "lighthouse": "灯塔",
+    "island": "岛",
+    "station": "车站",
+    "building": "建筑"
+  }
+}
