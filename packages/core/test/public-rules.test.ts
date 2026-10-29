@@ -82,6 +82,20 @@ describe('publicTime', () => {
   });
 });
 
+describe('publicTime at the extremes', () => {
+  it('never gives an invalid date, whatever instant and offset', () => {
+    for (const takenAt of [8.64e15, -8.64e15, 0, 253_402_300_799_999, 253_402_300_800_000]) {
+      for (const offset of [null, -1440, 1440]) {
+        const { date } = publicTime(takenAt, offset, 'date');
+        expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(Number.isNaN(Date.parse(date))).toBe(false);
+      }
+    }
+    expect(publicTime(8.64e15, 1440, 'date').date).toBe('9999-12-31');
+    expect(publicTime(-8.64e15, -1440, 'date').date).toBe('0000-01-01');
+  });
+});
+
 describe('effectivePublicSize', () => {
   it('caps the original at what the replica holds', () => {
     expect(effectivePublicSize('original', 'long2048')).toBe('long2048');

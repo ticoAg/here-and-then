@@ -1,4 +1,5 @@
 import type { GeoBox } from './map-view';
+import { MAX_EPOCH_MS } from './public-rules';
 
 // DTOs of the public map API (docs/tech-stack.md 7.3). Served by the Worker without a login.
 
@@ -72,7 +73,7 @@ export function publicPhotosQueryString(q: PublicPhotosQuery): string {
 
 /**
  * Reads and validates the query of `GET /public/photos` from a `URLSearchParams`; null when
- * `bbox` is missing or invalid.
+ * `bbox` is missing or invalid, or `since` is not an instant a `Date` can hold (above 8.64e15).
  */
 export function parsePublicPhotosQuery(params: {
   get(name: string): string | null;
@@ -89,7 +90,7 @@ export function parsePublicPhotosQuery(params: {
   const since = params.get('since');
   if (since !== null) {
     const n = Number(since);
-    if (!Number.isFinite(n) || n < 0) return null;
+    if (!Number.isFinite(n) || n < 0 || n > MAX_EPOCH_MS) return null;
     query.since = Math.trunc(n);
   }
   const heading = params.get('headingOnly');

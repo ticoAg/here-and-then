@@ -1,4 +1,5 @@
 import {
+  boxContains,
   effectivePublicSize,
   PUBLIC_DISPLAY_LONG_EDGE,
   PUBLIC_PHOTOS_DEFAULT_LIMIT,
@@ -12,15 +13,20 @@ import {
 import { and, asc, desc, eq, gte, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 
 import { cloudPhotos, user, type Db } from '../db';
-import { isPubliclyVisible, loadZonesByOwner } from './visibility';
+import { loadZonesByOwner, publicFieldsOf } from './visibility';
 
-// `GET /public/photos`: the photos on the public map inside a box. Nothing here reads the exact
-// position columns for output: a DTO is built from the `pub_*` columns only. The exact columns
-// are read for one purpose, the second visibility check (see ./visibility.ts).
+// `GET /public/photos`: the photos on the public map inside a box. The `pub_*` columns are the
+// prefilter (area, date, direction, order); the DTO of each photo is built at serve time from
+// the exact stored columns and the owner's current zones by `computePublicFields` (see
+// ./visibility.ts), so a stale `pub_*` column cannot leak and a response only holds public values.
 
 /** `YYYY-MM-DD` of the UTC day of an instant, the form of `pub_taken_date`. */
 export function utcDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+  // Clamped to the years 0000 to 9999 (the form has four digits); never an invalid `Date`.
+  const clamped = Number.isFinite(ms)
+    ? Math.min(253_402_300_799_999, Math.max(-62_167_219_200_000, ms))
+    : 0;
+  return new Date(clamped).toISOString().slice(0, 10);
 }
 
 /** Longitude condition of a box; `west > east` crosses the antimeridian. */
@@ -92,23 +98,13 @@ export async function listPublicPhotos(
         id: cloudPhotos.id,
         ownerId: cloudPhotos.ownerId,
         photographerName: user.name,
-        // Public columns: what may leave the server.
-        pubLat: cloudPhotos.pubLat,
-        pubLng: cloudPhotos.pubLng,
-        pubApprox: cloudPhotos.pubApprox,
-        pubHeadingDeg: cloudPhotos.pubHeadingDeg,
-        pubTakenAt: cloudPhotos.pubTakenAt,
-        pubTakenOffsetMin: cloudPhotos.pubTakenOffsetMin,
-        pubTakenDate: cloudPhotos.pubTakenDate,
-        pubMake: cloudPhotos.pubMake,
-        pubModel: cloudPhotos.pubModel,
-        pubFocalLengthMm: cloudPhotos.pubFocalLengthMm,
         width: cloudPhotos.width,
         height: cloudPhotos.height,
         orientation: cloudPhotos.orientation,
         publicSize: cloudPhotos.publicSize,
         replicaQuality: cloudPhotos.replicaQuality,
-        // Source columns: read only to check visibility again, never copied into the DTO.
+        // Source columns: what the DTO is derived from. The `pub_*` columns are only used above
+        // to find the candidates, never copied into the DTO.
         deletedAt: cloudPhotos.deletedAt,
         storageState: cloudPhotos.storageState,
         replicaState: cloudPhotos.replicaState,
@@ -143,30 +139,37 @@ export async function listPublicPhotos(
   );
   const photos: PublicPhotoDto[] = [];
   let dropped = 0;
+  const since = query.since !== undefined ? utcDay(query.since) : undefined;
   for (const row of rows) {
-    // A column that is null while `pub_visible` is set means a broken row: not public.
+    // The DTO comes from the exact stored columns and the owner's zones as they are now, so a
+    // stale `pub_*` column can never reach the response. The filters are applied to the fresh
+    // values as well: the SQL only used the `pub_*` columns to find candidates.
+    const fields = publicFieldsOf(row, zones.get(row.ownerId) ?? []);
     if (
-      row.pubLat === null ||
-      row.pubLng === null ||
-      !isPubliclyVisible(row, zones.get(row.ownerId) ?? [])
+      !fields.visible ||
+      fields.lat === null ||
+      fields.lng === null ||
+      !boxContains(query.bbox, fields.lat, fields.lng) ||
+      (since !== undefined && (fields.takenDate === null || fields.takenDate < since)) ||
+      (query.headingOnly && fields.headingDeg === null)
     ) {
       dropped += 1;
       continue;
     }
     const hasDevice =
-      row.pubMake !== null || row.pubModel !== null || row.pubFocalLengthMm !== null;
+      fields.make !== null || fields.model !== null || fields.focalLengthMm !== null;
     photos.push({
       id: row.id,
-      lat: row.pubLat,
-      lng: row.pubLng,
-      approx: row.pubApprox,
-      headingDeg: row.pubHeadingDeg,
-      takenAt: row.pubTakenAt,
-      takenOffsetMin: row.pubTakenOffsetMin,
-      takenDate: row.pubTakenDate,
+      lat: fields.lat,
+      lng: fields.lng,
+      approx: fields.approx,
+      headingDeg: fields.headingDeg,
+      takenAt: fields.takenAt,
+      takenOffsetMin: fields.takenOffsetMin,
+      takenDate: fields.takenDate,
       photographer: { id: row.ownerId, name: row.photographerName },
       ...(hasDevice && {
-        device: { make: row.pubMake, model: row.pubModel, focalLengthMm: row.pubFocalLengthMm },
+        device: { make: fields.make, model: fields.model, focalLengthMm: fields.focalLengthMm },
       }),
       ...displaySize(row),
     });

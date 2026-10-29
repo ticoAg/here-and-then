@@ -1,8 +1,15 @@
-import { env } from 'cloudflare:workers';
+import { env, exports } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
-import { SYNC_MAX_CLOCK_SKEW_MS, SYNC_PUSH_MAX_ROWS } from '@hereandthen/core';
+import {
+  lwwWinner,
+  SYNC_MAX_CLOCK_SKEW_MS,
+  SYNC_PUSH_MAX_ROWS,
+  type PublicPhotosResponse,
+  type SyncPhotoRow,
+} from '@hereandthen/core';
+import { recomputePublicColumns } from '../src/cloud/sync';
 import { cloudPhotos, createDb, privacyZones } from '../src/db';
 import { call, photo, publicOptions, pull, push, putReplica, zone } from './cloud-fixtures';
 import { createTestUser } from './helpers';
@@ -164,6 +171,30 @@ describe('push and pull', () => {
       { id: '', reason: 'invalid' },
     ]);
     expect(body.rejected.privacyZones).toEqual([{ id: 'z-bad', reason: 'invalid' }]);
+  });
+
+  it('rejects out-of-range numbers and over-long texts instead of storing them', async () => {
+    const { token } = await createTestUser(env);
+    const poison: [string, Partial<SyncPhotoRow>][] = [
+      ['p-takenat', { takenAt: 1e17 }],
+      ['p-offset', { takenOffsetMin: 1e15 }],
+      ['p-width', { width: -5 }],
+      ['p-bytes', { replicaBytes: 1e300 }],
+      ['p-heading', { headingDeg: 1e9 }],
+      ['p-make', { make: 'x'.repeat(10_000) }],
+      ['p-place', { correctedPlaceName: 'x'.repeat(10_000) }],
+      ['p-updated', { updatedAt: 2 ** 60 }],
+    ];
+    const result = await push(token, {
+      photos: [photo('p-fine'), ...poison.map(([id, over]) => photo(id, over))],
+      privacyZones: [zone('z-name', { name: 'x'.repeat(10_000) }), zone('z-fine')],
+    });
+    expect(result.accepted).toEqual({ photos: ['p-fine'], privacyZones: ['z-fine'] });
+    expect(result.rejected.photos).toEqual(
+      poison.map(([id]) => ({ id, reason: 'invalid' as const })),
+    );
+    expect(result.rejected.privacyZones).toEqual([{ id: 'z-name', reason: 'invalid' }]);
+    for (const [id] of poison) expect(await storedPhoto(id)).toBeUndefined();
   });
 
   it('refuses a body that is not a push or has too many rows', async () => {
@@ -399,6 +430,284 @@ describe('storage state on the server', () => {
       correctedPlaceName: 'edited',
       replicaState: 'uploaded',
       replicaBytes: 500,
+    });
+  });
+});
+
+describe('clock skew and withdrawals', () => {
+  const MIN = 60_000;
+  const publicPhoto = (id: string, updatedAt: number, over: Partial<SyncPhotoRow> = {}) =>
+    photo(id, {
+      storageState: 'cloudPublic',
+      replicaState: 'uploaded',
+      ...publicOptions,
+      updatedAt,
+      ...over,
+    });
+  const publicIds = async (ownerId: string) => {
+    const res = await exports.default.fetch(
+      new Request('http://example.com/public/photos?bbox=-180,-90,180,90'),
+    );
+    const { photos } = (await res.json()) as PublicPhotosResponse;
+    return photos.filter((p) => p.photographer.id === ownerId).map((p) => p.id);
+  };
+
+  it('lets an unpublish from a correct clock beat a publish from a clock 4 minutes ahead', async () => {
+    const { token, userId } = await createTestUser(env);
+    const now = Date.now();
+    await putReplica(userId, 'p-skew');
+    // Device A, clock +4 min, publishes.
+    const publish = publicPhoto('p-skew', now + 4 * MIN);
+    expect((await push(token, { photos: [publish] })).accepted.photos).toEqual(['p-skew']);
+    expect(await publicIds(userId)).toEqual(['p-skew']);
+    const cursor = (await pull(token)).cursor;
+
+    // Device B, correct clock, 2 minutes later: unpublishes with an older stamp.
+    const unpublish = {
+      ...publish,
+      storageState: 'cloudPrivate' as const,
+      updatedAt: now + 2 * MIN,
+    };
+    const result = await push(token, { photos: [unpublish] });
+    expect(result.accepted.photos).toEqual(['p-skew']);
+    expect(result.rejected.photos).toEqual([]);
+    expect(await publicIds(userId)).toEqual([]);
+
+    // Stored newer than the publish, so every device's lwwWinner adopts it on the next pull.
+    const stored = await storedPhoto('p-skew');
+    expect(stored).toMatchObject({
+      storageState: 'cloudPrivate',
+      updatedAt: publish.updatedAt + 1,
+    });
+    const pulled = (await pull(token, cursor)).photos;
+    expect(pulled).toHaveLength(1);
+    expect(pulled[0]).toMatchObject({
+      storageState: 'cloudPrivate',
+      updatedAt: publish.updatedAt + 1,
+    });
+    expect(lwwWinner(unpublish, pulled[0]!)).toBe('remote');
+    expect(lwwWinner(publish, pulled[0]!)).toBe('remote');
+
+    // Pushing the pulled row (the device adopted it) changes nothing.
+    expect((await push(token, { photos: [pulled[0]!] })).accepted.photos).toEqual(['p-skew']);
+    expect((await storedPhoto('p-skew'))?.updatedAt).toBe(publish.updatedAt + 1);
+  });
+
+  it('does the same for a deletion and for a photo turned local only', async () => {
+    const { token, userId } = await createTestUser(env);
+    const now = Date.now();
+    for (const id of ['p-skew-del', 'p-skew-local']) await putReplica(userId, id);
+    const a = publicPhoto('p-skew-del', now + 4 * MIN);
+    const b = publicPhoto('p-skew-local', now + 4 * MIN);
+    await push(token, { photos: [a, b] });
+    expect(await publicIds(userId)).toEqual(['p-skew-del', 'p-skew-local'].sort());
+
+    const result = await push(token, {
+      photos: [
+        { ...a, deletedAt: now + 2 * MIN, updatedAt: now + 2 * MIN },
+        {
+          ...b,
+          storageState: 'localOnly',
+          replicaState: 'pendingDelete',
+          updatedAt: now + 2 * MIN,
+        },
+      ],
+    });
+    expect(result.accepted.photos.sort()).toEqual(['p-skew-del', 'p-skew-local']);
+    expect(await publicIds(userId)).toEqual([]);
+    expect(await storedPhoto('p-skew-del')).toMatchObject({ updatedAt: a.updatedAt + 1 });
+    expect(await storedPhoto('p-skew-local')).toMatchObject({
+      storageState: 'localOnly',
+      replicaState: 'none',
+      updatedAt: b.updatedAt + 1,
+    });
+    expect(await env.PHOTOS.head(`${userId}/p-local`)).toBeNull();
+  });
+
+  it('only forgives a clock that is within SYNC_MAX_CLOCK_SKEW_MS behind the stored row', async () => {
+    const { token, userId } = await createTestUser(env);
+    const now = Date.now();
+    const stamp = now + 4 * MIN;
+    for (const id of ['p-skew-edge', 'p-skew-over']) {
+      await putReplica(userId, id);
+      await push(token, { photos: [publicPhoto(id, stamp)] });
+    }
+    const withdraw = (id: string, updatedAt: number) =>
+      publicPhoto(id, updatedAt, { storageState: 'cloudPrivate' });
+    const edge = await push(token, {
+      photos: [withdraw('p-skew-edge', stamp - SYNC_MAX_CLOCK_SKEW_MS)],
+    });
+    expect(edge.accepted.photos).toEqual(['p-skew-edge']);
+    const over = await push(token, {
+      photos: [withdraw('p-skew-over', stamp - SYNC_MAX_CLOCK_SKEW_MS - 1)],
+    });
+    expect(over.rejected.photos.map((r) => [r.id, r.reason])).toEqual([['p-skew-over', 'stale']]);
+    expect(await publicIds(userId)).toEqual(['p-skew-over']);
+  });
+
+  it('does not forgive anything that widens exposure or only edits', async () => {
+    const { token, userId } = await createTestUser(env);
+    const now = Date.now();
+    await putReplica(userId, 'p-skew-widen');
+    await putReplica(userId, 'p-skew-edit');
+    // The private photo of a fast clock; a publish with an older stamp must not win.
+    await push(token, {
+      photos: [
+        publicPhoto('p-skew-widen', now + 4 * MIN, { storageState: 'cloudPrivate' }),
+        publicPhoto('p-skew-edit', now + 4 * MIN),
+      ],
+    });
+    const result = await push(token, {
+      photos: [
+        publicPhoto('p-skew-widen', now + 2 * MIN),
+        publicPhoto('p-skew-edit', now + 2 * MIN, { correctedPlaceName: 'older edit' }),
+      ],
+    });
+    expect(result.accepted.photos).toEqual([]);
+    expect(result.rejected.photos.map((r) => r.reason)).toEqual(['stale', 'stale']);
+    expect(await publicIds(userId)).toEqual(['p-skew-edit']);
+    expect((await storedPhoto('p-skew-edit'))?.correctedPlaceName).toBeNull();
+  });
+
+  it('forgives a zone that is enlarged or added back with an older stamp, and nothing else', async () => {
+    const { token, userId } = await createTestUser(env);
+    const now = Date.now();
+    await putReplica(userId, 'p-skew-zone');
+    await push(token, {
+      photos: [publicPhoto('p-skew-zone', now - 1000)],
+      privacyZones: [
+        zone('z-grow', { lat: 35.7, lng: 139.8, radiusM: 100, updatedAt: now + 4 * MIN }),
+        zone('z-back', { lat: 10, lng: 10, deletedAt: now + 4 * MIN, updatedAt: now + 4 * MIN }),
+        zone('z-shrink', { lat: 20, lng: 20, radiusM: 400, updatedAt: now + 4 * MIN }),
+        zone('z-delete', { lat: 30, lng: 30, updatedAt: now + 4 * MIN }),
+        zone('z-move', { lat: 40, lng: 40, updatedAt: now + 4 * MIN }),
+      ],
+    });
+    expect(await publicIds(userId)).toEqual(['p-skew-zone']);
+    const older = now + 2 * MIN;
+    const result = await push(token, {
+      privacyZones: [
+        // Device B's enlarged zone now covers the photo at 35.68, 139.76 (about 2.9 km away).
+        zone('z-grow', { lat: 35.7, lng: 139.8, radiusM: 5000, updatedAt: older }),
+        zone('z-back', { lat: 10, lng: 10, updatedAt: older }),
+        zone('z-shrink', { lat: 20, lng: 20, radiusM: 100, updatedAt: older }),
+        zone('z-delete', { lat: 30, lng: 30, deletedAt: older, updatedAt: older }),
+        zone('z-move', { lat: 41, lng: 41, updatedAt: older }),
+      ],
+    });
+    expect(result.accepted.privacyZones.sort()).toEqual(['z-back', 'z-grow']);
+    expect(result.rejected.privacyZones.map((r) => [r.id, r.reason]).sort()).toEqual([
+      ['z-delete', 'stale'],
+      ['z-move', 'stale'],
+      ['z-shrink', 'stale'],
+    ]);
+    const stored = (await pull(token)).privacyZones;
+    expect(stored.find((z) => z.id === 'z-grow')).toMatchObject({
+      radiusM: 5000,
+      updatedAt: now + 4 * MIN + 1,
+    });
+    expect(stored.find((z) => z.id === 'z-back')).toMatchObject({
+      deletedAt: null,
+      updatedAt: now + 4 * MIN + 1,
+    });
+    // The public columns follow the enlarged zone.
+    expect(await publicIds(userId)).toEqual([]);
+  });
+});
+
+describe('recomputing the public columns against a concurrent push', () => {
+  it('never overwrites a row that a push changed since it was read', async () => {
+    const { token, userId } = await createTestUser(env);
+    const p = photo('p-recompute', {
+      storageState: 'cloudPublic',
+      replicaState: 'uploaded',
+      ...publicOptions,
+      updatedAt: Date.now() - 5000,
+    });
+    await putReplica(userId, p.id);
+    await push(token, { photos: [p] });
+    expect(await storedPhoto(p.id)).toMatchObject({ pubVisible: true, pubLat: 35.68 });
+
+    // The owner adds a zone around the photo; while the recompute is about to write, a push moves
+    // the photo out of it and stores its own columns for the new position.
+    const handle = db();
+    await handle.insert(privacyZones).values({
+      id: 'z-recompute',
+      ownerId: userId,
+      name: '家',
+      kind: 'home',
+      lat: 35.68,
+      lng: 139.76,
+      radiusM: 300,
+      updatedAt: Date.now(),
+      deletedAt: null,
+      serverSeq: 1,
+    });
+    const batch = handle.batch.bind(handle);
+    let once = true;
+    (handle as { batch: unknown }).batch = async (...args: Parameters<typeof batch>) => {
+      if (once) {
+        once = false;
+        await db()
+          .update(cloudPhotos)
+          .set({ lat: 36.5, lng: 140.5, pubLat: 36.5, pubLng: 140.5, serverSeq: 99_999 })
+          .where(eq(cloudPhotos.id, p.id));
+      }
+      return batch(...args);
+    };
+    await recomputePublicColumns(handle, userId);
+
+    // The columns of the older row (hidden by the zone) did not overwrite the push's.
+    expect(await storedPhoto(p.id)).toMatchObject({
+      lat: 36.5,
+      pubVisible: true,
+      pubLat: 36.5,
+      pubLng: 140.5,
+      serverSeq: 99_999,
+    });
+  });
+
+  it('recomputes a row that lost the race from the fresh row', async () => {
+    const { token, userId } = await createTestUser(env);
+    const p = photo('p-recompute-2', {
+      storageState: 'cloudPublic',
+      replicaState: 'uploaded',
+      ...publicOptions,
+      updatedAt: Date.now() - 5000,
+    });
+    await putReplica(userId, p.id);
+    await push(token, { photos: [p] });
+    const handle = db();
+    await handle.insert(privacyZones).values({
+      id: 'z-recompute-2',
+      ownerId: userId,
+      name: '家',
+      kind: 'home',
+      lat: 35.68,
+      lng: 139.76,
+      radiusM: 300,
+      updatedAt: Date.now(),
+      deletedAt: null,
+      serverSeq: 1,
+    });
+    const batch = handle.batch.bind(handle);
+    let once = true;
+    (handle as { batch: unknown }).batch = async (...args: Parameters<typeof batch>) => {
+      if (once) {
+        once = false;
+        // A push that only edits a text: its `pub_*` columns were computed without the new zone.
+        await db()
+          .update(cloudPhotos)
+          .set({ correctedPlaceName: 'edited', serverSeq: 99_998 })
+          .where(eq(cloudPhotos.id, p.id));
+      }
+      return batch(...args);
+    };
+    await recomputePublicColumns(handle, userId);
+    expect(await storedPhoto(p.id)).toMatchObject({
+      correctedPlaceName: 'edited',
+      pubVisible: false,
+      pubLat: null,
     });
   });
 });

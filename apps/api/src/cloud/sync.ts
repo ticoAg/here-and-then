@@ -107,14 +107,23 @@ async function activeZonesOf(db: Db, ownerId: string): Promise<PrivacyZone[]> {
   return rows;
 }
 
+/** Rounds of `recomputePublicColumns` on rows that a push changed under it. */
+const RECOMPUTE_ROUNDS = 3;
+
 /**
  * Derives the `pub_*` columns of all the owner's photos again after their zones changed. Only
  * photos that are or could become public are looked at. These columns are not part of the wire
  * rows, so no `server_seq` is spent on them.
+ *
+ * Each update is guarded by the `server_seq` of the row it was computed from, so a push or a
+ * replica confirm that lands meanwhile (and derived its own `pub_*` columns) is never overwritten
+ * with columns of the older row. A row that lost the race is read again and recomputed from the
+ * fresh row; after `RECOMPUTE_ROUNDS` rounds it is left to the write that won. Returns how many
+ * rows were updated.
  */
 export async function recomputePublicColumns(db: Db, ownerId: string): Promise<number> {
   const zones = await activeZonesOf(db, ownerId);
-  const candidates = await db
+  let pending = await db
     .select()
     .from(cloudPhotos)
     .where(
@@ -123,20 +132,85 @@ export async function recomputePublicColumns(db: Db, ownerId: string): Promise<n
         or(eq(cloudPhotos.storageState, 'cloudPublic'), eq(cloudPhotos.pubVisible, true)),
       ),
     );
-  const updates: BatchItem<'sqlite'>[] = [];
-  for (const photo of candidates) {
-    const columns = publicColumnsFor(photo, zones);
-    if (sameRow(columns, pick(photo, columns))) continue;
-    updates.push(db.update(cloudPhotos).set(columns).where(eq(cloudPhotos.id, photo.id)));
+  let written = 0;
+  for (let round = 0; round < RECOMPUTE_ROUNDS && pending.length > 0; round++) {
+    const lost: string[] = [];
+    for (const part of chunks(pending, 100)) {
+      const changed = part.filter((photo) => {
+        const columns = publicColumnsFor(photo, zones);
+        return !sameRow(columns, pick(photo, columns));
+      });
+      if (changed.length === 0) continue;
+      const results = (await db.batch(
+        changed.map((photo) =>
+          db
+            .update(cloudPhotos)
+            .set(publicColumnsFor(photo, zones))
+            .where(and(eq(cloudPhotos.id, photo.id), eq(cloudPhotos.serverSeq, photo.serverSeq)))
+            .returning({ id: cloudPhotos.id }),
+        ) as unknown as BatchStatements,
+      )) as unknown as { id: string }[][];
+      changed.forEach((photo, i) => {
+        if (results[i]?.length) written += 1;
+        else lost.push(photo.id);
+      });
+    }
+    pending = [];
+    for (const ids of chunks(lost, LOOKUP_CHUNK)) {
+      pending.push(...(await db.select().from(cloudPhotos).where(inArray(cloudPhotos.id, ids))));
+    }
   }
-  for (const part of chunks(updates, 100)) await runBatch(db, part);
-  return updates.length;
+  return written;
 }
 
 function pick<T extends object, K extends object>(from: T, shape: K): K {
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(shape)) out[key] = (from as Record<string, unknown>)[key];
   return out as K;
+}
+
+// ---- clock skew and withdrawals -------------------------------------------------------------
+
+/**
+ * A pushed photo row that gives the public less than the stored one: a public photo that stops
+ * being public, a photo that is deleted, or one that becomes local only (its replica goes).
+ */
+function narrowsPhoto(stored: SyncPhotoRow, incoming: SyncPhotoRow): boolean {
+  const storedPublic = stored.deletedAt === null && stored.storageState === 'cloudPublic';
+  const incomingPublic = incoming.deletedAt === null && incoming.storageState === 'cloudPublic';
+  return (
+    (storedPublic && !incomingPublic) ||
+    (stored.deletedAt === null && incoming.deletedAt !== null) ||
+    (stored.storageState !== 'localOnly' && incoming.storageState === 'localOnly')
+  );
+}
+
+/**
+ * A pushed zone row that protects more than the stored one: a zone that is added again after it
+ * was deleted, or the same place with a larger radius. (A zone that moves or shrinks, or is
+ * deleted, exposes something and stays an ordinary last-write-wins change.)
+ */
+function narrowsZone(stored: SyncPrivacyZoneRow, incoming: SyncPrivacyZoneRow): boolean {
+  if (incoming.deletedAt !== null) return false;
+  if (stored.deletedAt !== null) return true;
+  return (
+    incoming.lat === stored.lat && incoming.lng === stored.lng && incoming.radiusM > stored.radiusM
+  );
+}
+
+/**
+ * Whether a row that lost last-write-wins is still taken because it narrows exposure. A device
+ * whose clock runs ahead must not be able to undo a withdrawal made on a device with a correct
+ * one, so such a row wins when its `updatedAt` is no more than `SYNC_MAX_CLOCK_SKEW_MS` behind the
+ * stored one. It is stored as `max(incoming, stored + 1)`: newer than the stored row, so that
+ * `lwwWinner` on every device (the pushing one too, on its pull) adopts it.
+ */
+function narrowingUpdatedAt(
+  stored: { updatedAt: number },
+  incoming: { updatedAt: number },
+): number | null {
+  if (incoming.updatedAt < stored.updatedAt - SYNC_MAX_CLOCK_SKEW_MS) return null;
+  return Math.max(incoming.updatedAt, stored.updatedAt + 1);
 }
 
 type Normalized = {
@@ -290,7 +364,7 @@ export async function pushRows(
     zoneRows.map((z) => z.id),
   );
   const zoneWrites: BatchItem<'sqlite'>[][] = [];
-  for (const row of zoneRows) {
+  for (let row of zoneRows) {
     const stored = storedZones.get(row.id);
     if (stored && stored.ownerId !== userId) {
       response.rejected.privacyZones.push({ id: row.id, reason: 'invalid' });
@@ -303,8 +377,12 @@ export async function pushRows(
         continue;
       }
       if (lwwWinner(current, row) === 'local') {
-        response.rejected.privacyZones.push({ id: row.id, reason: 'stale', server: current });
-        continue;
+        const updatedAt = narrowsZone(current, row) ? narrowingUpdatedAt(current, row) : null;
+        if (updatedAt === null) {
+          response.rejected.privacyZones.push({ id: row.id, reason: 'stale', server: current });
+          continue;
+        }
+        row = { ...row, updatedAt };
       }
     }
     zoneWrites.push([bumpServerSeq(db), zoneUpsert(db, userId, row)]);
@@ -342,7 +420,7 @@ export async function pushRows(
       response.rejected.photos.push({ id: row.id, reason: 'invalid' });
       continue;
     }
-    const normalized = await normalizePhoto(env.PHOTOS, userId, row, stored);
+    let normalized = await normalizePhoto(env.PHOTOS, userId, row, stored);
     if (!stored && normalized.deleteBlob) {
       // A photo that never was in the Cloud and is local only (or deleted) again: there is
       // nothing to keep, and its metadata should not reach the server. Only a stray object goes.
@@ -357,13 +435,19 @@ export async function pushRows(
         continue;
       }
       if (lwwWinner(current, normalized.row) === 'local') {
-        const rejection: SyncRejection<SyncPhotoRow> = {
-          id: row.id,
-          reason: 'stale',
-          server: current,
-        };
-        response.rejected.photos.push(rejection);
-        continue;
+        const updatedAt = narrowsPhoto(current, normalized.row)
+          ? narrowingUpdatedAt(current, normalized.row)
+          : null;
+        if (updatedAt === null) {
+          const rejection: SyncRejection<SyncPhotoRow> = {
+            id: row.id,
+            reason: 'stale',
+            server: current,
+          };
+          response.rejected.photos.push(rejection);
+          continue;
+        }
+        normalized = { ...normalized, row: { ...normalized.row, updatedAt } };
       }
     }
     photoWrites.push([bumpServerSeq(db), photoUpsert(db, userId, normalized, zones)]);
