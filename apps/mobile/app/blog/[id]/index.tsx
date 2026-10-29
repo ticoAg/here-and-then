@@ -1,10 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { Placeholder } from '@/features/Placeholder';
+import { BlogEditorScreen } from '@/features/blog/BlogEditorScreen';
 import { parseBlogParams } from '@/navigation/routes';
 
-/** 20 游记编辑 (#28). `id` is a blog id, or `new` with `tripId`. Placeholder until the editor lands. */
+/** 20 游记编辑 (#28). `id` is a blog id, or `new` with `tripId`: the trip's blog is opened or made. */
 export default function BlogRoute() {
   const { blogId, tripId } = parseBlogParams(useLocalSearchParams());
-  return <Placeholder title={`Blog ${blogId ?? `new (trip ${tripId})`}`} />;
+  return <BlogEditorScreen blogId={blogId} tripId={tripId} />;
 }

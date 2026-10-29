@@ -193,6 +193,9 @@ export function SourcesScreen() {
         <Link href="/me/s1" style={styles.devLink}>
           {t('me.dev.title')} · {t('me.dev.s1')}
         </Link>
+        <Link href={routes.benchmarkS3} style={styles.devLink}>
+          {t('me.dev.title')} · {t('me.dev.s3')}
+        </Link>
         <Link href={routes.benchmarkS4} style={styles.devLink}>
           {t('me.dev.title')} · {t('me.dev.s4')}
         </Link>

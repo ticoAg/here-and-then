@@ -1,21 +1,30 @@
 import {
   SYNC_PULL_DEFAULT_LIMIT,
+  SYNC_PUSH_MAX_BLOGS,
   SYNC_PUSH_MAX_ROWS,
+  type SyncBlogRow,
   type SyncPhotoRow,
   type SyncPushRequest,
   type SyncPushResponse,
 } from '@hereandthen/core';
 import {
+  applyRemoteBlogs,
   applyRemotePhotos,
   applyRemoteZones,
+  blankLeavingBlog,
+  blogsToPushQuery,
+  claimUnownedBlogs,
   claimUnownedForSync,
   createPushProgress,
   enforcePrivacyZones,
+  keepLocalBlogContent,
   listPrivacyZonesQuery,
+  markBlogsPushed,
   photosToPushQuery,
   privacyZonesToPushQuery,
   settleReplicaDeletes,
   toPrivacyZone,
+  toSyncBlogRow,
   toSyncPhotoRow,
   toSyncPrivacyZoneRow,
   type PushCursor,
@@ -45,6 +54,8 @@ export type PassResult = {
   pushed: number;
   pulledPhotos: number;
   pulledZones: number;
+  /** Blogs of this device that a pull changed (M4). */
+  pulledBlogs: number;
   /** Public photos taken back to private because a pulled zone covers them. */
   unpublished: number;
 };
@@ -60,13 +71,20 @@ export function ensureSyncOwner(ownerId: string) {
 
 export async function runSyncPass(options: PassOptions): Promise<PassResult> {
   const { ownerId, now } = options;
-  const result: PassResult = { pushed: 0, pulledPhotos: 0, pulledZones: 0, unpublished: 0 };
+  const result: PassResult = {
+    pushed: 0,
+    pulledPhotos: 0,
+    pulledZones: 0,
+    pulledBlogs: 0,
+    unpublished: 0,
+  };
   // Before anything is claimed or cursors are reset: the account may have signed out meanwhile.
   if (options.isCancelled()) return result;
   ensureSyncOwner(ownerId);
   const startedAt = now();
   db.transaction((tx) => {
     claimUnownedForSync(tx, ownerId, startedAt);
+    claimUnownedBlogs(tx, ownerId, startedAt);
   });
 
   result.pushed = await pushChanges(options, startedAt);
@@ -132,6 +150,27 @@ async function pushChanges(options: PassOptions, startedAt: number): Promise<num
     if (zones.length < SYNC_PUSH_MAX_ROWS) break;
   }
 
+  // Blogs next (a few at a time: their documents are large). They go before the photos so that
+  // the watermark, which the photo pages store, never passes a blog the server has not settled.
+  let blogCursor: PushCursor = { updatedAt: floor, id: null };
+  for (;;) {
+    if (options.isCancelled()) return pushed;
+    const rows = blogsToPushQuery(db, {
+      ownerId,
+      after: blogCursor,
+      limit: SYNC_PUSH_MAX_BLOGS,
+    }).all();
+    if (rows.length === 0) break;
+    // A blog that left the Cloud goes without its content.
+    const sent = rows.map((r) => blankLeavingBlog(toSyncBlogRow(r)));
+    const response = await pushRows({ photos: [], privacyZones: [], blogs: sent });
+    pushed += rows.length;
+    settleBlogPage(ownerId, sent, response, progress, options.now());
+    const last = rows[rows.length - 1]!;
+    blogCursor = { updatedAt: last.updatedAt, id: last.id };
+    if (rows.length < SYNC_PUSH_MAX_BLOGS) break;
+  }
+
   let cursor: PushCursor = { updatedAt: floor, id: null };
   for (;;) {
     if (options.isCancelled()) return pushed;
@@ -182,6 +221,41 @@ function settlePhotoPage(
   }
 }
 
+/**
+ * What the server answered for a page of blogs: accepted ones are marked as seen by the server
+ * (`cloud_synced_at`, only if unchanged since they were pushed), a blog the server has newer is
+ * replaced by the server's version (its content kept when it only says "local only").
+ */
+function settleBlogPage(
+  ownerId: string,
+  sent: readonly SyncBlogRow[],
+  response: SyncPushResponse,
+  progress: ReturnType<typeof createPushProgress>,
+  now: number,
+) {
+  const accepted = new Set(response.accepted.blogs ?? []);
+  const rejected = new Map((response.rejected.blogs ?? []).map((r) => [r.id, r]));
+  const newer = (response.rejected.blogs ?? []).flatMap((r) =>
+    r.reason === 'stale' && r.server ? [r.server] : [],
+  );
+  db.transaction((tx) => {
+    markBlogsPushed(
+      tx,
+      sent.filter((b) => accepted.has(b.id)).map((b) => ({ id: b.id, updatedAt: b.updatedAt })),
+      now,
+    );
+    if (newer.length > 0) applyRemoteBlogs(tx, ownerId, keepLocalBlogContent(tx, ownerId, newer));
+  });
+  for (const row of sent) {
+    const reason = rejected.get(row.id)?.reason;
+    if (accepted.has(row.id) || reason === 'stale' || reason === 'invalid') {
+      progress.settled(row.updatedAt);
+    } else {
+      progress.unsettled(row.updatedAt);
+    }
+  }
+}
+
 // ---- pull -----------------------------------------------------------------------------------
 
 async function pullChanges(options: PassOptions, result: PassResult) {
@@ -195,6 +269,9 @@ async function pullChanges(options: PassOptions, result: PassResult) {
     db.transaction((tx) => {
       // Photos this device does not have are ignored (decision 3); zones are inserted or updated.
       result.pulledPhotos += applyRemotePhotos(tx, ownerId, response.photos).length;
+      // Blogs this device does not have are ignored too; a "local only" marker keeps the text.
+      const pulledBlogs = keepLocalBlogContent(tx, ownerId, response.blogs ?? []);
+      result.pulledBlogs += applyRemoteBlogs(tx, ownerId, pulledBlogs).length;
       const zones = applyRemoteZones(tx, ownerId, response.privacyZones);
       result.pulledZones += zones;
       if (zones > 0) result.unpublished += enforceActiveZones(tx, now());

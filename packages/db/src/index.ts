@@ -1,3 +1,5 @@
+export * from './blog-source';
+export * from './blog-sync';
 export * from './blogs';
 export * from './corrections';
 export * from './effective';
