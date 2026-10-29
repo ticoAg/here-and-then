@@ -2,9 +2,11 @@ import type { LatLng } from './geo';
 import { isInPrivacyZone, type PrivacyZone } from './privacy';
 import {
   DEFAULT_PUBLIC_OPTIONS,
+  narrowsPublicOptions,
   type PublicLocation,
   type PublicOptions,
   type ReplicaQuality,
+  type StoredPublicOptions,
 } from './public-rules';
 import {
   planStorageChange,
@@ -40,7 +42,28 @@ export function initialPublicOptions(settings: {
 export type PublishPhoto = TransitionPhoto & {
   /** Size of the existing or queued replica; null when there is none yet. */
   replicaQuality: ReplicaQuality | null;
+  /**
+   * The public choices stored on the photo; only read for blogs (`countStricterPublic`). Absent
+   * or null when unknown.
+   */
+  publicChoices?: StoredPublicOptions | null;
 };
+
+/**
+ * Photos that are public already whose choices a blog's publish page would make stricter
+ * (`narrowPublicOptions`): the number the page and the result message tell the user.
+ */
+export function countStricterPublic(
+  photos: readonly Pick<PublishPhoto, 'storageState' | 'publicChoices'>[],
+  options: PublicOptions,
+): number {
+  return photos.filter(
+    (p) =>
+      p.storageState === 'cloudPublic' &&
+      p.publicChoices != null &&
+      narrowsPublicOptions(p.publicChoices, options),
+  ).length;
+}
 
 export type NamedPrivacyZone = PrivacyZone & { name: string };
 

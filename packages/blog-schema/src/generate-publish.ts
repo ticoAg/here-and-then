@@ -1,4 +1,5 @@
 import {
+  countStricterPublic,
   previewPublish,
   type NamedPrivacyZone,
   type PublicOptions,
@@ -29,8 +30,21 @@ export type BlogPublishPreview = {
   stopsInZones: number;
   /** The blog's photos that exist. */
   photos: number;
-  /** What publishing does to those photos (the same plan as the photo confirmation page). */
+  /**
+   * Of those, photos without a position. The Worker serves only located photos, so they are not
+   * in the public blog; `photoPlan` leaves them out and the page says so.
+   */
+  withoutPosition: number;
+  /**
+   * What publishing does to the located photos (the same plan as the photo confirmation page).
+   * Its `publishable` is the number that become public in the blog.
+   */
   photoPlan: PublishPreview;
+  /**
+   * Photos that are public already and get stricter choices from this blog (never looser):
+   * `PublishPhoto.publicChoices` must be set for them.
+   */
+  stricter: number;
 };
 
 export function previewBlogPublish(args: {
@@ -50,15 +64,18 @@ export function previewBlogPublish(args: {
       options: args.options,
     }),
   ).length;
+  const located = args.photos.filter((p) => p.point !== null);
   return {
     days: args.doc.content.length,
     stops: publicStops,
     stopsInZones: Math.max(0, all - publicStops),
     photos: args.photos.length,
+    withoutPosition: args.photos.length - located.length,
     photoPlan: previewPublish({
-      photos: args.photos,
+      photos: located,
       zones: args.zones,
       newReplicaQuality: args.newReplicaQuality,
     }),
+    stricter: countStricterPublic(args.photos, args.options),
   };
 }

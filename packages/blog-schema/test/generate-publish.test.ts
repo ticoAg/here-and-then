@@ -31,14 +31,19 @@ describe('blogPhotoIds', () => {
 describe('previewBlogPublish', () => {
   const zone = { name: 'Home', lat: 30.07, lng: 101.8, radiusM: 300 };
 
-  it('counts days, stops and photos, and what happens to the photos', () => {
+  it('counts days, stops and photos, and what happens to the located photos', () => {
     const doc = generatedDraft();
+    const at = { lat: 30, lng: 100 };
     const photos = [
-      local('p1', { lat: 30, lng: 100 }),
+      local('p1', at),
       local('p2'),
-      { ...local('p3'), storageState: 'cloudPublic' as const, replicaState: 'uploaded' as const },
       {
-        ...local('p4'),
+        ...local('p3', at),
+        storageState: 'cloudPublic' as const,
+        replicaState: 'uploaded' as const,
+      },
+      {
+        ...local('p4', at),
         storageState: 'cloudPrivate' as const,
         replicaState: 'uploaded' as const,
         replicaQuality: 'original' as const,
@@ -51,15 +56,76 @@ describe('previewBlogPublish', () => {
       options: DEFAULT_PUBLIC_OPTIONS,
       newReplicaQuality: 'original',
     });
-    expect(preview).toMatchObject({ days: 2, stops: 2, stopsInZones: 0, photos: 4 });
+    expect(preview).toMatchObject({
+      days: 2,
+      stops: 2,
+      stopsInZones: 0,
+      photos: 4,
+      withoutPosition: 1,
+      stricter: 0,
+    });
     expect(preview.photoPlan).toMatchObject({
-      selected: 4,
-      publishable: 3,
-      uploads: 2,
+      selected: 3,
+      publishable: 2,
+      uploads: 1,
       skipped: 0,
       alreadyPublic: 1,
-      withoutPosition: 2,
+      withoutPosition: 0,
     });
+  });
+
+  it('does not count photos without a position as becoming public (the Worker drops them)', () => {
+    const photos = [local('p1'), local('p2', { lat: 30, lng: 100 }), local('p3')];
+    const preview = previewBlogPublish({
+      doc: generatedDraft(),
+      photos,
+      zones: [],
+      options: DEFAULT_PUBLIC_OPTIONS,
+      newReplicaQuality: 'original',
+    });
+    expect(preview.withoutPosition).toBe(2);
+    expect(preview.photos).toBe(3);
+    expect(preview.photoPlan).toMatchObject({ selected: 1, publishable: 1, uploads: 1 });
+  });
+
+  it('counts public photos that would get stricter choices', () => {
+    const loose = {
+      location: 'exact',
+      heading: true,
+      time: 'minute',
+      device: true,
+      size: 'original',
+    } as const;
+    const at = { lat: 30, lng: 100 };
+    const pub = (id: string, over: Partial<PublishPhoto> = {}): PublishPhoto => ({
+      ...local(id, at),
+      storageState: 'cloudPublic',
+      replicaState: 'uploaded',
+      publicChoices: loose,
+      ...over,
+    });
+    const preview = previewBlogPublish({
+      doc: generatedDraft(),
+      photos: [
+        pub('p1'),
+        pub('p2', {
+          publicChoices: {
+            ...loose,
+            location: 'approx500m',
+            heading: false,
+            time: 'date',
+            device: false,
+            size: 'long2048',
+          },
+        }),
+        pub('p3', { point: null }),
+      ],
+      zones: [],
+      options: DEFAULT_PUBLIC_OPTIONS,
+      newReplicaQuality: 'original',
+    });
+    // p1 and p3 (no position, still public) get stricter; p2 is stricter already.
+    expect(preview.stricter).toBe(2);
   });
 
   it('keeps photos and stops in privacy zones off the public side, and names the zone', () => {
@@ -91,7 +157,7 @@ describe('previewBlogPublish', () => {
     ]);
     const preview = previewBlogPublish({
       doc,
-      photos: [local('a')],
+      photos: [local('a', { lat: 1, lng: 2 })],
       zones: [],
       options: DEFAULT_PUBLIC_OPTIONS,
       newReplicaQuality: 'original',
