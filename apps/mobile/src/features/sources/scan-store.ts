@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { db } from '@/db';
 import { newId } from '@/platform/ids';
 import { mediaIndex } from '@/platform/media-index';
+import { autoSyncNewPhotos } from '@/features/cloud/auto-sync';
 import { assignToActiveTrip } from '@/features/trips/membership';
 
 import { runScanSession, ScanError, type ScanOutcome, type ScanProgress } from './scan-session';
@@ -71,6 +72,7 @@ function isFirstScan(): boolean {
 }
 
 async function run(trigger: ScanTrigger, forceFull: boolean) {
+  const scanStartedAt = Date.now();
   useScan.setState({
     phase: 'running',
     kind: forceFull || isFirstScan() ? 'full' : 'incremental',
@@ -102,6 +104,7 @@ async function run(trigger: ScanTrigger, forceFull: boolean) {
     );
     finish(outcome);
     joinActiveTrip();
+    autoSyncNewPhotos(scanStartedAt);
   } catch (error) {
     useScan.setState({ phase: 'error', error: toScanError(error), counts: getLibraryStats(db) });
   }

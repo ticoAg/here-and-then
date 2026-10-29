@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { account } from './account/routes';
 import { authRoutes } from './auth/routes';
 import type { AuthVariables } from './auth/session';
+import { cloud } from './cloud/routes';
 import { poi, type PoiBindings } from './poi/routes';
 import { publicRoutes } from './public/routes';
 
@@ -52,6 +53,10 @@ app.route('/poi', poi);
 // Accounts (docs/tech-stack.md 7.3): Better Auth under /auth, the signed-in user under /account.
 app.route('/auth', authRoutes);
 app.route('/account', account);
+
+// Cloud sync and photo replicas (docs/tech-stack.md 7.3). Every route needs a signed-in user,
+// except the token-signed fallback upload.
+app.route('/cloud', cloud);
 
 // Public map: photo listing and images, no login (docs/tech-stack.md 7.3).
 app.route('/public', publicRoutes);

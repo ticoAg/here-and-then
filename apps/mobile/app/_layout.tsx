@@ -8,6 +8,7 @@ import { Text, View } from 'react-native';
 import { db } from '@/db';
 import '@/i18n'; // initialises i18next before the first screen renders
 import { refreshAccount } from '@/features/account/account-store';
+import { useCloudSync } from '@/features/cloud';
 import { usePendingPoiMatching } from '@/features/notes/pending-poi';
 import { runAppOpenTasks } from '@/features/sources/source-actions';
 import { hydrateSettings, useSettings } from '@/features/sources/settings-store';
@@ -55,6 +56,9 @@ function AppShell() {
   // Notes saved offline get their place matched when the app starts, returns to the foreground
   // and every few minutes (src/features/notes/pending-poi.ts).
   usePendingPoiMatching();
+
+  // Cloud sync and replica uploads; idle until the user signs in (src/features/cloud).
+  useCloudSync();
 
   // Reads the stored Cloud session (if any); local mode never needs one.
   useEffect(() => {
