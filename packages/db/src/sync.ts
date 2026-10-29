@@ -6,7 +6,7 @@ import {
   type SyncPrivacyZoneRow,
 } from '@hereandthen/core';
 import { chunked, SQL_IN_CHUNK, type SyncSqliteDb } from './db-types';
-import { photoRecords, privacyZones, type PrivacyZoneRow } from './schema';
+import { photoRecords, privacyZones, sources, type PrivacyZoneRow } from './schema';
 import { replicaWorkSql } from './storage';
 import { replicaFailureOutcome, type ReplicaFailureKind } from './sync-schedule';
 
@@ -318,8 +318,11 @@ export function replicaJobsQuery(db: SyncSqliteDb, args: { ownerId: string; limi
       orientation: c.orientation,
       replicaAttempts: c.replicaAttempts,
       updatedAt: c.updatedAt,
+      /** Folder photos: the access grant of the folder (a SAF tree URI), to build the file's URI. */
+      grantRef: sources.grantRef,
     })
     .from(c)
+    .leftJoin(sources, eq(sources.id, c.dataSourceId))
     .where(
       and(
         replicaWorkSql,
@@ -395,20 +398,27 @@ export function recordReplicaFailure(
 }
 
 /**
- * "Retry" for photos whose upload gave up: back to `pendingUpload` with a fresh count. Pass the
- * ids to retry, or leave them out for all of the user's failed photos. Returns how many were queued.
+ * "Retry" for photos whose upload gave up: back to `pendingUpload` with a fresh count and
+ * `updated_at = now` (so the push carries the new state). Pass the ids to retry, or leave them out
+ * for all of the user's failed photos. Photos of another account are left alone. The planner
+ * cannot do this (`failed` to the same target is `unchanged`). Returns how many were queued.
  */
 export function retryFailedReplicas(
   db: SyncSqliteDb,
-  args: { ownerId: string; ids?: readonly string[] },
+  args: { ownerId: string; ids?: readonly string[]; now: number },
 ): number {
   const base = and(
-    eq(c.ownerId, args.ownerId),
+    or(isNull(c.ownerId), eq(c.ownerId, args.ownerId)),
     eq(c.replicaState, 'failed'),
     ne(c.storageState, 'localOnly'),
     isNull(c.deletedAt),
   );
-  const set = { replicaState: 'pendingUpload' as const, replicaError: null, replicaAttempts: 0 };
+  const set = {
+    replicaState: 'pendingUpload' as const,
+    replicaError: null,
+    replicaAttempts: 0,
+    updatedAt: args.now,
+  };
   if (!args.ids) return db.update(c).set(set).where(base).run().changes as number;
   let queued = 0;
   for (const ids of chunked(args.ids, SQL_IN_CHUNK)) {

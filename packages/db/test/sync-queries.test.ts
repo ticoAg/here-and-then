@@ -389,14 +389,15 @@ describe('the replica upload queue', () => {
     seed(db, 'c', { replica: 'failed', owner: OTHER });
     seed(db, 'd', { storage: 'localOnly', replica: 'failed' });
     db.prepare("UPDATE photo_records SET replica_error = 'x'").run();
-    expect(retryFailedReplicas(exec, { ownerId: ME, ids: ['a'] })).toBe(1);
+    expect(retryFailedReplicas(exec, { ownerId: ME, ids: ['a'], now: 9000 })).toBe(1);
     expect(read(db, 'a')).toMatchObject({
       replica_state: 'pendingUpload',
       replica_attempts: 0,
       replica_error: null,
+      updated_at: 9000,
     });
-    expect(retryFailedReplicas(exec, { ownerId: ME })).toBe(1);
-    expect(read(db, 'b').replica_state).toBe('pendingUpload');
+    expect(retryFailedReplicas(exec, { ownerId: ME, now: 9500 })).toBe(1);
+    expect(read(db, 'b')).toMatchObject({ replica_state: 'pendingUpload', updated_at: 9500 });
     expect(read(db, 'c').replica_state).toBe('failed');
     expect(read(db, 'd').replica_state).toBe('failed');
   });

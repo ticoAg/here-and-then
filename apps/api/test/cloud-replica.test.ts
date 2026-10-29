@@ -65,9 +65,15 @@ describe('upload URL', () => {
     const owner = await createTestUser(env);
     const stranger = await createTestUser(env);
     await push(owner.token, {
+      photos: [photo('r-mine'), photo('r-local', { updatedAt: Date.now() - 5000 })],
+    });
+    await push(owner.token, {
       photos: [
-        photo('r-mine'),
-        photo('r-local', { storageState: 'localOnly', replicaState: 'none', replicaQuality: null }),
+        photo('r-local', {
+          storageState: 'localOnly',
+          replicaState: 'pendingDelete',
+          updatedAt: Date.now() - 1000,
+        }),
       ],
     });
     expect((await uploadUrl(owner.token, 'r-unknown', 10)).res.status).toBe(404);
