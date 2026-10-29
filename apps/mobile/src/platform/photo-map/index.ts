@@ -3,6 +3,7 @@ export type {
   MapBounds,
   MapCamera,
   MapCameraTarget,
+  MapCircle,
   MapEventMarker,
   MapPhoto,
   MapRouteSegment,

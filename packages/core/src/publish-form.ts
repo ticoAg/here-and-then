@@ -58,6 +58,11 @@ export type PublishPreview = {
   /** Photos that are public already and stay as they are. */
   alreadyPublic: number;
   /**
+   * Of the photos to publish, those without a position: they are uploaded and marked public but
+   * cannot appear on the map (the Worker shows only located photos).
+   */
+  withoutPosition: number;
+  /**
    * Photos that will be published whose Cloud copy is a 2048 px version, so choosing 原图 as the
    * display size does not give the public more than 2048 px (decision 9).
    */
@@ -82,6 +87,7 @@ export function previewPublish(args: {
   const byId = new Map(args.photos.map((p) => [p.id, p]));
   const named = new Set<NamedPrivacyZone>();
   let capped = 0;
+  let withoutPosition = 0;
   for (const p of plan.photos) {
     const photo = byId.get(p.id);
     if (!photo) continue;
@@ -96,6 +102,7 @@ export function previewPublish(args: {
           ? (photo.replicaQuality ?? args.newReplicaQuality)
           : args.newReplicaQuality;
       if (quality === 'long2048') capped += 1;
+      if (!photo.point) withoutPosition += 1;
     }
   }
   const { summary } = plan;
@@ -106,6 +113,7 @@ export function previewPublish(args: {
     skipped: summary.skippedPrivacyZone,
     skippedZoneNames: args.zones.filter((z) => named.has(z)).map((z) => z.name),
     alreadyPublic: summary.unchanged,
+    withoutPosition,
     cappedBy2048Copy: capped,
   };
 }
@@ -197,4 +205,21 @@ export function circleRing(center: LatLng, radiusM: number, steps = 64): LatLng[
   }
   ring.push(ring[0]!);
   return ring;
+}
+
+/**
+ * A map zoom level at which a circle of `radiusM` around `latitude` takes about `fraction` of the
+ * shorter side of a map `sizePx` pixels wide (web-mercator, 256 px tiles), within `min`..`max`.
+ */
+export function zoomForRadius(
+  latitude: number,
+  radiusM: number,
+  sizePx: number,
+  options: { fraction?: number; min?: number; max?: number } = {},
+): number {
+  const { fraction = 0.6, min = 3, max = 18 } = options;
+  const metersPerPixel = (2 * radiusM) / (fraction * sizePx);
+  const equator = 40_075_016.686 / 256; // meters per pixel at zoom 0 on the equator
+  const zoom = Math.log2((equator * Math.cos((latitude * Math.PI) / 180)) / metersPerPixel);
+  return Number.isNaN(zoom) ? min : Math.min(max, Math.max(min, zoom));
 }

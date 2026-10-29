@@ -1,0 +1,57 @@
+{
+  "title": "公开照片",
+  "subtitle": "公开的照片会同步到 Cloud，并在公开地图上对所有人可见。",
+  "close": "关闭",
+  "noCloud": "此版本没有连接 Cloud 服务，无法公开照片。",
+  "failed": "公开失败，请重试。",
+  "empty": {
+    "title": "没有要公开的照片",
+    "body": "选择已经失效，请返回后重新选择照片。"
+  },
+  "info": {
+    "selected": "已选 {{n}} 张",
+    "selectedWithLocal": "已选 {{n}} 张，其中 {{local}} 张仅在本地，将先上传到 Cloud",
+    "zone": "{{n}} 张位于隐私区域「{{names}}」附近，不会公开",
+    "zoneOne": "{{n}} 张位于隐私区域「{{names}}」附近，不会公开",
+    "nameSeparator": "、",
+    "alreadyPublic": "{{n}} 张已经公开，保持原来的设置",
+    "alreadyPublicOne": "{{n}} 张已经公开，保持原来的设置",
+    "noPosition": "{{n}} 张没有位置，不会出现在公开地图上",
+    "noPositionOne": "{{n}} 张没有位置，不会出现在公开地图上"
+  },
+  "option": {
+    "location": "位置",
+    "locationExact": "精确",
+    "locationApprox": "约 500 m",
+    "heading": "显示拍摄朝向",
+    "time": "拍摄时间",
+    "timeMinute": "到分钟",
+    "timeDate": "仅日期",
+    "device": "设备与拍摄参数",
+    "size": "公开展示尺寸",
+    "sizeLong2048": "长边 2048px",
+    "sizeOriginal": "原图",
+    "sizeCapped": "其中 {{n}} 张的云端副本是长边 2048px，公开时最大也是 2048px。",
+    "sizeCappedOne": "其中 {{n}} 张的云端副本是长边 2048px，公开时最大也是 2048px。"
+  },
+  "footer": {
+    "local": "本机原图不受影响。撤回公开后照片转为 Cloud 私人，云端副本保留。",
+    "saved": "撤回公开会停止展示，但收不回别人已经保存的副本。"
+  },
+  "action": {
+    "publish": "公开 {{n}} 张",
+    "publishOne": "公开 {{n}} 张"
+  },
+  "done": {
+    "none": "没有公开照片",
+    "uploadAndPublish": "已上传并公开 {{n}} 张",
+    "uploadAndPublishOne": "已上传并公开 {{n}} 张",
+    "publish": "已公开 {{n}} 张",
+    "publishOne": "已公开 {{n}} 张",
+    "partlyUploaded": "已公开 {{n}} 张，其中上传 {{m}} 张",
+    "partlyUploadedOne": "已公开 {{n}} 张，其中上传 {{m}} 张",
+    "skipped": "跳过隐私区域内 {{n}} 张",
+    "skippedOne": "跳过隐私区域内 {{n}} 张",
+    "join": "，"
+  }
+}

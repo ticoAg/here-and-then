@@ -1,0 +1,57 @@
+{
+  "title": "Publish photos",
+  "subtitle": "Published photos sync to Cloud and are visible to everyone on the public map.",
+  "close": "Close",
+  "noCloud": "This build is not connected to a Cloud service, so photos cannot be published.",
+  "failed": "Could not publish. Please try again.",
+  "empty": {
+    "title": "No photos to publish",
+    "body": "The selection is no longer available. Go back and choose the photos again."
+  },
+  "info": {
+    "selected": "{{n}} selected",
+    "selectedWithLocal": "{{n}} selected; {{local}} only on this phone and will be uploaded to Cloud first",
+    "zone": "{{n}} photos are near the privacy zone “{{names}}” and will not be made public",
+    "zoneOne": "{{n}} photo is near the privacy zone “{{names}}” and will not be made public",
+    "nameSeparator": ", ",
+    "alreadyPublic": "{{n}} photos are already public and keep their settings",
+    "alreadyPublicOne": "{{n}} photo is already public and keeps its settings",
+    "noPosition": "{{n}} photos have no location and will not appear on the public map",
+    "noPositionOne": "{{n}} photo has no location and will not appear on the public map"
+  },
+  "option": {
+    "location": "Location",
+    "locationExact": "Exact",
+    "locationApprox": "About 500 m",
+    "heading": "Show shooting direction",
+    "time": "Capture time",
+    "timeMinute": "To the minute",
+    "timeDate": "Date only",
+    "device": "Device and camera settings",
+    "size": "Public display size",
+    "sizeLong2048": "Long edge 2048px",
+    "sizeOriginal": "Original",
+    "sizeCapped": "The Cloud copies of {{n}} photos are 2048px on the long edge, so the public sees at most 2048px.",
+    "sizeCappedOne": "The Cloud copy of {{n}} photo is 2048px on the long edge, so the public sees at most 2048px."
+  },
+  "footer": {
+    "local": "The original on this phone is not affected. After you withdraw a photo it becomes Cloud private and the Cloud copy is kept.",
+    "saved": "Withdrawing a photo stops showing it, but cannot take back copies other people have already saved."
+  },
+  "action": {
+    "publish": "Publish {{n}} photos",
+    "publishOne": "Publish {{n}} photo"
+  },
+  "done": {
+    "none": "No photos were published",
+    "uploadAndPublish": "Uploaded and published {{n}} photos",
+    "uploadAndPublishOne": "Uploaded and published {{n}} photo",
+    "publish": "Published {{n}} photos",
+    "publishOne": "Published {{n}} photo",
+    "partlyUploaded": "Published {{n}} photos, {{m}} of them uploaded",
+    "partlyUploadedOne": "Published {{n}} photo, {{m}} uploaded",
+    "skipped": "{{n}} skipped in privacy zones",
+    "skippedOne": "{{n}} skipped in a privacy zone",
+    "join": "; "
+  }
+}

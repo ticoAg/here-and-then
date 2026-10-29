@@ -1,0 +1,52 @@
+{
+  "title": {
+    "new": "Add privacy zone",
+    "edit": "Edit privacy zone"
+  },
+  "notFound": "This privacy zone no longer exists.",
+  "name": {
+    "label": "Name",
+    "placeholder": "For example: Home"
+  },
+  "kind": {
+    "label": "Kind",
+    "home": "Home",
+    "work": "Work",
+    "other": "Other"
+  },
+  "map": {
+    "hint": "Drag the map so the pin is at the center of the zone",
+    "locate": "My location",
+    "locate_unavailable": "Your location is not available right now. Drag the map to the place instead.",
+    "locate_denied": "Location permission is off. Allow it in settings, or drag the map to the place."
+  },
+  "radius": {
+    "label": "Radius"
+  },
+  "preview": {
+    "none": "Counting photos…",
+    "count": "{{n}} photos inside the zone",
+    "countOne": "{{n}} photo inside the zone",
+    "public": "{{n}} of them are public and become Cloud private when you save",
+    "publicOne": "{{n}} of them is public and becomes Cloud private when you save"
+  },
+  "note": "Photos inside a privacy zone are never made public. They can still be synced to Cloud as private.",
+  "noteSignedOut": "You can set zones without an account; they sync to Cloud after you sign in.",
+  "save": "Save",
+  "errors": {
+    "name": "Enter a name for the zone.",
+    "saveFailed": "Could not save. Please try again."
+  },
+  "enforced": {
+    "title": "Public photos made private",
+    "message": "{{n}} public photos are inside this zone and are now Cloud private. Their Cloud copies are kept, but they no longer appear on the public map.",
+    "messageOne": "{{n}} public photo is inside this zone and is now Cloud private. Its Cloud copy is kept, but it no longer appears on the public map.",
+    "ok": "OK"
+  },
+  "delete": {
+    "button": "Delete privacy zone",
+    "title": "Delete this privacy zone?",
+    "message": "Photos in the zone are no longer protected by it. Nothing is published automatically; every photo keeps its current state.",
+    "confirm": "Delete"
+  }
+}

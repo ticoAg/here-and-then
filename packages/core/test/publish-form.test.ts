@@ -8,6 +8,7 @@ import {
   publishOutcome,
   planStorageChange,
   validateZoneDraft,
+  zoomForRadius,
   type PublishPhoto,
   type ReplicaQuality,
   type ReplicaState,
@@ -61,6 +62,7 @@ describe('previewPublish', () => {
       skipped: 2,
       skippedZoneNames: ['家'],
       alreadyPublic: 1,
+      withoutPosition: 1,
     });
   });
 
@@ -103,6 +105,7 @@ describe('previewPublish', () => {
       skipped: 0,
       skippedZoneNames: [],
       alreadyPublic: 0,
+      withoutPosition: 0,
       cappedBy2048Copy: 0,
     });
   });
@@ -209,5 +212,31 @@ describe('circleRing', () => {
     const lngs = circleRing({ lat: 0, lng: 179.999 }, 1000).map((p) => p.lng);
     expect(Math.max(...lngs)).toBeGreaterThan(180);
     expect(Math.max(...lngs) - Math.min(...lngs)).toBeLessThan(0.1);
+  });
+});
+
+describe('zoomForRadius', () => {
+  it('zooms in for small circles and out for big ones', () => {
+    const small = zoomForRadius(35, 100, 300);
+    const big = zoomForRadius(35, 1000, 300);
+    expect(small).toBeGreaterThan(big);
+    // Ten times the radius is about 3.3 zoom levels.
+    expect(small - big).toBeCloseTo(Math.log2(10), 5);
+  });
+
+  it('gives a circle of the requested share of the map', () => {
+    const zoom = zoomForRadius(0, 500, 300, { fraction: 0.5 });
+    const metersPerPixel = 40_075_016.686 / 256 / 2 ** zoom;
+    expect((2 * 500) / metersPerPixel).toBeCloseTo(150, 3);
+  });
+
+  it('is wider at the same zoom nearer the poles, so it zooms in less', () => {
+    expect(zoomForRadius(60, 500, 300)).toBeLessThan(zoomForRadius(0, 500, 300));
+  });
+
+  it('stays within the limits', () => {
+    expect(zoomForRadius(0, 1, 300)).toBe(18);
+    expect(zoomForRadius(0, 1e9, 300)).toBe(3);
+    expect(zoomForRadius(0, 0, 300)).toBe(18);
   });
 });
