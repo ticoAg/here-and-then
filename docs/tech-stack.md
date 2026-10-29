@@ -72,6 +72,7 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 数据源与扫描记录 | `sources` 保存文件夹的持久授权句柄（`grant_ref`，Android 上是 SAF 树 URI；它是文件夹来源的身份，照片的身份仍是 `sourceKind` + `sourceId`）、显示路径、访问状态（`ok`/`revoked`）；`scan_runs` 保存每次扫描的新增、源文件删除、元数据变化数量；`app_settings` 是键值表（自动扫描开关、是否完成首次引导） | 访问失效只改状态：来源标为 `revoked`，其照片标为 `noAccess`，索引保留 |
 | 同步准备 | 每张表都有 `updated_at`、`deleted_at`（软删除）和 `owner_id` | M3 的同步按第 7.3 节：自写增量同步，推送按 `updated_at`，拉取按服务端 `server_seq` 游标，同一行以 `updated_at` 较晚者为准（`lwwWinner`），删除用软删除标记传播。M3 只同步照片和隐私区域 |
 | Cloud 数据（M3） | `photo_records` 增加副本状态 `replica_state`（`none`/`pendingUpload`/`uploaded`/`pendingDelete`/`failed`）、`replica_quality`、`replica_bytes`、`replica_error`、`replica_attempts`，以及公开确认页的选择 `public_location`/`public_heading`/`public_time`/`public_device`/`public_size`/`published_at`（从未公开则为空）；新表 `privacy_zones`（`name`、`kind`、`lat`、`lng`、`radius_m` 加同步列）；`app_settings` 增加 Cloud 开关和同步游标。迁移 `0004_m3_cloud` | `storage_state` 是用户想要的状态，`replica_state` 是云端副本的实际状态；改 `storage_state` 只能通过 `applyStorageChange`（第 7.3 节）。详细规则、索引和设置键见第 7.3 节 |
+| 游记数据（M4） | `blogs`：`trip_id`（必填）、`title`、`cover_photo_id`、`trip_summary`（JSON：起止时间、距离、起终点名称）、`doc`（JSON 文本，`packages/blog-schema` 的 `BlogDoc`）、`generated_at`、`storage_state`、公开选项 `public_*` 和 `published_at`（与照片同一套）、`cloud_synced_at`（服务器收到过这篇游记）和同步列。迁移 `0005_m4_blogs`，查询在 `packages/db` 的 `blogs.ts` | 游记行本身就是 Cloud 副本，没有 `replica_state`；`cloud_synced_at` 让「设回仅本地」的游记再推送一次，服务器据此删除副本。一个旅程可以有多篇游记。详细规则见第 7.4 节 |
 | 旅程数据（M2） | `trips`：状态 `created → active → ended`（`ended → active` 即「继续旅行」）、创建选项 `auto_add_photos`/`auto_poi`/`record_track`、`default_visibility`、`planned_places`（JSON）。`trip_suggestions` 只保存用户已处理的「从相册识别」建议（`dismissed`/`accepted`，主键是由建议的时间范围和地点生成的确定性键）。`events` 增加 `order_index`、`day`（从 1 开始，按行程起点的当地日历天计算）、`manual`（用户改过的事件，重新生成时保留）；事件是派生数据，重新生成时先清掉 `photo_records.event_id` 和 `notes.event_id` | 一张照片或一条记录最多属于一个主题（见下一行） |
 | 主题归属 | `photo_records` 和 `notes` 各有 `trip_id`、`trip_source`（`auto`/`manual`，`trip_id` 为空时也为空）、`excluded_trip_id`。移出主题：`trip_id` 置空，把原主题记入 `excluded_trip_id`；自动归入只处理 `trip_id IS NULL` 且 `excluded_trip_id` 为空或不是该主题的记录；手动加入会清除对该主题的排除，也可以从别的主题拿走 | 决定：一条记录只属于一个主题。两个主题覆盖同一天时，路线和事件的归属会有歧义；以后确实需要共享时再加关联表。这是 M2 的待定问题之一 |
 | 行程轨迹 | `track_points`：`(trip_id, t)` 为主键（同时是路线查询用的索引，重复送达的点用 `onConflictDoNothing` 去重），`lat`、`lng`、`accuracy`、`altitude`、`speed`。只存本机，没有同步列 | M3 决定：轨迹和自定义地点仍只存本机，不同步，也不公开 |
@@ -147,10 +148,22 @@ Android 读取照片的要求：
 
 | 领域 | 选型 | 说明 |
 |---|---|---|
-| 编辑器 | TipTap v3，通过 Expo DOM components（`'use dom'`）运行在 WebView 中 | TipTap 和 ProseMirror 很成熟。POI 卡片、路线图和随手记都做成 TipTap 自定义节点 |
-| 编辑器内的地图 | 路线图节点渲染为静态图片 | WebView 中不加载地图脚本 |
-| Schema 共享 | 自定义节点和 Schema 放在 `packages/blog-schema` | App 编辑和 Web 页面渲染共用同一套定义 |
+| 编辑器 | TipTap v3（3.32.0），通过 Expo DOM components（`'use dom'`）运行在 WebView 中 | TipTap 和 ProseMirror 很成熟。POI 卡片、路线图和随手记都做成 TipTap 自定义节点。DOM 组件由 Expo 自带的 `@expo/dom-webview` 承载（默认），不需要 `react-native-webview`、`react-native-web` 和 `@expo/metro-runtime`，见下面「S3 地基阶段的验证」 |
+| 编辑器内的地图 | 路线图节点渲染为静态图片 | WebView 中不加载地图脚本。Web 和编辑器共用 `blog-schema` 的 `renderRouteSvg`（站点连线，无底图） |
+| Schema 共享 | 自定义节点和 Schema 放在 `packages/blog-schema` | App 编辑和 Web 页面渲染共用同一套定义；节点规格在 `@hereandthen/blog-schema/tiptap`，纯 TS 部分（校验、合并、公开版本、HTML 渲染）在主入口，Web Worker 不加载 TipTap。模型和规则见第 7.4 节 |
 | 备选 | @10play/tentap-editor | 它也基于 TipTap，但仍是 0.x 版本，只在 S3 不通过时评估 |
+
+**M4 新增依赖（第 8 节核对）。** 都在 2026-10-29 核对过。
+
+| 依赖 | 位置 | 版本 | 用途与核对 |
+|---|---|---|---|
+| @tiptap/core、@tiptap/pm、@tiptap/react、@tiptap/starter-kit | `apps/mobile`（`blog-schema` 依赖 core、pm、starter-kit） | 3.32.0（固定，四个包版本必须相同；3.32.1 刚在 2026-10-28 发布，不满足「发布满两周」的惯例，用 3.32.0） | 游记编辑器。MIT；2026-10 仍在发布；纯 JS，运行在 WebView 里，Android 和 iOS 通用，没有原生代码，不依赖 Google 服务；没有现有依赖能做富文本编辑。`blog-schema` 用 core 和 starter-kit 定义节点和 Schema，不用 StarterKit 的编辑行为（历史、光标、尾随节点等由编辑器自己加） |
+| react-dom | `apps/mobile` | 19.3.0（与 react 同版本） | `@tiptap/react` 的必需 peer，只在 DOM 组件的 WebView 里运行。MIT |
+| @expo/dom-webview | `apps/mobile` | ~58.0.2 | Expo DOM components 在原生端的 WebView。Expo 官方，MIT，2026-10-15 发布，随 SDK 58（expo 本来就依赖它，这里写成直接依赖，保证 autolinking 找得到），Android 和 iOS 通用，新架构可用，使用系统 WebView，不依赖 Google Play 服务 |
+| 没有采用 react-native-webview | — | — | 它只是 `useExpoDOMWebView: false` 时的备选实现，而且是原生代码；`expo/dom` 的类型引用它，但 `tsc` 在没有它时通过（`skipLibCheck`）。以后确实需要时再按第 8 节登记 |
+| 没有采用 react-native-web、@expo/metro-runtime | — | — | DOM 组件的 Web 包只需要 react-dom（`expo export --platform android` 已验证），它们只在 App 要出 Web 版时才需要 |
+
+**S3 地基阶段的验证（不是 S3 本身）。** 做了：在 `apps/mobile` 里放一个临时的 `'use dom'` 组件（`@tiptap/react` 的 `EditorContent` 加 `StarterKit`，`onChange` 作为异步 prop 回调原生端），确认 (1) `pnpm typecheck` 通过，`DOMProps` 类型可用；(2) `expo export --platform android` 成功，DOM 的 Web 包（`www.bundle/`，一个 HTML 加一个约 800 KB 的 JS）包含 ProseMirror；(3) `expo prebuild --platform android --no-install` 成功，`expo-modules-autolinking` 解析到 `@expo/dom-webview`（`expo-dom-webview`）；之后临时文件已删除。**没有做**：真机输入法（中文、日文、英文）、软键盘遮挡、5000 字文档、保存往返 ≤ 200 ms；这些由 #28 的 S3 工具（`/me/s3`）在真机上完成，结果记入第 9 节。DOM 组件的约定：编辑器组件是 `'use dom'` 文件，props 只能是可序列化的值和异步回调；文档以 JSON 字符串往返，原生端用 `validateDoc` 校验后再写库。
 
 ### 3.7 P2P 共享
 
@@ -177,7 +190,7 @@ Cloud 功能不在 Android 首版的本地模式范围内（M3 开始）。下�
 | 后台任务 | Cloudflare Queues | 需要异步处理时再启用，例如批量公开、导出 |
 | D1 绑定 | `DB`，`dev` 和 `prod` 各一个（`hereandthen-dev`、`hereandthen-prod`） | `wrangler.jsonc` 里的 D1、R2 绑定和 KV 一样不写 id，由 Wrangler 在首次部署时自动创建（已核对：已安装的 Wrangler 的配置 schema 里 D1 只要求 `binding`，R2 只要求 `binding`，并带自动创建流程），真实资源 ID 不进入 git。首次部署后再应用 D1 迁移 |
 | 缓存 | Workers KV：绑定 `POI_CACHE`，`dev` 和 `prod` 各一个 | POI 查询结果缓存（附近 7 天，搜索 1 天）。`wrangler.jsonc` 里的绑定不写 id，由 Wrangler 在首次部署时自动创建，真实资源 ID 不进入 git |
-| Web 页面 | 运行在 Workers 上，框架在 M4 决定；用 `packages/blog-schema` 渲染游记 | 不在当前范围内 |
+| Web 页面 | 独立的 Worker `apps/web`：Hono JSX 服务端渲染，没有客户端框架和客户端脚本；通过服务绑定 `API` 读 API Worker 的公开接口，用 `packages/blog-schema` 的 `renderHtml` 渲染游记 | M4 决定，见第 7.4 节。页面 `/b/:id`（游记）和 `/p/:provider/:providerId`（地点），带 Open Graph 标签；没有引入新依赖（Hono JSX 是 hono 的一部分） |
 
 **M3 新增依赖（第 8 节核对）。** 版本以 `package.json` 为准，都在 2026-10 核对过。
 
@@ -271,12 +284,12 @@ here-and-then/
 │   │       ├── media-index/    # 相册与文件夹索引、EXIF、缩略图
 │   │       ├── track-recorder/ # 旅行模式轨迹
 │   │       └── p2p-transfer/   # P2P 会话与传输
-│   ├── api/                    # Workers + Hono（M2 起提供 POI 代理，M3 起提供 Cloud）
-│   └── web/                    # Web 页面（M4 开始）
+│   ├── api/                    # Workers + Hono（M2 起提供 POI 代理，M3 起提供 Cloud，M4 起提供公开游记和地点）
+│   └── web/                    # Web 公开页：游记和地点的服务端渲染 Worker（M4）
 ├── packages/
 │   ├── core/                   # 纯 TS：领域模型、事件聚类、朝向统计、隐私区域、状态流转
 │   ├── db/                     # 本地 SQLite 的 Drizzle Schema 与迁移
-│   └── blog-schema/            # TipTap 自定义节点（App 与 Web 共用）
+│   └── blog-schema/            # 游记文档模型：TipTap 节点、校验、重新生成的合并、公开版本、HTML 渲染（App、Worker、Web 共用）
 └── docs/
 ```
 
@@ -421,6 +434,105 @@ M3 分地基阶段和功能阶段。地基阶段（本节）定下共享契约�
 - *状态*：`useCloudStatus()` 有 `active`、`syncing`、`uploading`、`pendingUploads`、`failedUploads`、`pendingDeletes`、`lastSyncAt`、`lastError`（短代码）、`pausedForWifi`、`offline`，不持久化。
 - *未在设备上验证*：安卓 `content://` URI 的复制和上传、expo-image-manipulator 对 EXIF 方向的处理、R2 预签名 PUT 与真实桶的互通。
 
+### 7.4 应用层约定（M4）
+
+M4 分地基阶段和功能阶段。地基阶段（本节）定下共享契约：依赖、`packages/blog-schema`、一个本地迁移和一个 D1 迁移、纯规则、API 的 DTO 与路由挂载点、`apps/web` 骨架、App 的路由和交接。各功能（游记生成与编辑 #28、地点页 #29、他人的游记与互动 #30、Web 公开页 #31、公开照片详情 / 拍摄者主页 / 同机位对比 #32）在这些契约上实现，不再改这些共享文件。需要改共享契约时先改本文。
+
+**M4 待定问题的决定。**
+
+| # | 问题 | 决定 |
+|---|---|---|
+| 1 | 游记发布确认 | 独立页（原型 26，`/blog/[id]/publish`，#28），不复用照片的公开确认页（14）。选项仍是 `PublicOptions`（位置精度、时间精度、朝向、设备、展示尺寸），存在游记行上 |
+| 2 | 公开内容的排序 | 最新在前：地点页的照片按拍摄时间，路线和游记按发布时间；不做热度排序 |
+| 3 | 作者把自己的照片从地点页排除 | M4 不做；作者可以撤回那张照片 |
+| 4 | 首版互动 | 收藏（地点和游记）、关注作者、复制路线、评论都做。评论是纯文本、不超过 500 字（`COMMENT_MAX_LENGTH`），评论作者和游记主人可以删除，不做审核（只有朋友）。除复制路线外都要账号，数据只在服务器（D1） |
+| 5 | 路线与轨迹 | 公开路线不含 GPS 轨迹（M3 决定 11 不变）。游记的路线是它的「站」按顺序排成的列表：POI，或没有 POI 的事件质心（`provider = 'point'`）。落在作者隐私区域内的站被去掉。不是 POI 的站按游记的位置精度处理（约 500 m 时用 `approximateLocation`）。自定义地点（`provider = 'custom'`）以名称和近似位置出现，没有地点页 |
+| 6 | 游记里的照片 | 发布游记按游记的选项公开它用到的照片，走同一个 `planStorageChange` / `changeStorage`（隐私区域内的照片被跳过，从公开版本里去掉）。游记的公开版本由服务器在提供时从存下的文档构建，只保留此刻公开可见的照片（和 M3 的提供时 DTO 同一思路），所以撤回一张照片会从所有游记里消失 |
+| 7 | 地点页的实地照片 | 公开照片，位置精度为精确，位置来自原图 GPS（不是用户修正），拍摄时间已知，离 POI 不超过 150 m（`ON_SITE_RADIUS_M`）。约 500 m 的照片不进地点页；隐藏的设备信息仍然隐藏 |
+| 8 | 时段与季节 | 时段由照片位置和时间的太阳高度决定（`solar.ts`）：低于 −6° 为夜晚，高于 +10° 为白天，之间按当地太阳正午之前或之后分为清晨和日落。同一季节：与现在同一个气象季节（按地点所在半球，同年份无关） |
+| 9 | Web 公开页 | 独立的 Worker `apps/web`，Hono JSX 服务端渲染，没有客户端框架。通过服务绑定读 API Worker 的公开数据，公开规则只在一处执行；用 `blog-schema` 的 HTML 渲染器渲染游记。页面 `/b/:id`、`/p/:provider/:providerId`，带 Open Graph 标签；图片走 API 的公开图片路由 |
+| 10 | 同机位对比 | 50 m 内（`SAME_SPOT_RADIUS_M`）、朝向相差不超过 20°（`SAME_SPOT_HEADING_TOLERANCE_DEG`）的公开照片，只比较位置精确、朝向已知的 |
+| 11 | 时段筛选与时间精度（地基阶段补充，待产品确认） | 时段来自完整的拍摄时间；选了「仅日期」的作者没有公开时间，所以这样的照片不参加时段筛选（只在「不限时段」里出现，常量 `SLOT_FILTER_NEEDS_MINUTE_TIME`）。默认公开选项是仅日期，所以时段筛选在默认设置下大多为空。要改成按存下的时间筛选，把常量改为 false；或在发布页加一项明确的「允许按时段筛选」 |
+| 12 | 游记的同步 | 与照片一致：`localOnly` 不上传，Cloud 私人 / 公开上传；旅程 id 和事件 id 不上传；文档里的笔记 id 只留在作者自己的版本里，公开版本去掉；拉取只套用本机已有的游记（M3 决定 3）；服务器不为从没见过的 `localOnly` 游记建行 |
+| 13 | 删除与撤回 | 游记软删除；设回仅本地或删除时，服务器见过它（`cloud_synced_at` 非空）就再推送一次，服务器据此删除副本；游记不再公开时，它的路线站和评论不再展示 |
+
+**游记文档（`@hereandthen/blog-schema`）。** 纯 TypeScript，只依赖 `@hereandthen/core`；TipTap 节点规格在子入口 `@hereandthen/blog-schema/tiptap`，主入口不加载 TipTap。
+
+- *模型*（`doc.ts`）：`doc → daySection+ → 块*`。`daySection` 的属性是 `day`（从 1 起）、`title`、`collapsed`；块有 `paragraph`、`heading`（3 或 4 级）、`photo`（`photoId`、`caption`）、`photoGrid`（`photoIds`，1 到 9 张）、`poiCard`（`provider` 为 `osm` \| `custom` \| `point`，`providerId`、`name`、`lat`、`lng`、`kind`、`onSite`）、`routeMap`（`day`，空为整个旅程）、`noteQuote`（`noteId`、`text`、`kind` 为 `voice` \| `text`、`time`、`offsetMin`、`place`、`lat`、`lng`；笔记 id、位置和精确时间是私有的，只为作者的编辑器保留）。文字有 `bold`、`italic`、`link`（只允许 `http(s)`）和 `hardBreak`。每个块和每个 `daySection` 都带 `genKey`（生成时的稳定键，用户自己插入的块为 null）和 `edited`（用户改过则为 true）。限制是 `BLOG_LIMITS`（整篇 512 KiB、100 天、每天 400 块、整篇 3000 块、每段 2 万字、全文 20 万字等）。
+- *`genKeys`*（`gen-keys.ts`）：生成器用的键，`d2`、`d2:summary`、`d2:poi:osm/node/123`、`d2:photo:<照片 id>`、`d2:grid:<首张照片 id>`、`d2:note:<笔记 id>`、`d2:route` / `route:all`；同一天内同一个东西第二次出现用 `withOccurrence(key, 2)`。键以天号开头，所以整篇内唯一。`builders.ts` 的 `paragraph`、`heading`、`photo`、`photoGrid`、`poiCard`、`routeMap`、`noteQuote`、`daySection`、`blogDoc` 构造规范化的节点，生成器和测试都用它们。生成的文档至少要有一个 `daySection`（空旅程也要有「第 1 天」）。
+- *`validateDoc(json)`*：返回 `{ ok: true, doc }`（规范化：补全默认值，`attrs` 一定存在）或 `{ ok: false, error }`（带路径的第一个问题），从不抛出。未知的节点、标记和属性都是错误，不是被忽略；链接只允许 `http(s)`；检查大小和数量上限。从服务器、粘贴或旧版本来的 JSON 都必须先过它。
+- *`mergeRegenerated(current, generated)`*（「重新生成不覆盖用户改过的内容」）：用户自己的块和 `edited` 的块原样保留并留在原位，哪怕新草稿里已经没有；没改过的生成块按 `genKey` 换成新版本，新草稿里没有了就删除；新草稿里多出的块放在它在新草稿中前一个块的后面（前面没有就放在当天开头）；天按 `genKey` 对应，用户自己的天保留，新草稿里没有的生成天只保留用户写的部分，新的天加进来，按天号排序（同号保持当前顺序）；天的 `collapsed` 保留当前的，标题在天被 `edited` 时保留当前的。不修改入参，重复合并同一份草稿结果不变。**它不知道**用户删掉了哪个生成块，所以删掉的块会在下次重新生成时回来；编辑器必须在用户对生成块做任何改动（包括移动）时把 `edited` 设为 true。
+- *`toPublicDoc(doc, { visiblePhotoIds, zones, options })`*：公开版本，纯函数。去掉不公开可见的照片（相册只剩一张时变成 `photo`，一张不剩就删掉）；去掉落在隐私区域内的 `poiCard`（用精确位置判断）；`osm` 站保持原位置（那是地点自己的位置），`custom` 站一律取约 500 m 格子中心，`point` 站在 `options.location` 为 `approx500m` 时取格子中心；`noteQuote` 去掉 `noteId` 和位置，`options.time` 为 `date` 时去掉时间，为 `minute` 时截到分钟，在隐私区域内做的笔记去掉地点名；`genKey`（可能含本机 id）清空、`edited` 清为 false、`collapsed` 清为 false。天保留（哪怕里面空了）。服务器在提供时用它，不存它的结果。
+- *`extractStops(doc)`*：文档里 `poiCard` 的顺序列表 `BlogStop { ord, day, provider, providerId, name, lat, lng, kind, onSite }`，同一天里相邻重复的同一地点算一站。对公开版本调用就是公开路线，`blog_stops` 存的就是它。`hasPlacePage(stop)` 为 `provider === 'osm'`。`collectPhotoIds(doc)`、`collectNoteIds(doc)`、`plainTextExcerpt(doc, n)`（列表摘要和页面描述）。
+- *`renderHtml(doc, ctx)`*：无依赖、无 DOM 的 JSON 到 HTML，输出 `<article class="hat-blog">`，类名以 `hat-` 开头（样式在 `apps/web/src/styles.ts`）。所有文字和属性都转义；`href` / `src` 只输出 `http(s)` 或同站路径，其他一律不输出（包括 `ctx` 给出的）；不认识的节点和标记跳过，不会抛出。`ctx`：`photoUrl(photoId, variant)`（null 表示照片不可用，该块不输出）、`placeHref`（`osm` 站的链接）、`routeMap({ day })`（返回图片地址或内联 `<svg>`，null 则不输出）、`formatTime`、`labels`。`renderRouteSvg(points)` 画一张站点连线的静态 SVG（无底图、无脚本）。`escapeHtml`、`safeUrl` 也导出。
+- *TipTap 节点规格*（`tiptap.ts`）：`blogExtensions()` 返回只含 Schema 的扩展列表（文档、`daySection`、段落、标题、加粗、斜体、链接、换行和五个自定义块），不含历史、光标等编辑行为，也不含会在文档末尾加段落的 `trailingNode`（文档的子节点是天）；编辑器自己在后面加。`genKey` 和 `edited` 在拆分块时不保留（拆出来的是用户自己的块）。React 节点视图属于 #28。`test/tiptap.test.ts` 核对这套 Schema 与 `validateDoc`、`BlogDoc` 三者一致。
+
+**纯规则（`@hereandthen/core`）。**
+
+| 模块 | 内容 |
+|---|---|
+| `solar.ts` | `solarPosition(point, atMs)`（高度、方位、时角、赤纬；精度约 0.02°，不含大气折射）、`timeOfDaySlot(point, atMs)` → `TimeSlot`（`TIME_SLOTS` = `dawn` \| `day` \| `sunset` \| `night`）、`seasonOf(lat, atMs, offsetMin?)` → `Season`（气象季节，南半球反过来，赤道算北半球） |
+| `place-photos.ts` | `ON_SITE_RADIUS_M`、`isOnSitePhoto(photo, poi)`、`isPositionCorrected(row)`；筛选 `PlaceRange`（`recent30d` \| `season` \| `all`）、`PlacePhotoFilter`、`matchesPlaceFilter(photo, place, filter, nowMs)`、`SLOT_FILTER_NEEDS_MINUTE_TIME`（决定 11）；`placeHeadings(headings)`（8 个扇区的计数、未知数、最多的扇区） |
+| `same-spot.ts` | `SAME_SPOT_RADIUS_M`、`SAME_SPOT_HEADING_TOLERANCE_DEG`、`headingDifferenceDeg`、`canCompareSameSpot`、`isSameSpot(base, other)`、`sameSpotBox(base)`（数据库预筛的范围） |
+| `public-blog-api.ts` | 路径构造（`publicBlogPath`、`publicPlacePath` 等）、分页（`PageQuery`、`parsePageQuery`、`encodePageCursor` / `decodePageCursor`）、地点引用（`parsePlaceRef`、`placeTarget` / `parsePlaceTarget`）、各端点的 DTO 和查询解析（见下表）、社交请求体解析（`parseFavoriteBody`、`parseFollowBody`、`parseCommentBody`） |
+| `sync-protocol.ts`（扩展） | `SyncBlogRow`、`BlogTripSummary`、`SyncBlogDoc`、`parseSyncBlogRow`、`SYNC_BLOG_DOC_MAX_BYTES`、`SYNC_PUSH_MAX_BLOGS`（5）；`SyncPushRequest.blogs?`、`SyncPushResponse.accepted.blogs?` / `rejected.blogs?`、`SyncPullResponse.blogs?` 都是可选字段，不改 M3 的行为 |
+
+**本地数据（迁移 `0005_m4_blogs`）。** 表见第 3.2 节。`packages/db` 的 `blogs.ts`：读 `blogByIdQuery`、`blogsOfTripQuery`（不含文档）、`blogCountForTripQuery`；写 `upsertBlogQuery`（新建或保存文档，不碰存储状态）、`setBlogStorageQuery`（存储状态和公开选项，`published_at` 只在由非公开变为公开时设置）、`deleteBlogQuery`（软删除）；同步 `toSyncBlogRow`、`blogsToPushQuery`（Cloud 游记，加服务器见过的已改回仅本地或已删除的）、`claimUnownedBlogs`、`markBlogsPushed`（只标记推送时的那个版本）、`applyRemoteBlogs`（只套用本机已有的游记，`lwwWinner`）。`doc` 是 JSON，读出后用 `validateDoc` 再用；列表查询不选 `doc`。
+
+**D1 表（迁移 `0001_m4_blogs`，`apps/api/src/db/schema.ts`）。**
+
+| 表 | 内容 |
+|---|---|
+| `blogs` | `owner_id` 加 `SyncBlogRow` 的全部字段（`trip_summary`、`doc` 为 JSON 文本），加 `server_seq`，加预过滤列 `pub_visible`、`pub_min_lat` / `pub_min_lng` / `pub_max_lat` / `pub_max_lng`（公开站点的外接框，没有站点为空）、`pub_published_at`。索引 `(owner_id, server_seq)` 拉取、`(pub_visible, pub_published_at)` 最新列表、`(pub_visible, pub_min_lat, pub_max_lat)` 视野候选、`(owner_id, pub_visible, pub_published_at)` 作者主页。和 `cloud_photos` 一样，`id` 是主键，写入必须带「冲突时只有同一 `owner_id` 才允许更新」的条件。`pub_*` 和 `blog_stops` 只是预过滤，在游记、作者的隐私区域变化时重算；公开接口提供时仍用 `toPublicDoc` 重新构建 |
+| `blog_stops` | `(blog_id, ord)` 为主键：`day`、`provider`、`provider_id`、`name`、`lat`、`lng`、`kind`、`on_site`。公开游记的公开路线（`extractStops(toPublicDoc(...))`），不公开的游记没有行；索引 `(provider, provider_id)` 服务地点页的「经过这里的路线」 |
+| `favorites` | `(user_id, kind, target)` 为主键，`kind` 为 `place` \| `blog`，`target` 是游记 id 或 `placeTarget`（`osm:node/123`），`created_at`；索引 `(kind, target)` 数收藏、`(user_id, created_at)` 列表 |
+| `follows` | `(follower_id, followee_id)` 为主键，`created_at`；索引 `followee_id` |
+| `comments` | `id`、`blog_id`、`author_id`、`body`、`created_at`、`deleted_at`（软删除）；索引 `(blog_id, created_at)` |
+| `places` | `(provider, provider_id)` 为主键：`names`（JSON，语言到名称）、`lat`、`lng`、`kind`、`subtitle`、`updated_at`；索引 `(lat, lng)`。地点页读标题和位置、找附近的地点。由游记同步（`osm` 站带着名称和位置）和 POI 代理的查询填充，不是权威数据；没有行的地点用 `lat` / `lng` / `name` 提示渲染 |
+
+用户被删除时，他的游记、收藏、关注、评论都级联删除；游记被删除时它的站点和评论级联删除。
+
+**API 契约。** DTO 和解析函数都在 `@hereandthen/core` 的 `public-blog-api.ts`。公开接口不需要登录；带 `Authorization: Bearer` 时 `viewer` 才有内容（中间件 `optionalUser`，`c.get('viewer')`，永远不回 401）。公开接口不能返回用户的邮箱（`AuthUser` 里有）。
+
+| 端点 | 登录 | 请求 → 响应 | 实现 |
+|---|---|---|---|
+| `GET /public/blogs?bbox=&authorId=&limit=&cursor=` | 可选 | `parsePublicBlogsQuery` → `PublicBlogsResponse`（`PublicBlogSummaryDto` 带 `stops`，即路线标签的数据） | #30，`apps/api/src/public/blogs.ts` |
+| `GET /public/blogs/:id` | 可选 | → `PublicBlogDto`（公开版本的 `doc`、文档用到的 `PublicPhotoDto[]`、`viewer`） | #30 |
+| `GET /public/blogs/:id/comments?limit=&cursor=` | 可选 | → `PublicCommentsResponse` | #30 |
+| `GET /public/places/:provider/:providerId?range=&slot=&lat=&lng=&name=&limit=&cursor=` | 可选 | `parsePlaceRef`、`parsePublicPlaceQuery` → `PublicPlaceDto`（地点、数量、照片、朝向分布、经过的路线、附近地点、收藏数） | #29，`public/places.ts` |
+| `GET /public/users/:id?limit=&cursor=` | 可选 | → `PublicUserDto` | #32，`public/users.ts` |
+| `GET /public/photos/:id` | 无 | → `PublicPhotoDetailDto` | #32，`public/photo-detail.ts` |
+| `GET /public/photos/:id/same-spot?limit=&cursor=` | 无 | → `PublicSameSpotResponse` | #32 |
+| `POST /social/favorites`、`GET /social/favorites` | 必须 | `FavoriteBody`（`favorited` 为目标状态，重复发送不变）→ `FavoriteResponse`；`FavoritesResponse` | #30，`apps/api/src/social/routes.ts` |
+| `POST /social/follows`、`GET /social/follows` | 必须 | `FollowBody` → `FollowResponse`；`FollowsResponse` | #30 |
+| `POST /social/comments`、`DELETE /social/comments/:id` | 必须 | `CommentBody` → `PublicCommentDto`；评论作者和游记主人可以删 | #30 |
+| `POST /cloud/sync/push`、`/pull` 增加 `blogs` | 必须 | `SyncPushRequest.blogs` 等；推送时用 `parseSyncBlogRow` 加 `validateDoc`，写入后重算 `pub_*`、`blog_stops`、`places`；拉取按 `server_seq` 与照片、区域合并分页 | #28，`apps/api/src/cloud/sync.ts` |
+
+公开接口的共同规则：游记不公开、被删除、作者不存在都答同一个 404；游记和地点页的列表最新在前；分页游标是不透明字符串（`nextCursor`），用 `encodePageCursor(时间, id)` 生成。`/public/places/:provider/:providerId` 的 `providerId` 含斜杠（`node/123`），路径里作为一段百分号编码（`node%2F123`，`publicPlacePath` 构造），Hono 匹配为一个参数并解码（`apps/web` 的测试覆盖）。路由挂载点已经建好（`apps/api/src/public/routes.ts` 挂载 `blogs.ts`、`places.ts`、`users.ts`、`photo-detail.ts` 里的空路由，`src/index.ts` 挂载 `social/routes.ts`），功能只在自己的文件里加路由，不再改挂载。
+
+**`apps/web`（Web 公开页）。** 一个 Worker：`wrangler.jsonc` 有 `dev`（`hereandthen-web-dev`）和 `prod` 两个环境，服务绑定 `API` 指向 `hereandthen-api-dev` / `hereandthen-api-prod`（先部署 API 再部署 Web），不写任何资源 id；变量 `ENVIRONMENT` 和可选的 `PUBLIC_BASE_URL`（Worker 有域名后设置，用于 canonical 和 Open Graph 的绝对地址）。`src/index.tsx` 是 Hono 应用：`/health`、`/b/:id`、`/p/:provider/:providerId`（现在是「即将上线」占位，id 不合法答 404）和统一的 404 页；`src/layout.tsx` 的 `Layout` 输出 `lang`、viewport、标题、描述、canonical、Open Graph 与 Twitter 卡片标签、内联样式和页头，`renderPage` 加上 `<!DOCTYPE html>`；`src/styles.ts` 是内联 CSS（颜色取自 App 的设计变量）和 `hat-*` 游记样式；`src/api.ts` 的 `apiGet(env, path, { acceptLanguage })` 是读 API 的唯一入口（失败抛 `ApiError`）；`src/lang.ts` 按 `Accept-Language` 选 `en` / `zh-Hans` / `ja`。页面只在服务端渲染，不发客户端脚本，图片走 API 的 `/public/photos/:id/image`。测试用 `@cloudflare/vitest-plugin`，`vitest.config.ts` 把 `API` 服务绑定指向 `test/mock-api.ts`（页面要调用的端点加在那里）。`wrangler deploy --dry-run --env dev` 已验证能打包（约 100 KiB）。
+
+**App 契约。**
+
+| 路由 | 文件 | 所属功能 | 参数 |
+|---|---|---|---|
+| `/blog/[id]` | `app/blog/[id]/index.tsx` | 游记 #28（20） | `id`：游记 id，或 `new` 加 `tripId` |
+| `/blog/[id]/publish`（模态） | `app/blog/[id]/publish.tsx` | 游记 #28（26） | `id` |
+| `/me/s3` | `app/(tabs)/me/s3.tsx` | 游记 #28（S3 工具） | 无 |
+| `/place/[provider]/[providerId]` | `app/place/[provider]/[providerId].tsx` | 地点 #29（21） | `provider`、`providerId`；可选 `lat`、`lng`、`name`（首次渲染的提示） |
+| `/public/blog/[id]` | `app/public/blog/[id].tsx` | 他人的游记 #30（22） | `id` |
+| `/public/photo/[id]` | `app/public/photo/[id]/index.tsx` | 公开照片 #32（23） | `id` |
+| `/public/photo/[id]/same-spot` | `app/public/photo/[id]/same-spot.tsx` | 公开照片 #32（25） | `id`：基准照片 |
+| `/public/user/[id]` | `app/public/user/[id].tsx` | 公开照片 #32（24） | `id`：拍摄者 |
+
+页面文件现在是占位（`Placeholder`），`app/_layout.tsx` 已登记全部 `Stack.Screen`（在引导门之内，发布页是模态）。`routes.ts` 增加 `routes.blog`、`newBlog`、`blogPublish`、`place`、`publicBlog`、`publicPhoto`、`publicUser`、`sameSpot`、`benchmarkS3` 和 `parseBlogParams`、`parseBlogPublishParams`、`parsePlaceParams`（`provider` 和 `providerId` 经 `parsePlaceRef` 校验，仍带百分号编码的 id 会先解码；expo-router 对动态段做 `encodeURIComponent`，真机上带斜杠的 id 能否来回未验证）、`parsePublicBlogParams`、`parsePublicPhotoParams`、`parsePublicUserParams`。旅程详情的「生成游记」入口（`TripDetailScreen` 里置灰的按钮）不是一行路由改动，留给 #28。
+
+**计划去的地方的交接。** 「复制路线」（他人的游记）和「加入旅程计划」（地点页）都进入 `/trips/new`。地点不放进 URL：`navigation/planned-places-handoff.ts` 的 `putPlannedPlaces(places)` 返回 `requestId`，传给 `routes.newTrip({ plannedRequestId })`；开始旅程页用 `peekPlannedPlaces(params.plannedRequestId)` 读，用完 `dropPlannedPlaces`（`takePlannedPlaces` 取走）。`PlannedPlaceDraft` 是 `{ name, provider, providerId, lat, lng, kind? }`（公开的站点和地点页都能转成它）；只传名称和位置，不复制作者的照片和文字。`parseNewTripParams` 增加了 `plannedRequestId`（可加，不改原有字段）；开始旅程页怎么用它（为 `osm` 草稿写 `pois` 并填 `poiId`，`custom` 和 `point` 变成只有名称的计划）属于 #30。内存存储，最多保留 4 份，应用被杀后丢失（表单当作没有）。
+
+`features/public-content/` 是读 M4 接口的共用客户端：`getContent(path, { signal, auth })`（`auth: 'optional'` 时已登录就带会话）、`postContent`、`deleteContent`，失败抛 `ContentApiError`（`kind`：`notConfigured`、`offline`、`timeout`、`aborted`、`notFound`、`unauthorized`、`server`、`badResponse`，加 `status`）；图片地址用 `features/explore` 的 `publicImageUrl`。
+
+**各功能改哪些文件。** 共享文件（上面各项）已经建好；每个功能只改自己的：#28：`apps/mobile/src/features/blog/`、`app/blog/**`、`app/(tabs)/me/s3.tsx`（另在 `SourcesScreen` 加 S3 入口、在 `TripDetailScreen` 接上「生成游记」）、`apps/api/src/cloud/sync.ts`（游记的推送和拉取，及 `src/blogs/` 里重算 `pub_*`、`blog_stops`、`places` 的代码）、i18n 命名空间 `blog`；#29：`public/places.ts`、`features/place/`、命名空间 `place`；#30：`public/blogs.ts`、`social/routes.ts`、`features/public-blog/`、地图公开层的路线和游记标签（`features/explore`）、`NewTripScreen` 读 `plannedRequestId`、命名空间 `publicBlog`；#31：`apps/web/src/**`；#32：`public/users.ts`、`public/photo-detail.ts`、`features/public-photo/`、命名空间 `publicPhoto`。新的 i18n 命名空间只需新增三个文件（见第 7.1 节），不用改共享列表。
+
 ## 8. 依赖准入标准
 
 新增依赖必须满足以下全部条件，并在本文第 3 节登记。不满足时，要写明理由和退出方案。
@@ -457,6 +569,8 @@ M3 分地基阶段和功能阶段。地基阶段（本节）定下共享契约�
 
 M0 进度（2026-10-28）：S1 和 S2 的测试工具已实现，尚未在真机上取得数据，阈值不变。S1 工具在「我的 → S1」页，输出总数、有 GPS、有朝向、无 GPS 的数量，以及总耗时、原生扫描耗时、SQLite 写入耗时、JS 线程最长卡顿和缩略图探测。S2 工具是地图页的「合成 2 万点」开关。S2 目前不含「视野内 200 个缩略图」和路线；帧率需要在真机上用 `adb shell dumpsys gfxinfo io.github.ticoag.hereandthen` 观察，页面上的 fps 只是 JS 线程帧率。
 
+M4 地基阶段（2026-10-29）：S3 的软件环境已验证，真机测量没有做。`apps/mobile` 装了 TipTap 3.32.0、react-dom 和 `@expo/dom-webview`，一个临时 `'use dom'` 组件通过了类型检查、`expo export --platform android` 和 `expo prebuild`（详情见第 3.6 节）。输入法、软键盘遮挡、5000 字文档和往返耗时的测试工具是 #28 的 `/me/s3` 页，结果由人在真机上跑完后记在这里。
+
 ## 10. 阶段划分
 
 | 阶段 | 内容 | 平台 |
@@ -484,6 +598,8 @@ M0 进度（2026-10-28）：S1 和 S2 的测试工具已实现，尚未在真机
 2. **朋友中是否有人用没有 Google 服务的手机。** 这决定 S7 是否需要国行手机。是否提供 Google 登录：M3 不提供（登录用邮箱验证码），以后要加时需要安装 `expo-web-browser` 并按第 8 节登记。
 3. **minSdk 30** 是否覆盖朋友们的手机。
 4. M3 之后仍待定：公开照片的举报和审核（决定推迟）、Cloud 存储额度与计费（M3 不设额度，只记录 `replica_bytes`）、显示别的设备上的照片（需要没有本地原图的索引行）、轨迹点和自定义地点是否同步。
+5. ~~**M4 的产品问题**（游记发布确认、公开内容排序、作者排除自己的照片、首版互动、轨迹能否公开）。~~ 已在 M4 地基阶段决定，见第 7.4 节。
+6. M4 之后仍待定：时段筛选与「仅日期」时间精度的冲突（第 7.4 节决定 11，默认设置下时段筛选大多为空，需要产品确认）、评论和公开游记的举报与审核（前期只有朋友，推迟）、公开路线上自定义地点能否被他人看到（M4 以近似位置出现，没有地点页）、带斜杠的地点 id 在真机上经 expo-router 往返、S3 真机结果。
 
 ## 参考来源（2026-10 核对）
 
