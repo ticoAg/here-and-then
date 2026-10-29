@@ -11,7 +11,7 @@ import {
   type PublicStopDto,
   type PublicViewerDto,
 } from './public-blog-api';
-import { normalizeBbox, parsePublicPhotosResponse } from './public-map';
+import { normalizeBbox, parsePublicPhotosResponse, viewportMoved } from './public-map';
 import type { SyncBlogDoc } from './sync-protocol';
 
 // Pure logic of the public blog screens (22 and the 路线 / 游记 tabs of the public map,
@@ -66,7 +66,7 @@ export const MAP_BLOGS_LIMIT = 30;
 export function publicBlogsQueryFor(
   viewport: GeoBox,
   limit: number = MAP_BLOGS_LIMIT,
-): PublicBlogsQuery {
+): BlogsViewportQuery {
   return { bbox: normalizeBbox(viewport), limit };
 }
 
@@ -326,4 +326,95 @@ export function parsePublicCommentsResponse(body: unknown): PublicCommentsRespon
     return comment ? [comment] : [];
   });
   return { comments, total: body.total, nextCursor: strOrNull(body.nextCursor) };
+}
+
+// --- state of the map's 路线 and 游记 tabs -----------------------------------------------------
+
+/** Why a fetch failed; the same words as the photos of the public layer use. */
+export type BlogsErrorKind = 'notConfigured' | 'offline' | 'timeout' | 'server' | 'badResponse';
+
+/** A blogs query for a viewport: `publicBlogsQueryFor` gives one. */
+export type BlogsViewportQuery = PublicBlogsQuery & { bbox: GeoBox };
+
+/** What the 路线 and 游记 tabs of the public map's bottom panel show. */
+export type BlogsState = {
+  /** `idle`: the tabs are not open. */
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  /** The query last asked for; the result belongs to it once `status` is `ready`. */
+  request: { key: string; query: BlogsViewportQuery } | null;
+  /** Kept while a new request loads so the map does not blink. */
+  result: PublicBlogsResponse | null;
+  error: BlogsErrorKind | null;
+  /** The view left the searched area: show 在此区域搜索. */
+  moved: boolean;
+  selectedId: string | null;
+};
+
+export const INITIAL_BLOGS_STATE: BlogsState = {
+  status: 'idle',
+  request: null,
+  result: null,
+  error: null,
+  moved: false,
+  selectedId: null,
+};
+
+export type BlogsAction =
+  | { type: 'request'; key: string; query: BlogsViewportQuery }
+  | { type: 'loaded'; key: string; response: PublicBlogsResponse }
+  | { type: 'failed'; key: string; error: BlogsErrorKind }
+  | { type: 'viewport'; bounds: GeoBox }
+  | { type: 'select'; id: string | null }
+  | { type: 'reset' };
+
+/**
+ * State of the 路线 and 游记 tabs. Like the photos' reducer, answers of requests that are no
+ * longer the current one are ignored, and the selected blog is dropped when the new result does
+ * not contain it.
+ */
+export function blogsReducer(state: BlogsState, action: BlogsAction): BlogsState {
+  switch (action.type) {
+    case 'request':
+      return {
+        ...state,
+        status: 'loading',
+        request: { key: action.key, query: action.query },
+        error: null,
+        moved: false,
+      };
+    case 'loaded': {
+      if (state.request?.key !== action.key) return state;
+      const selected = action.response.blogs.some((b) => b.id === state.selectedId);
+      return {
+        ...state,
+        status: 'ready',
+        result: action.response,
+        error: null,
+        selectedId: selected ? state.selectedId : null,
+      };
+    }
+    case 'failed':
+      if (state.request?.key !== action.key) return state;
+      return { ...state, status: 'error', result: null, error: action.error, selectedId: null };
+    case 'viewport': {
+      if (!state.request || state.status === 'idle') return state;
+      const moved = viewportMoved(
+        state.request.query.bbox,
+        action.bounds,
+        state.result?.nextCursor != null,
+      );
+      return moved === state.moved ? state : { ...state, moved };
+    }
+    case 'select':
+      return state.selectedId === action.id ? state : { ...state, selectedId: action.id };
+    case 'reset':
+      return state.status === 'idle' && state.request === null && state.selectedId === null
+        ? state
+        : INITIAL_BLOGS_STATE;
+  }
+}
+
+/** The blogs the 路线 tab draws: those with at least two public stops make a line. */
+export function routesOf(blogs: readonly PublicBlogSummaryDto[]): PublicBlogSummaryDto[] {
+  return blogs.filter((b) => b.stops.length >= 2);
 }

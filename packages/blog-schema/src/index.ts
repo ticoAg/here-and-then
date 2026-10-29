@@ -10,5 +10,6 @@ export * from './merge';
 export * from './public';
 export * from './render';
 export * from './route-svg';
+export * from './stop-numbers';
 export * from './stops';
 export * from './validate';

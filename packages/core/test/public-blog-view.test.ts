@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  INITIAL_BLOGS_STATE,
   blogFacts,
+  blogsReducer,
   boxesIntersect,
   formatKilometers,
   parsePublicBlogDto,
@@ -10,6 +12,7 @@ import {
   plannedPlacesFromStops,
   projectRoute,
   publicBlogsQueryFor,
+  routesOf,
   publicBlogsQueryKey,
   stopsBox,
   type PublicBlogSummaryDto,
@@ -273,5 +276,95 @@ describe('response guards', () => {
     });
     expect(parsed?.comments).toHaveLength(1);
     expect(parsed?.nextCursor).toBe('5:c1');
+  });
+});
+
+describe('blogsReducer', () => {
+  const view = { west: 120, south: 30, east: 120.4, north: 30.4 };
+  const query = publicBlogsQueryFor(view);
+  const key = publicBlogsQueryKey(query);
+  const response = (...ids: string[]) => ({
+    blogs: ids.map((id) => summary({ id })),
+    total: ids.length,
+    nextCursor: null as string | null,
+  });
+  const ready = () =>
+    blogsReducer(blogsReducer(INITIAL_BLOGS_STATE, { type: 'request', key, query }), {
+      type: 'loaded',
+      key,
+      response: response('a', 'b'),
+    });
+
+  it('loads, and ignores the answer of an old request', () => {
+    const loading = blogsReducer(INITIAL_BLOGS_STATE, { type: 'request', key, query });
+    expect(loading.status).toBe('loading');
+    expect(blogsReducer(loading, { type: 'loaded', key: 'old', response: response('x') })).toBe(
+      loading,
+    );
+    expect(blogsReducer(loading, { type: 'failed', key: 'old', error: 'offline' })).toBe(loading);
+    const done = blogsReducer(loading, { type: 'loaded', key, response: response('a') });
+    expect(done).toMatchObject({ status: 'ready', error: null });
+    expect(done.result?.blogs.map((b) => b.id)).toEqual(['a']);
+  });
+
+  it('keeps the selection only while the blog is still in the result', () => {
+    const selected = blogsReducer(ready(), { type: 'select', id: 'b' });
+    expect(selected.selectedId).toBe('b');
+    const again = blogsReducer(selected, { type: 'request', key: 'k2', query });
+    expect(
+      blogsReducer(again, { type: 'loaded', key: 'k2', response: response('b', 'c') }).selectedId,
+    ).toBe('b');
+    expect(
+      blogsReducer(again, { type: 'loaded', key: 'k2', response: response('c') }).selectedId,
+    ).toBeNull();
+  });
+
+  it('reports a failure and clears the result', () => {
+    const failed = blogsReducer(ready(), { type: 'request', key: 'k2', query });
+    const out = blogsReducer(failed, { type: 'failed', key: 'k2', error: 'timeout' });
+    expect(out).toMatchObject({ status: 'error', error: 'timeout', result: null });
+  });
+
+  it('offers the search again only after the view left the searched area', () => {
+    const state = ready();
+    const near = blogsReducer(state, { type: 'viewport', bounds: { ...view, east: 120.41 } });
+    expect(near.moved).toBe(false);
+    const far = blogsReducer(state, {
+      type: 'viewport',
+      bounds: { west: 130, south: 40, east: 131, north: 41 },
+    });
+    expect(far.moved).toBe(true);
+    // A new request clears it.
+    expect(blogsReducer(far, { type: 'request', key: 'k3', query }).moved).toBe(false);
+    // Nothing to compare with before the first request.
+    expect(blogsReducer(INITIAL_BLOGS_STATE, { type: 'viewport', bounds: view })).toBe(
+      INITIAL_BLOGS_STATE,
+    );
+  });
+
+  it('zooming in after a truncated result counts as moved', () => {
+    const state = ready();
+    const truncated = {
+      ...state,
+      result: { ...(state.result as NonNullable<typeof state.result>), nextCursor: '1:a' },
+    };
+    const zoomed = { west: 120.1, south: 30.1, east: 120.15, north: 30.15 };
+    expect(blogsReducer(truncated, { type: 'viewport', bounds: zoomed }).moved).toBe(true);
+    expect(blogsReducer(state, { type: 'viewport', bounds: zoomed }).moved).toBe(false);
+  });
+
+  it('resets', () => {
+    expect(blogsReducer(ready(), { type: 'reset' })).toBe(INITIAL_BLOGS_STATE);
+  });
+});
+
+describe('routesOf', () => {
+  it('keeps the blogs that have a line to draw', () => {
+    const list = [
+      summary({ id: 'a', stops: [] }),
+      summary({ id: 'b', stops: [stop(0)] }),
+      summary({ id: 'c' }),
+    ];
+    expect(routesOf(list).map((b) => b.id)).toEqual(['c']);
   });
 });
