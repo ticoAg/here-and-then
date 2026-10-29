@@ -60,12 +60,17 @@ export const p2pAdapter: P2PTransport = {
     return (await capabilities()).hotspot;
   },
 
-  async permissionStatus(role) {
+  async permissionStatus(role, path) {
     const native = implemented();
-    return native ? call(() => native.getPermissionStatus(role)) : NO_PERMISSION;
+    return native ? call(() => native.getPermissionStatus(role, path)) : NO_PERMISSION;
   },
 
-  requestPermissions: (role) => call(() => requireNative().requestPermissions(role)),
+  requestPermissions: (role, path) => call(() => requireNative().requestPermissions(role, path)),
+
+  async setScreenSecure(secure) {
+    const native = implemented();
+    if (native) await call(() => native.setScreenSecure(secure));
+  },
 
   startSession(options) {
     return call(async () => {

@@ -17,6 +17,7 @@ import type {
   P2pEvent,
   P2pJoinResult,
   P2pManifestRequest,
+  P2pMode,
   P2pPermissionStatus,
   P2pRole,
   P2pSessionInfo,
@@ -54,11 +55,15 @@ export interface P2PTransport {
   /** Whether the phone can start a local-only hotspot (the QR path anywhere). */
   hotspotSupported(): Promise<boolean>;
   /**
-   * Runtime permissions for a role. Ask before `startSession` / `joinWithQr` / `joinWithCode`;
-   * the camera permission for scanning is expo-camera's.
+   * Runtime permissions for a role on a network path. Ask before `startSession` (the sender: the
+   * `hotspot` path, which `auto` tries first) and before `joinWithQr` (the path of the QR's mode);
+   * the `lan` path, which is also the session code's, needs none. The camera permission for
+   * scanning is expo-camera's.
    */
-  permissionStatus(role: P2pRole): Promise<P2pPermissionStatus>;
-  requestPermissions(role: P2pRole): Promise<P2pPermissionStatus>;
+  permissionStatus(role: P2pRole, path: P2pMode): Promise<P2pPermissionStatus>;
+  requestPermissions(role: P2pRole, path: P2pMode): Promise<P2pPermissionStatus>;
+  /** `FLAG_SECURE` on the app's window while the QR code is on screen (no screenshot or recording of the key). */
+  setScreenSecure(secure: boolean): Promise<void>;
 
   // Sender
   /** Starts a session and resolves with what to show: the QR text, the code, the mode. One at a time. */

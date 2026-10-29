@@ -58,14 +58,17 @@ export type P2pQuality = 'original' | 'long2048';
 /**
  * Runtime permissions the module needs, named without the platform: `nearbyWifiDevices` is
  * NEARBY_WIFI_DEVICES (Android 13+, declared `neverForLocation`), `fineLocation` is
- * ACCESS_FINE_LOCATION (Android 12 and below, for the local-only hotspot and joining one).
- * The camera permission for scanning belongs to expo-camera, not to this module.
+ * ACCESS_FINE_LOCATION (Android 12 and below, for the local-only hotspot and joining one) and
+ * `coarseLocation` is ACCESS_COARSE_LOCATION, which Android 12 wants asked for together with the
+ * fine one (the user may grant only that: then `fineLocation` stays missing).
+ * Only the hotspot path needs any of them: the LAN path (the session code, or a QR with mode
+ * `lan`) needs none. The camera permission for scanning belongs to expo-camera, not to this module.
  */
-export type P2pPermission = 'nearbyWifiDevices' | 'fineLocation';
+export type P2pPermission = 'nearbyWifiDevices' | 'fineLocation' | 'coarseLocation';
 
 export type P2pPermissionStatus = {
   granted: boolean;
-  /** The permissions still to ask for; empty when `granted`. */
+  /** What is still missing; empty when `granted`. The coarse location is never reported alone. */
   missing: P2pPermission[];
   /** False when the system will not show the prompt again (the user must use the settings). */
   canAskAgain: boolean;
@@ -255,8 +258,12 @@ export type P2pEvent =
   | { type: 'peer'; connected: boolean; name: string | null }
   /** At most four per second. */
   | { type: 'progress'; progress: P2pProgress }
-  /** Receiver: one file is stored (renamed from `.part`) and its hash matched. */
-  | { type: 'fileReceived'; item: P2pReceivedItem; uri: string }
+  /**
+   * Receiver: one file is stored (renamed from `.part`) and its hash matched. `name` is the file's
+   * name inside the `destDir` of `download`; the stored path is `destDir` plus `name` (the `uri`
+   * may spell the app's folder differently from the document directory JavaScript knows).
+   */
+  | { type: 'fileReceived'; item: P2pReceivedItem; uri: string; name: string }
   | { type: 'fileFailed'; itemId: string; code: P2pErrorCode }
   /**
    * `fatal` errors are followed by `ended`. A `joinWith*` or `download` call that fails or is
@@ -274,9 +281,19 @@ export type P2pTransferNativeModule = {
    */
   isImplemented(): boolean;
   getCapabilities(): Promise<P2pCapabilities>;
-  getPermissionStatus(role: P2pRole): Promise<P2pPermissionStatus>;
+  /**
+   * What the role needs on a network path. The sender needs the hotspot path's permissions (it
+   * tries the hotspot first); a receiver needs them only to join a hotspot (a QR with mode
+   * `hotspot`), not on the `lan` path.
+   */
+  getPermissionStatus(role: P2pRole, path: P2pMode): Promise<P2pPermissionStatus>;
   /** Shows the system prompt for what is missing; resolves with the status afterwards. */
-  requestPermissions(role: P2pRole): Promise<P2pPermissionStatus>;
+  requestPermissions(role: P2pRole, path: P2pMode): Promise<P2pPermissionStatus>;
+  /**
+   * Sets `FLAG_SECURE` on the app's window (true) or clears it: no screenshot, recents thumbnail
+   * or screen recording while the QR code, which carries the session key, is on screen.
+   */
+  setScreenSecure(secure: boolean): Promise<void>;
 
   /**
    * Starts the hotspot (if any), the HTTP server and the NSD advertisement, generates the
@@ -313,15 +330,20 @@ export type P2pTransferNativeModule = {
   joinWithCode(code: string): Promise<P2pJoinResult>;
   /**
    * Receiver: pulls the manifest and every file not in `skipItemIds` into `destDir` (a
-   * `file://` directory URI the module creates), one at a time, resuming a `.part` file from its
+   * `file://` directory URI inside the app's `files/p2p/` that the module creates), one at a
+   * time, resuming a `.part` file from its
    * last complete chunk. Emits `progress`, `fileReceived`, `fileFailed`. Resolves when every item
-   * is stored or given up on; rejects `cancelled`, `session_ended` or a fatal error.
+   * is stored or given up on; rejects `cancelled`, `session_ended` or a fatal error. It refuses
+   * (`disk_full`, before fetching the files of the offending manifest page) a session whose
+   * photos add up to more than 8 GiB or more than the free space less 256 MiB. Success, failure
+   * and cancel all end the receiver's local session: to try again, join again.
    */
   download(destDir: string, options: P2pDownloadOptions): Promise<P2pDownloadSummary>;
   /** Receiver: stops a join or a download. The session on the sender stays up. */
   cancel(): Promise<void>;
   /**
-   * Copies a received file (a `file://` URI inside the app) into the system photo library, in
+   * Copies a received file (a `file://` URI inside the app's `files/p2p/`; anything else is
+   * refused, and so is a file whose first bytes are not the image type it is said to be) into the system photo library, in
    * `Pictures/HereAndThen` (MediaStore insert; no permission is needed for the app's own
    * inserts), keeping the file as it is, EXIF included. Resolves with the new `content://` URI.
    * The copy is then an ordinary library photo that the next scan indexes: this is the

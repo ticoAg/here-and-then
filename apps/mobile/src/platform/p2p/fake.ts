@@ -43,6 +43,9 @@ import type {
 // Failure triggers, to see the error states: the code 00000000 finds nobody (`peer_not_found`),
 // 11111111 is denied (`join_denied`), 22222222 is not answered (`join_timeout`); a QR whose SSID
 // contains "DENY" makes the user decline the Wi-Fi dialog (`wifi_join_denied`).
+//
+// Like the native module, a receiver's session ends with its `download` (it succeeded, failed or was
+// cancelled): to try again the receiver joins again, and a photo it gave up on is offered afresh.
 
 export type FakeP2POptions = {
   /** Multiplies every delay: 0.1 is ten times faster, 0 is as fast as timers go. Default 1. */
@@ -53,6 +56,11 @@ export type FakeP2POptions = {
   joinDelayMs?: number;
   /** Overrides for what `capabilities()` reports, e.g. `{ hotspot: false }` to see the fallback. */
   capabilities?: Partial<P2pCapabilities>;
+  /**
+   * Ids of demo photos (`demo1`, `demo2`, ...) that fail the first time they are downloaded
+   * (`hash_mismatch`) and arrive the next time, to see the partial state and the retry.
+   */
+  failFirstAttempt?: string[];
 };
 
 const DEMO_CAPABILITIES: P2pCapabilities = {
@@ -144,6 +152,7 @@ export function createFakeP2PTransport(options: FakeP2POptions = {}): P2PTranspo
   const receiveItems = options.receiveItems ?? 12;
   const joinDelayMs = options.joinDelayMs ?? 3000;
   const caps: P2pCapabilities = { ...DEMO_CAPABILITIES, ...options.capabilities };
+  const failFirst = new Set(options.failFirstAttempt ?? []);
 
   const listeners = new Set<(event: P2pEvent) => void>();
   const emit = (event: P2pEvent) => {
@@ -326,6 +335,7 @@ export function createFakeP2PTransport(options: FakeP2POptions = {}): P2PTranspo
     hotspotSupported: async () => caps.hotspot,
     permissionStatus: async () => ({ granted: true, missing: [], canAskAgain: true }),
     requestPermissions: async () => ({ granted: true, missing: [], canAskAgain: true }),
+    setScreenSecure: async () => undefined,
 
     async startSession(opts) {
       if (sender) throw new P2pError('busy');
@@ -464,7 +474,7 @@ export function createFakeP2PTransport(options: FakeP2POptions = {}): P2PTranspo
           role: 'receiver',
           itemsTotal: all.length,
           itemsDone: skipped.length + summary.received,
-          itemsFailed: 0,
+          itemsFailed: summary.failed.length,
           bytesDone: skippedBytes + summary.bytes + partial,
           bytesTotal: all.reduce((n, { item }) => n + item.bytes, 0),
           current,
@@ -478,15 +488,22 @@ export function createFakeP2PTransport(options: FakeP2POptions = {}): P2PTranspo
             });
             await receiverClock.wait(150);
           }
-          const file = new File(dir, receivedFileName(item));
+          if (failFirst.delete(item.id)) {
+            summary.failed.push({ id: item.id, code: 'hash_mismatch' });
+            emit({ type: 'fileFailed', itemId: item.id, code: 'hash_mismatch' });
+            continue;
+          }
+          const name = receivedFileName(item);
+          const file = new File(dir, name);
           file.create({ overwrite: true, intermediates: true });
           file.writeSync(bytes);
           summary.received += 1;
           summary.bytes += bytes.length;
-          emit({ type: 'fileReceived', item, uri: file.uri });
+          emit({ type: 'fileReceived', item, uri: file.uri, name });
         }
         emit({ type: 'progress', progress: progress(null) });
         receiverState('done');
+        emit({ type: 'ended', role: 'receiver', reason: 'completed' });
         return summary;
       } catch (error) {
         receiverState('ended');
@@ -498,6 +515,8 @@ export function createFakeP2PTransport(options: FakeP2POptions = {}): P2PTranspo
         throw error;
       } finally {
         downloading = false;
+        // The native module forgets the session when a download ends, whatever way it ended.
+        if (receiver === r) receiver = null;
       }
     },
 
