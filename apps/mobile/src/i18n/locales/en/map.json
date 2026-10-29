@@ -25,7 +25,8 @@
     "unknown": "Heading unknown"
   },
   "side": {
-    "heading": "View by heading"
+    "heading": "View by heading",
+    "box": "Select an area to share"
   },
   "panel": {
     "label": "Photos in view",
@@ -38,7 +39,6 @@
     "noMatch": "No photos match the current search or filter",
     "viewByHeading": "View by heading",
     "share": "Share this area",
-    "shareBadge": "M5",
     "photoKnown": "Photo, heading {{deg}}°",
     "photoUnknown": "Photo, heading unknown",
     "unknownShort": "Unknown"
@@ -48,5 +48,13 @@
     "points": "{{n}} points",
     "pointsIndexed": "{{n}} points (indexed, with location)",
     "loaded": "Style loaded {{ms}} ms · JS {{fps}} fps"
+  },
+  "box": {
+    "title": "Share an area",
+    "hint": "Move and zoom the map so the dashed box holds what you want to share.",
+    "count": "{{n}} photos inside",
+    "countOne": "{{n}} photo inside",
+    "cancel": "Cancel",
+    "confirm": "Share this area"
   }
 }

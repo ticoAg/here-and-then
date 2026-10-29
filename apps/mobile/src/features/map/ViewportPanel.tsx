@@ -24,7 +24,7 @@ function timeSpan(summary: ViewportSummary<LocatedPhoto>): string {
 
 /**
  * Content of the map's bottom panel: how many photos are in view, their time span, the newest
- * few as thumbnails, and the entries to 按朝向查看 and 共享这片区域 (M5, disabled).
+ * few as thumbnails, and the entries to 按朝向查看 and 共享这片区域 (screen 10, scope map area).
  */
 export function ViewportPanel({
   summary,
@@ -33,6 +33,7 @@ export function ViewportPanel({
   onOpenPhoto,
   onOpenAll,
   onOpenHeading,
+  onShare,
 }: {
   summary: ViewportSummary<LocatedPhoto>;
   /** No indexed photo has a position at all. */
@@ -42,6 +43,8 @@ export function ViewportPanel({
   onOpenPhoto: (id: string) => void;
   onOpenAll: () => void;
   onOpenHeading: () => void;
+  /** 共享这片区域: opens the create screen with the current view as the area. */
+  onShare: () => void;
 }) {
   const { t } = useTranslation('map');
   const span = timeSpan(summary);
@@ -113,16 +116,14 @@ export function ViewportPanel({
           <Ionicons name="compass-outline" size={18} color={colors.ink} />
           <Text style={styles.actionText}>{t('panel.viewByHeading')}</Text>
         </Pressable>
-        {/* Sharing an area arrives with M5: the entry is shown but not active. */}
-        <View
+        <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: true }}
-          style={[styles.action, { opacity: 0.6 }]}
+          onPress={onShare}
+          style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}
         >
           <Ionicons name="share-social-outline" size={18} color={colors.ink} />
           <Text style={styles.actionText}>{t('panel.share')}</Text>
-          <Text style={styles.badge}>{t('panel.shareBadge')}</Text>
-        </View>
+        </Pressable>
       </View>
     </View>
   );
@@ -160,12 +161,4 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   actionText: { fontSize: 14, fontWeight: '500', color: colors.ink },
-  badge: {
-    fontSize: 10,
-    color: colors.muted,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 6,
-    paddingHorizontal: 4,
-  },
 });

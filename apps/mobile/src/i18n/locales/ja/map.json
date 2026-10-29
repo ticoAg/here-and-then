@@ -25,7 +25,8 @@
     "unknown": "向き不明"
   },
   "side": {
-    "heading": "向きで見る"
+    "heading": "向きで見る",
+    "box": "範囲を選んで共有"
   },
   "panel": {
     "label": "表示範囲の写真",
@@ -38,7 +39,6 @@
     "noMatch": "検索または絞り込みに一致する写真がありません",
     "viewByHeading": "向きで見る",
     "share": "このエリアを共有",
-    "shareBadge": "M5",
     "photoKnown": "写真、向き {{deg}}°",
     "photoUnknown": "写真、向き不明",
     "unknownShort": "不明"
@@ -48,5 +48,13 @@
     "points": "{{n}} 点",
     "pointsIndexed": "{{n}} 点（インデックス済み、位置あり）",
     "loaded": "スタイル読み込み {{ms}} ms · JS {{fps}} fps"
+  },
+  "box": {
+    "title": "エリアを共有",
+    "hint": "地図を動かしてズームし、点線の枠に共有したい範囲を収めてください。",
+    "count": "枠内に {{n}} 枚",
+    "countOne": "枠内に {{n}} 枚",
+    "cancel": "キャンセル",
+    "confirm": "このエリアを共有"
   }
 }
