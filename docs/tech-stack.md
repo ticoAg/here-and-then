@@ -240,6 +240,7 @@ M2 的能力接口已经建好，各占 `src/platform/` 下的一个目录，目
 | `AuthProvider` | `platform/auth/` | Better Auth 客户端（`emailOTPClient` 加 `expoClient`），会话存 expo-secure-store；无 API 地址时 `isSupported()` 为假；契约和实现细节见第 7.3 节 |
 | `NetworkMonitor` | `platform/network/` | expo-network：`getNetworkState()`、`subscribe()`，状态为 `{ connected, wifi }` |
 | `P2PTransport` | `platform/p2p/` | `p2p-transfer` 模块的适配器加内存假传输（见 3.7 和 7.5）；没有原生实现时 `isSupported()` 为假；`EXPO_PUBLIC_P2P_FAKE=1` 换成假传输 |
+| `QrScanner` | `platform/qr-scanner/` | expo-camera 的 `CameraView`（`barcodeTypes: ['qr']`，Android 上是随包的 ML Kit）加相机权限函数；只给 P2P 加入页用（见 7.5） |
 | `AppConfig` | `platform/app-config.ts` | `appConfig`：环境（`EXPO_PUBLIC_APP_ENV`，默认由 `__DEV__` 决定）、`apiBaseUrl`（`EXPO_PUBLIC_API_BASE_URL`；开发环境默认 `http://10.0.2.2:8787`，即模拟器访问本机 `wrangler dev`；正式环境没有默认值，要在 EAS 构建配置里设置，因为 Workers 的域名在 Cloudflare 账号部署之后才存在）、`modelBaseUrl`（`EXPO_PUBLIC_MODEL_BASE_URL`，语音模型在 R2 上的位置，没有默认值）、功能开关 `remotePoi` 和 `cloud`（都在无 API 地址时关闭）、`trackRecording`、`transcription`、`locationFrameworkOnly`、`p2pFake`（`EXPO_PUBLIC_P2P_FAKE`）；`apiUrl(path)` 拼接地址 |
 
 功能层只依赖接口，并在用前调用 `isSupported()`；换实现只改对应的 `adapter.ts`。
@@ -660,6 +661,19 @@ M5（P2P 共享，#33，加 S6 工具 #7）分地基阶段和功能阶段。地�
 **各功能改哪些文件。** 共享文件（上面各项）已经建好；两条线只改自己的：
 - *原生线*：`apps/mobile/modules/p2p-transfer/android/**`（Kotlin 实现、`src/test/java/expo/modules/p2ptransfer/` 下的单元测试、模块的 `AndroidManifest.xml` 和 `build.gradle`）、`.github/workflows/android.yml` 里加 `:p2p-transfer:testDebugUnitTest`。TypeScript 契约（`src/P2pTransfer.types.ts`）和协议（`packages/core/src/p2p-protocol.ts`）已定；要改先改本文和那两个文件，并通知界面线。
 - *界面线*：`apps/mobile/src/features/share/**`（创建页、发送方会话页、加入页、接收页、收到的共享、S6 工具、会话 store、「我的」里的昵称和入口）、`apps/mobile/app/share/**`、`apps/mobile/app/(tabs)/me/s6.tsx`、地图（底部面板和框选按钮）和照片详情里的入口、「我的」页的入口、i18n 命名空间 `share`（三个文件，见第 7.1 节）。界面线用 `p2p`（`@/platform/p2p`）开发，设 `EXPO_PUBLIC_P2P_FAKE=1` 就不需要原生实现。
+
+**共享界面（#33）。** 代码在 `src/features/share/`，页面文件 `app/share/**` 和 `app/(tabs)/me/s6.tsx` 只是薄壳。要点：
+
+- *状态在 store，不在页面。* `sender-store.ts`（zustand）持有发送方的会话：`startSender(plan)` 依次 `startSession({ mode: 'auto' })`、`setManifest`，把传输的事件折叠成阶段 `starting → waiting → pairing → connected → transferring → done → ended`（或 `error`，带错误码），保存二维码信息、批准请求、进度、速率（`nextRate`）和 S6 要的完成记录。`receiver-store.ts` 持有接收方：`joinShare(target)`（二维码文本或 8 位码）、`downloadShare()`、`retryDownload()`、`cancelReceiver()`。页面只读 store。两个 store 通过 `transport.ts` 的 `transport()` 取传输：默认是 `p2p`（`EXPO_PUBLIC_P2P_FAKE=1` 时是假传输），S6 的演示模式临时换成 `createFakeP2PTransport({ receiveItems: 100 })`，离开 S6 页面就换回。
+- *创建页（10）。* 范围、选项和计数全来自 `resolveP2pSelection`（候选照片是 `useScopedPhotos` 的有效位置和朝向，加上隐私区域）；「创建会话 · N 张」在 N 为 0、超过 `P2P_MAX_ITEMS`、或没有原生模块时禁用并写明原因，所有被去掉的照片（原图读不到、方向未知、已不在图库）和落在隐私区域内的照片（决定 2）各有一行说明。时间范围复用旅程的 `DatePickerModal`，柱状图是 `dayHistogram`；手动选择的「继续选择」是页内的全屏宫格选择（`PickPhotosModal`），不另开路由。清单条目 ID 是 `p1`、`p2`……（会话内唯一，不暴露图库 ID）；`name` 是 `IMG_0001.jpg`、`mime` 是 `image/jpeg`，这只是显示用的提示：索引里没有原文件名和 MIME，原生侧要以 ContentResolver 里的真实值为准并写进清单。原图的 `content://` URI 由 `p2pSourceUri` 从索引的 `sourceKind`/`sourceId`（文件夹来源再加上 `sources.grant_ref`）拼出，拼不出的照片视为读不到。
+- *权限。* 创建和加入前先 `permissionStatus`，缺权限时先用对话框说明用途（Android 13+ 的「附近的设备」不用于定位，12 及以下的位置权限只用于热点），再请求；被永久拒绝时给「去设置」。相机权限由扫描页自己请求，永久拒绝时提示改用会话码。
+- *发送方会话页。* 等待阶段显示二维码（`QrCode`）、会话码（只在 `codeUsable` 时，即 `lan`）、热点或同一 Wi-Fi 的说明，热点失败退到 `lan` 时显示原因；会话码路径的加入请求是一张底部批准单（设备名加 6 位验证码，120 秒倒计时，允许或拒绝；点空白处等于拒绝）。连接后显示每个文件和总的进度、速率；传完后会话保持到用户结束。离开页面（返回键、手势、「结束会话」）结束会话（决定 6）：有人连接时先确认，否则直接结束；App 退到后台不结束。保持亮屏由原生侧的窗口标志负责（本节「限制与超时」），JS 没有为此加依赖。
+- *加入页和接收页。* 扫码页只在相机权限通过后挂 `QrScannerView`，同一个码 3 秒内只处理一次；二维码链接从系统相机打开时不会自动加入，先显示确认卡片（热点链接显示 SSID），因为聊天里的链接不应该让手机自己去连热点。输入会话码页说明只限同一 Wi-Fi 且需要对方批准；配对期间显示 6 位验证码供核对。加入成功后 `router.replace` 到 `/share/receive`，它自动开始下载；每个 `fileReceived` 事件校验清单条目后写一行 `received_photos`（路径取 `mediaFiles.relativeTo(uri)`，即 `p2p/<会话 ID>/<条目 ID>.<扩展名>`，校验不过的条目会删掉文件），所以中断后已收到的都在，「重试」用 `storedItemIds` 跳过它们；模块已忘记会话时，二维码加入的会自动重新加入，会话码加入的回到输入页（需要对方再批准）。离开接收页时若正在传，先确认再取消。
+- *收到的共享。* `/share/received` 是每个会话一行（`receivedSessionsQuery`），详情是 3 列宫格，照片页显示发送方、接收日期、拍摄时间、尺寸，位置和朝向只在对方发了才显示。「保存到相册」先确认（说明副本是普通相册照片、下次扫描会被索引、之后可以放进 Cloud 或公开），成功后写 `saved_to_library_at`；删除一张或一次共享先删行再删文件（会话的目录一并删）。收到的照片不在 `photo_records`，所以没有 `/photo/[id]`，也进不了图库、地图、Cloud。
+- *入口。* 地图底部面板「共享这片区域」把当前视野作为 `bbox` 打开创建页；右侧的框选按钮进入框选模式：地图组件画不了矩形，所以在地图上盖一个固定的虚线框（`BoxFrame`），用户移动、缩放地图，确定时用 `boxFromViewFractions`（按视野的地理范围和框在屏幕上的位置，纬度按 Web Mercator 插值）算出框住的范围，下面的条上显示框内有几张。照片详情的「加入共享」（手动范围，经 `putSelection`）已启用。「我的」增加「共享」一组：收到的共享、加入共享、共享时显示的名字（设置 `p2pNickname`，默认设备型号，登录后以账号名称为准）；开发者链接增加 S6。图库的多选按钮进入的是批量设置页（照片权限），没有可挂共享的位置，所以图库多选暂时没有共享入口。
+- *S6 工具（`/me/s6`）。* 发送方取索引里最新的 100 张原图可读的照片，长边 2048px、不带位置，开会话；接收方用同一个加入面板（`JoinPanel`）加入并自动下载。两边都报告成功数和成功率、总耗时、MB/s、最慢一张、每张耗时（连续到达的间隔）和失败的错误码（`summarizeBench`），可用系统分享导出文本（`formatBenchReport`）；发送方还记录开会话前后是否连着 Wi-Fi，用来回答「开热点是否断开了原来的 Wi-Fi」。演示模式在一台手机上用假传输跑通整个工具。收到的测试照片可以一键删除。
+- *假传输的用法。* 设 `EXPO_PUBLIC_P2P_FAKE=1` 并重启 Metro：创建会话约 0.6 秒后显示二维码，3 秒后虚拟接收方加入并开始「传输」；加入页输入任意 8 位码都会成功，`00000000`、`11111111`、`22222222` 分别演示找不到会话、被拒绝、超时，二维码的 SSID 含 `DENY` 演示拒绝加入热点；接收时写入 12 张小图并出现在「收到的共享」。要演示会话码路径的批准单，在 `platform/p2p/index.ts` 里临时给假传输传 `{ capabilities: { hotspot: false } }`。
+- *还需要两台真机验证的。* 相机识别屏幕上的二维码和系统相机打开链接、各权限弹窗的实际文案和顺序、热点模式下对方手机的系统连接确认、开热点对原 Wi-Fi 的影响、批准单在真实 NSD 路径上的时序，以及上面所有「未在设备上验证」的部分。
 
 ## 8. 依赖准入标准
 
