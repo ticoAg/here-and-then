@@ -1,3 +1,4 @@
+export * from './account';
 export * from './audio-level';
 export * from './check-in';
 export * from './calendar';
@@ -13,8 +14,12 @@ export * from './proc-memory';
 export * from './poi-match';
 export * from './poi-search';
 export * from './privacy';
+export * from './public-api';
+export * from './public-rules';
 export * from './scan-diff';
+export * from './storage-transitions';
 export * from './suggest-location';
+export * from './sync-protocol';
 export * from './timeline';
 export * from './track';
 export * from './track-benchmark';
