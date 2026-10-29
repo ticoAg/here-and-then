@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '@/db';
 import { i18n } from '@/i18n';
+import { retryReplica } from '@/features/cloud';
 import { STORAGE_ICON } from '@/features/permissions/storage-ui';
 import { PhotoPoiValue } from '@/features/poi/PhotoPoiValue';
 import { putSelection } from '@/navigation/selection-handoff';
@@ -38,6 +39,12 @@ import {
 import { usePhotoImage } from './usePhotoImage';
 
 const HERO_HEIGHT = 440;
+const REPLICA_SOURCE_ERRORS = [
+  'originalMissing',
+  'originalNoAccess',
+  'originalCloudOnly',
+  'originalUnreadable',
+] as const;
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -87,6 +94,11 @@ export function PhotoDetailScreen({ id }: { id: string }) {
   const status: SourceStatus = photo.sourceStatus;
   // The Cloud copy only matters once the photo is meant for Cloud, or a copy is still being removed.
   const showReplica = photo.storageState !== 'localOnly' || photo.replicaState !== 'none';
+  // The upload queue writes these codes when the original cannot be read; others are shown as is.
+  const replicaErrorText = (code: string) =>
+    (REPLICA_SOURCE_ERRORS as readonly string[]).includes(code)
+      ? t(`visibility.replicaErrors.${code}`)
+      : t('visibility.replicaError', { error: code });
 
   const headingText =
     heading != null
@@ -357,13 +369,16 @@ export function PhotoDetailScreen({ id }: { id: string }) {
                 </Text>
                 {photo.replicaState === 'failed' && photo.replicaError ? (
                   <Text style={text.caption} numberOfLines={2}>
-                    {t('visibility.replicaError', { error: photo.replicaError })}
+                    {replicaErrorText(photo.replicaError)}
                   </Text>
                 ) : null}
               </View>
             </Row>
           ) : null}
           <View style={styles.visibilityActions}>
+            {photo.replicaState === 'failed' ? (
+              <OutlineButton label={t('visibility.retry')} onPress={() => retryReplica([id])} />
+            ) : null}
             <OutlineButton
               label={t('visibility.change')}
               onPress={() =>

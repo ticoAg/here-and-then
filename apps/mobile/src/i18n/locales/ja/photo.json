@@ -98,6 +98,13 @@
       "failed": "アップロード失敗"
     },
     "replicaError": "直近のエラー：{{error}}",
+    "replicaErrors": {
+      "originalMissing": "元の写真がこの端末にありません",
+      "originalNoAccess": "元の写真を読み取る権限がありません",
+      "originalCloudOnly": "元の写真はクラウドのライブラリにあり、この端末にはありません",
+      "originalUnreadable": "元の写真を読み取れません"
+    },
+    "retry": "もう一度アップロード",
     "change": "保存先と公開範囲を変更",
     "permissions": "写真の権限"
   },

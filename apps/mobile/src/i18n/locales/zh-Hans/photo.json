@@ -98,6 +98,13 @@
       "failed": "上传失败"
     },
     "replicaError": "最近的错误：{{error}}",
+    "replicaErrors": {
+      "originalMissing": "原图已不在本机",
+      "originalNoAccess": "没有读取原图的权限",
+      "originalCloudOnly": "原图不在本机，只在云端相册",
+      "originalUnreadable": "无法读取原图"
+    },
+    "retry": "重新上传",
     "change": "修改存储与可见范围",
     "permissions": "照片权限"
   },
