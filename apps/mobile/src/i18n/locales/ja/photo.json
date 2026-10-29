@@ -89,7 +89,17 @@
   "visibility": {
     "title": "保存と公開",
     "storage": "保存先",
-    "later": "クラウド保存と共有は今後のバージョンで提供します。今はすべての写真がこの端末内のインデックスだけです。"
+    "replica": "Cloud コピー",
+    "replicaState": {
+      "none": "なし",
+      "pendingUpload": "アップロード待ち",
+      "uploaded": "アップロード済み",
+      "pendingDelete": "削除中",
+      "failed": "アップロード失敗"
+    },
+    "replicaError": "直近のエラー：{{error}}",
+    "change": "保存先と公開範囲を変更",
+    "permissions": "写真の権限"
   },
   "membership": {
     "title": "テーマと場所",

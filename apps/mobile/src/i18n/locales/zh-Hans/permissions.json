@@ -1,0 +1,152 @@
+{
+  "title": "照片权限",
+  "back": "返回",
+  "noServer": "此版本没有配置服务器，Cloud 已关闭。照片只保留在本机，隐私区域仍可使用。",
+  "overview": {
+    "label": "存储与可见范围",
+    "rowLabel": "{{title}}，{{n}} 张",
+    "localOnly": {
+      "title": "仅本地",
+      "subtitle": "只在本机索引，不上传"
+    },
+    "cloud": {
+      "title": "Cloud",
+      "subtitle": "同步到托管云端，跨设备访问"
+    },
+    "cloudPrivate": {
+      "title": "私人",
+      "subtitle": "只有你能看到"
+    },
+    "cloudPublic": {
+      "title": "公开",
+      "subtitle": "任何人可在公开地图上看到"
+    }
+  },
+  "batch": "批量设置",
+  "sync": {
+    "title": "Cloud 同步",
+    "signedOut": "使用 Cloud 需要账号，第一次用到时会请你登录。",
+    "auto": "新照片自动同步到 Cloud",
+    "wifi": "仅在 Wi-Fi 下上传",
+    "quality": "Cloud 副本画质",
+    "qualityHint": "对之后上传的照片生效。公众看到的大小在发布时选择。",
+    "options": {
+      "original": "原图",
+      "long2048": "长边 2048px"
+    }
+  },
+  "public": {
+    "title": "公开",
+    "scope": "仅对 Cloud 照片生效",
+    "defaultsHint": "发布页以这里的选择为起点。",
+    "location": "位置精度",
+    "hideDevice": "隐藏设备与拍摄参数",
+    "options": {
+      "exact": "精确",
+      "approx500m": "约 500 m"
+    }
+  },
+  "zones": {
+    "title": "隐私区域",
+    "hint": "附近的照片不会被公开，仍可作为私人同步到 Cloud",
+    "noAccount": "无需账号即可使用，登录前只保存在本机。",
+    "empty": "还没有隐私区域",
+    "detail": "半径 <num>{{radius}}</num> m · 已保护 <num>{{n}}</num> 张",
+    "detailOne": "半径 <num>{{radius}}</num> m · 已保护 <num>{{n}}</num> 张",
+    "detailLabel": "半径 {{radius}} 米，已保护 {{n}} 张",
+    "detailLabelOne": "半径 {{radius}} 米，已保护 {{n}} 张",
+    "edit": "编辑",
+    "editLabel": "编辑{{name}}",
+    "add": "添加隐私区域",
+    "kind": {
+      "home": "家",
+      "work": "公司",
+      "other": "地点"
+    }
+  },
+  "makePrivate": {
+    "action": "全部公开照片改为私人 · <num>{{n}}</num> 张",
+    "actionOne": "全部公开照片改为私人 · <num>{{n}}</num> 张",
+    "actionLabel": "全部公开照片改为私人，{{n}} 张",
+    "actionLabelOne": "全部公开照片改为私人，{{n}} 张",
+    "hint": "照片保留在 Cloud，只是不再对外可见。",
+    "confirmTitle": "全部公开照片改为私人？",
+    "confirmMessage": "{{n}} 张照片将从公开地图撤下，仍保留在 Cloud。",
+    "confirmMessageOne": "{{n}} 张照片将从公开地图撤下，仍保留在 Cloud。",
+    "confirm": "改为私人",
+    "doneTitle": "已全部改为私人",
+    "done": "{{n}} 张照片仍在 Cloud，已从公开地图撤下。",
+    "doneOne": "{{n}} 张照片仍在 Cloud，已从公开地图撤下。"
+  },
+  "error": {
+    "title": "无法修改照片",
+    "message": "没有任何改动，请重试。"
+  },
+  "batchScreen": {
+    "cancel": "取消",
+    "selected": "已选 <num>{{n}}</num> 张",
+    "selectedLabel": "已选 {{n}} 张",
+    "selectAll": "全选",
+    "selectNone": "全不选",
+    "legend": {
+      "label": "图例",
+      "localOnly": "仅本地",
+      "cloudPrivate": "Cloud 私人",
+      "cloudPublic": "Cloud 公开",
+      "zone": "隐私区域"
+    },
+    "group": {
+      "select": "全选此组",
+      "clear": "取消选择",
+      "selectLabel": "选择{{title}}的全部照片",
+      "clearLabel": "取消选择{{title}}的照片"
+    },
+    "tile": {
+      "photo": "照片，{{state}}",
+      "zone": "，位于隐私区域",
+      "selected": "，已选"
+    },
+    "empty": "索引里还没有照片。",
+    "bar": {
+      "none": "点按照片进行选择",
+      "set": "设为",
+      "zoneHint": "含 {{n}} 张隐私区域照片，不会被公开",
+      "zoneHintOne": "含 {{n}} 张隐私区域照片，不会被公开",
+      "localOnly": "仅本地",
+      "cloudPrivate": "Cloud 私人",
+      "cloudPublic": "Cloud 公开",
+      "noCloud": "Cloud 已关闭：此版本没有配置服务器。"
+    },
+    "deleteCopies": {
+      "title": "删除 {{n}} 个云端副本？",
+      "titleOne": "删除 {{n}} 个云端副本？",
+      "message": "照片仍在本机和索引中，只删除它们在 Cloud 的副本。",
+      "confirm": "删除副本"
+    },
+    "toast": {
+      "localOnly": "已将 {{n}} 张设为仅本地",
+      "localOnlyOne": "已将 {{n}} 张设为仅本地",
+      "cloudPrivate": "已将 {{n}} 张设为 Cloud 私人",
+      "cloudPrivateOne": "已将 {{n}} 张设为 Cloud 私人",
+      "withParts": "{{head}}：{{parts}}",
+      "separator": "，",
+      "part": {
+        "upload": "上传 {{n}} 张",
+        "uploadOne": "上传 {{n}} 张",
+        "uploadAndPublish": "上传并公开 {{n}} 张",
+        "uploadAndPublishOne": "上传并公开 {{n}} 张",
+        "publish": "公开 {{n}} 张",
+        "publishOne": "公开 {{n}} 张",
+        "unpublish": "取消公开 {{n}} 张",
+        "unpublishOne": "取消公开 {{n}} 张",
+        "deleteReplica": "删除 {{n}} 个云端副本",
+        "deleteReplicaOne": "删除 {{n}} 个云端副本",
+        "skippedPrivacyZone": "跳过隐私区域内 {{n}} 张",
+        "skippedPrivacyZoneOne": "跳过隐私区域内 {{n}} 张",
+        "unchanged": "{{n}} 张本来就是",
+        "unchangedOne": "{{n}} 张本来就是"
+      }
+    },
+    "error": "无法修改照片，没有任何改动。"
+  }
+}

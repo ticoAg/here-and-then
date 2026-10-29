@@ -1,6 +1,6 @@
-import { Placeholder } from '@/features/Placeholder';
+import { PermissionsScreen } from '@/features/permissions/PermissionsScreen';
 
-/** 12 照片权限 (#25). Placeholder until the permissions feature lands. */
+/** 12 照片权限 (#25): storage overview, Cloud sync settings, public defaults, privacy zones. */
 export default function PermissionsRoute() {
-  return <Placeholder title="Photo permissions" />;
+  return <PermissionsScreen />;
 }

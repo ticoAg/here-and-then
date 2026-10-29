@@ -188,13 +188,16 @@ export function GalleryScreen({
               label={t('toTimeline')}
               onPress={onShowTimeline}
             />
-            <HeaderIconButton icon="cloud-outline" label={t('permissions')} disabled />
+            <HeaderIconButton
+              icon="cloud-outline"
+              label={t('permissions')}
+              onPress={() => router.push(routes.permissions)}
+            />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('selectHint')}
-              accessibilityState={{ disabled: true }}
-              disabled
-              style={[styles.selectButton, styles.disabled]}
+              onPress={() => router.push(routes.permissionsBatch())}
+              style={({ pressed }) => [styles.selectButton, pressed && styles.pressed]}
             >
               <Text style={styles.selectText}>{t('select')}</Text>
             </Pressable>
@@ -264,7 +267,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     justifyContent: 'center',
   },
-  disabled: { opacity: 0.35 },
+  pressed: { opacity: 0.6 },
   selectText: { fontSize: 14, fontWeight: '500', color: colors.ink },
   chipScroll: { marginHorizontal: -spacing.gutter, flexGrow: 0 },
   chips: { paddingHorizontal: spacing.gutter, gap: 6 },

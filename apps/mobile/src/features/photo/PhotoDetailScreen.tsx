@@ -16,7 +16,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '@/db';
 import { i18n } from '@/i18n';
+import { STORAGE_ICON } from '@/features/permissions/storage-ui';
 import { PhotoPoiValue } from '@/features/poi/PhotoPoiValue';
+import { putSelection } from '@/navigation/selection-handoff';
 import { routes } from '@/navigation/routes';
 import { PhotoMap } from '@/platform/photo-map';
 import { isAlbumKind, getSource } from '@/features/sources/sources-repo';
@@ -83,6 +85,8 @@ export function PhotoDetailScreen({ id }: { id: string }) {
   const focal = focalLengthText(photo.focalLengthMm);
   const language = i18n.language || 'en';
   const status: SourceStatus = photo.sourceStatus;
+  // The Cloud copy only matters once the photo is meant for Cloud, or a copy is still being removed.
+  const showReplica = photo.storageState !== 'localOnly' || photo.replicaState !== 'none';
 
   const headingText =
     heading != null
@@ -156,9 +160,8 @@ export function PhotoDetailScreen({ id }: { id: string }) {
                 <MonoText style={styles.chipText}>{formatUtcOffset(photo.takenOffsetMin)}</MonoText>
               </View>
             ) : null}
-            {/* Storage and visibility are editable from M3; until then it only states the fact. */}
             <View style={styles.storagePill}>
-              <Ionicons name="phone-portrait-outline" size={12} color={colors.ink} />
+              <Ionicons name={STORAGE_ICON[photo.storageState]} size={12} color={colors.ink} />
               <Text style={styles.storagePillText}>{t(`storage.${photo.storageState}`)}</Text>
             </View>
           </View>
@@ -341,10 +344,42 @@ export function PhotoDetailScreen({ id }: { id: string }) {
         </Section>
 
         <Section title={t('visibility.title')}>
-          <Row label={t('visibility.storage')} last>
+          <Row label={t('visibility.storage')} last={!showReplica}>
             <Text style={styles.value}>{t(`storage.${photo.storageState}`)}</Text>
           </Row>
-          <Text style={[text.caption, styles.note]}>{t('visibility.later')}</Text>
+          {showReplica ? (
+            <Row label={t('visibility.replica')} last>
+              <View style={styles.replicaValue}>
+                <Text
+                  style={[styles.value, photo.replicaState === 'failed' && { color: colors.error }]}
+                >
+                  {t(`visibility.replicaState.${photo.replicaState}`)}
+                </Text>
+                {photo.replicaState === 'failed' && photo.replicaError ? (
+                  <Text style={text.caption} numberOfLines={2}>
+                    {t('visibility.replicaError', { error: photo.replicaError })}
+                  </Text>
+                ) : null}
+              </View>
+            </Row>
+          ) : null}
+          <View style={styles.visibilityActions}>
+            <OutlineButton
+              label={t('visibility.change')}
+              onPress={() =>
+                router.push(routes.permissionsBatch({ requestId: putSelection([id]) }))
+              }
+            />
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => router.push(routes.permissions)}
+              hitSlop={8}
+              style={styles.permissionsLink}
+            >
+              <Text style={styles.fixLinkText}>{t('visibility.permissions')}</Text>
+              <Ionicons name="chevron-forward" size={14} color={colors.ink} />
+            </Pressable>
+          </View>
         </Section>
 
         <Section title={t('membership.title')}>
@@ -555,7 +590,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tagText: { fontSize: 10, color: colors.onInk },
-  note: { paddingTop: 6 },
+  replicaValue: { alignItems: 'flex-end', gap: 2 },
+  visibilityActions: { gap: 4, paddingTop: 8 },
+  permissionsLink: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 40,
+  },
   sourceCard: { gap: 10 },
   sourceHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sourceName: { fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
