@@ -1,6 +1,11 @@
 import { buildTripRoute, type RouteEvent } from '@hereandthen/core';
 import { buildBlogDraft, type BlogDraft, type DraftLabels } from '@hereandthen/blog-schema';
-import { loadBlogSource, trackPointsQuery } from '@hereandthen/db';
+import {
+  listPrivacyZonesQuery,
+  loadBlogSource,
+  toPrivacyZone,
+  trackPointsQuery,
+} from '@hereandthen/db';
 
 import { db } from '@/db';
 import { formatCoarseCoords } from '@/features/timeline/format';
@@ -86,5 +91,7 @@ export function generateDraft(tripId: string): BlogDraft | null {
     notes: source.notes,
     language: i18n.language,
     labels: draftLabels(),
+    // Places inside a privacy zone keep their cards but are not named in the generated text.
+    zones: listPrivacyZonesQuery(db).all().map(toPrivacyZone),
   });
 }

@@ -5,7 +5,7 @@ import { blogs, notePoiQuery, poiByIdQuery, tripNotesQuery } from '@hereandthen/
 import { eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '@/db';
 import { getAccount, requestSignIn } from '@/features/account/account-store';
+import { notify } from '@/features/publish/notify';
 import { pickPoiName } from '@/features/trips/poi-name';
 import { deviceOffsetMin } from '@/features/trips/format';
 import { i18n } from '@/i18n';
@@ -37,21 +38,23 @@ import { colors, radii } from '@/ui/theme';
 import {
   draftBanner,
   ensureBlogForTrip,
+  limitMessage,
   metaLine,
   openBlog,
   regenerateBlog,
   saveCover,
   saveEditorDoc,
   saveTitle,
+  storedDocJson,
   type OpenBlog,
 } from './blog-data';
 import BlogEditorDom, { type BlogEditorHandle } from './editor/BlogEditorDom';
-import type { NoteChoice, PlaceChoice } from './editor/types';
+import type { DocSaveResult, NoteChoice, PlaceChoice } from './editor/types';
 import { editorStrings } from './editor-strings';
 import { loadImageData } from './image-data';
 import { NotePickerModal } from './NotePickerModal';
 import { PhotoPickerModal } from './PhotoPickerModal';
-import { unpublishBlog } from './publish-actions';
+import { unpublishBlog, unpublishedPhotoCount } from './publish-actions';
 import { useKeyboardPadding } from './use-keyboard-padding';
 
 /** Options of the WebView that hosts the editor. */
@@ -138,19 +141,20 @@ const goBack = () => (router.canGoBack() ? router.back() : router.replace(routes
 /** The entry of a trip without a blog: generate the draft, then open the blog. */
 function NewBlog({ tripId }: { tripId: string | null }) {
   const { t } = useTranslation('blog');
-  const [missing, setMissing] = useState(tripId === null);
+  const [problem, setProblem] = useState<string | null>(tripId === null ? t('tripMissing') : null);
   useEffect(() => {
     if (tripId === null) return;
     // Let the screen show "generating" before the (synchronous) work starts.
     const timer = setTimeout(() => {
-      const id = ensureBlogForTrip(tripId);
-      if (id) router.replace(routes.blog(id));
-      else setMissing(true);
+      const made = ensureBlogForTrip(tripId);
+      if (made.ok) router.replace(routes.blog(made.id));
+      else if (made.reason === 'missing') setProblem(t('tripMissing'));
+      else setProblem(t('generateFailed', { reason: limitMessage(t, made.limit) }));
     }, 60);
     return () => clearTimeout(timer);
-  }, [tripId]);
+  }, [tripId, t]);
 
-  if (missing) return <Message text={t('tripMissing')} onBack={goBack} />;
+  if (problem !== null) return <Message text={problem} onBack={goBack} />;
   return (
     <View style={styles.screen}>
       <Header onBack={goBack} />
@@ -164,13 +168,21 @@ function NewBlog({ tripId }: { tripId: string | null }) {
 
 function OpenedBlog({ blogId }: { blogId: string }) {
   const { t } = useTranslation('blog');
-  const opened = useMemo(() => openBlog(blogId), [blogId]);
+  // A blog pulled from the server while the editor is open replaces the row (the later change
+  // wins, as everywhere). The editor then shows that version: `reload` reads the row again and
+  // builds the editor anew (see `Editor`).
+  const [version, setVersion] = useState(0);
+  const opened = useMemo(() => openBlog(blogId), [blogId, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reload = useCallback(() => {
+    notify(t('updatedElsewhere'));
+    setVersion((v) => v + 1);
+  }, [t]);
   if (!opened.ok) {
     return (
       <Message text={t(opened.reason === 'notFound' ? 'notFound' : 'invalid')} onBack={goBack} />
     );
   }
-  return <Editor blog={opened.blog} />;
+  return <Editor key={version} blog={opened.blog} onExternalChange={reload} />;
 }
 
 type Picker =
@@ -178,7 +190,7 @@ type Picker =
   | { kind: 'cover'; resolve: (ids: string[]) => void }
   | { kind: 'note'; resolve: (id: string | null) => void };
 
-function Editor({ blog }: { blog: OpenBlog }) {
+function Editor({ blog, onExternalChange }: { blog: OpenBlog; onExternalChange: () => void }) {
   const { t } = useTranslation('blog');
   const { t: tPoi } = useTranslation('poi');
   const insets = useSafeAreaInsets();
@@ -189,52 +201,119 @@ function Editor({ blog }: { blog: OpenBlog }) {
   // the editor's own saves do not rebuild the page).
   const { data: stateRows } = useLiveQuery(
     db
-      .select({ storageState: blogs.storageState, ownerId: blogs.ownerId })
+      .select({
+        storageState: blogs.storageState,
+        ownerId: blogs.ownerId,
+        updatedAt: blogs.updatedAt,
+        title: blogs.title,
+        coverPhotoId: blogs.coverPhotoId,
+      })
       .from(blogs)
       .where(eq(blogs.id, blogId)),
     [blogId],
   );
   const isPublic = stateRows[0]?.storageState === 'cloudPublic';
 
+  // What this editor knows of the row: its own saves update it, so a change that is not one of
+  // them came from somewhere else (a pull from the server).
+  const known = useRef({
+    doc: JSON.stringify(blog.doc),
+    title: blog.row.title,
+    cover: blog.row.coverPhotoId,
+  });
+  const row = stateRows[0];
+  useEffect(() => {
+    if (!row) return;
+    const doc = storedDocJson(blogId);
+    if (doc === null) return;
+    const { current } = known;
+    if (doc !== current.doc || row.title !== current.title || row.coverPhotoId !== current.cover) {
+      onExternalChange();
+    }
+    // `updatedAt` stands for any change of the row.
+  }, [row, blogId, onExternalChange]);
+
   const keyboard = useKeyboardPadding();
   const domRef = useRef<BlogEditorHandle>(null);
-  const flushWaiters = useRef<(() => void)[]>([]);
+  const flushWaiters = useRef<((saved: boolean) => void)[]>([]);
+  /** The last save said no (a limit was hit): the text is only in the editor. */
+  const saveFailed = useRef(false);
+  /** Leaving is under way (the editor flushes first): a second back press must not pop again. */
+  const leaving = useRef(false);
   const [picker, setPicker] = useState<Picker | null>(null);
   const pendingPlace = useRef<{
     requestId: string;
     resolve: (place: PlaceChoice | null) => void;
   } | null>(null);
 
-  // Asks the editor to hand over what it has, and waits (not for long) until it has.
+  // Asks the editor to hand over what it has, and waits (not for long) until it has. Resolves
+  // with false when the document could not be saved (the editor still holds the text).
   const flushEditor = useCallback(
     () =>
-      new Promise<void>((resolve) => {
+      new Promise<boolean>((resolve) => {
         const handle = domRef.current;
         if (!handle) {
-          resolve();
+          resolve(!saveFailed.current);
           return;
         }
-        const timer = setTimeout(done, FLUSH_WAIT_MS);
-        function done() {
+        const timer = setTimeout(() => done(!saveFailed.current), FLUSH_WAIT_MS);
+        function done(saved: boolean) {
           clearTimeout(timer);
           flushWaiters.current = flushWaiters.current.filter((w) => w !== done);
-          resolve();
+          resolve(saved);
         }
         flushWaiters.current.push(done);
         try {
           handle.flush();
         } catch {
           // The page has not finished loading: it has nothing to hand over.
-          done();
+          done(!saveFailed.current);
         }
       }),
     [],
   );
 
+  // Back: the last change is saved first. When it cannot be saved the text would be lost, so the
+  // user decides; one back at a time (a second press during the flush is ignored).
   const leave = useCallback(async () => {
-    await flushEditor();
+    if (leaving.current) return;
+    leaving.current = true;
+    const saved = await flushEditor();
+    if (!saved && !(await confirmDiscard(t, saveFailed.current))) {
+      leaving.current = false;
+      return;
+    }
     goBack();
-  }, [flushEditor]);
+  }, [flushEditor, t]);
+
+  // Leaving by a gesture that bypasses `leave` (the iOS swipe back): hand over what the editor
+  // has on the way out. Best effort, the page may already be going away.
+  useLayoutEffect(
+    () => () => {
+      try {
+        domRef.current?.flush();
+      } catch {
+        // nothing to hand over
+      }
+    },
+    [],
+  );
+
+  // Coming back to the editor (from a picker or the publish page): pictures that failed are asked
+  // for again, and a public blog counts its photos that are not public yet again.
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current) {
+        try {
+          domRef.current?.refresh();
+        } catch {
+          // the page is not ready
+        }
+      }
+      focused.current = true;
+    }, []),
+  );
 
   // Android's back button leaves the same way: the last change is saved first.
   useFocusEffect(
@@ -262,18 +341,42 @@ function Editor({ blog }: { blog: OpenBlog }) {
 
   const callbacks = useMemo(
     () => ({
-      onDoc: async (json: string) => {
-        saveEditorDoc(blogId, json);
+      onDoc: async (json: string): Promise<DocSaveResult> => {
+        const tb = i18n.getFixedT(null, 'blog');
+        try {
+          const outcome = saveEditorDoc(blogId, json);
+          if (outcome.status === 'invalid') {
+            saveFailed.current = true;
+            return {
+              ok: false,
+              message: tb('save.failed', { reason: limitMessage(tb, outcome.limit) }),
+            };
+          }
+          if (outcome.status === 'missing') {
+            saveFailed.current = true;
+            return { ok: false, message: tb('notFound') };
+          }
+          saveFailed.current = false;
+          known.current.doc = storedDocJson(blogId) ?? known.current.doc;
+          return { ok: true };
+        } catch {
+          saveFailed.current = true;
+          return { ok: false, message: tb('save.error') };
+        }
       },
       onTitle: async (title: string) => {
         saveTitle(blogId, title);
+        known.current.title = title;
       },
       loadImages: (ids: string[]) => loadImageData(ids),
       pickPhotos: () => new Promise<string[]>((resolve) => setPicker({ kind: 'photos', resolve })),
       pickCover: async () => {
         const ids = await new Promise<string[]>((resolve) => setPicker({ kind: 'cover', resolve }));
         const id = ids[0] ?? null;
-        if (id) saveCover(blogId, id);
+        if (id) {
+          saveCover(blogId, id);
+          known.current.cover = id;
+        }
         return id;
       },
       pickPlace: () =>
@@ -291,12 +394,29 @@ function Editor({ blog }: { blog: OpenBlog }) {
         );
         return noteId ? noteChoice(tripId, noteId) : null;
       },
-      regenerate: async () => regenerateBlog(blogId),
-      onFlushed: async () => {
-        for (const waiter of [...flushWaiters.current]) waiter();
+      regenerate: async () => {
+        const result = regenerateBlog(blogId);
+        if (result.ok) {
+          known.current = {
+            doc: storedDocJson(blogId) ?? known.current.doc,
+            title: result.title,
+            cover: result.cover,
+          };
+          saveFailed.current = false;
+        }
+        return result;
+      },
+      onFlushed: async (saved: boolean) => {
+        if (!saved) saveFailed.current = true;
+        for (const waiter of [...flushWaiters.current]) waiter(saved);
+      },
+      countUnpublished: async (ids: string[]) => unpublishedPhotoCount(blogId, ids),
+      openPublish: async () => {
+        await flushEditor();
+        router.push(routes.blogPublish(blogId));
       },
     }),
-    [blogId, tripId],
+    [blogId, tripId, flushEditor],
   );
 
   const strings = useMemo(() => editorStrings(t), [t]);
@@ -339,7 +459,8 @@ function Editor({ blog }: { blog: OpenBlog }) {
   );
 
   const publish = async () => {
-    await flushEditor();
+    // A document that could not be saved is not in the blog yet: say so before publishing it.
+    if (!(await flushEditor()) && !(await confirmDiscard(t, saveFailed.current, 'publish'))) return;
     if (!isPublic) {
       router.push(routes.blogPublish(blogId));
       return;
@@ -358,7 +479,7 @@ function Editor({ blog }: { blog: OpenBlog }) {
   const withdraw = async () => {
     // The server hears of the withdrawal through the sync, which needs the account.
     if (getAccount().status !== 'signedIn' && !(await requestSignIn('cloudStorage'))) return;
-    unpublishBlog(blogId);
+    if (unpublishBlog(blogId) === 'otherAccount') notify(t('otherAccount'));
   };
 
   return (
@@ -413,6 +534,30 @@ function Editor({ blog }: { blog: OpenBlog }) {
       ) : null}
     </View>
   );
+}
+
+/** Asks whether to go on (leave, publish) although the last change could not be saved. */
+function confirmDiscard(
+  t: (key: string) => string,
+  failed: boolean,
+  action: 'leave' | 'publish' = 'leave',
+): Promise<boolean> {
+  if (!failed) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    Alert.alert(
+      t('save.unsavedTitle'),
+      t(action === 'leave' ? 'save.unsavedLeave' : 'save.unsavedPublish'),
+      [
+        { text: t('save.keepEditing'), style: 'cancel', onPress: () => resolve(false) },
+        {
+          text: t(action === 'leave' ? 'save.discard' : 'save.continue'),
+          style: action === 'leave' ? 'destructive' : 'default',
+          onPress: () => resolve(true),
+        },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
 }
 
 // ---- what the pickers give back ----------------------------------------------------------------

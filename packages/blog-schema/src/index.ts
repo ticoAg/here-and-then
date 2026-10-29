@@ -17,3 +17,4 @@ export * from './route-svg';
 export * from './stop-numbers';
 export * from './stops';
 export * from './validate';
+export * from './zone-names';

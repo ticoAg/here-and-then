@@ -28,12 +28,20 @@ export type NoteChoice = {
   lng: number | null;
 };
 
-/** Result of `regenerate`: the merged document and the sentence for the banner. */
-export type RegenerateResult = {
-  doc: string;
-  banner: string;
-  meta: string;
-};
+/**
+ * Result of `regenerate`: the merged document with the sentence for the banner, the meta line,
+ * the title and the cover that now hold; or `ok: false` with the sentence that says why nothing
+ * changed (the blog stays as it was).
+ */
+export type RegenerateResult =
+  | { ok: true; doc: string; banner: string; meta: string; title: string; cover: string | null }
+  | { ok: false; message: string };
+
+/**
+ * What `onDoc` answers: the document is saved, or it is not (a limit was hit) and `message` says
+ * which. The editor keeps its text and tries again at the next change or when it is closed.
+ */
+export type DocSaveResult = { ok: true } | { ok: false; message: string };
 
 /**
  * The texts of the editor. The native side words them with i18next (`blog` namespace) and passes
@@ -75,6 +83,11 @@ export type EditorStrings = {
   dayNotes: string;
   dayNotesOne: string;
   dayEmpty: string;
+  /** Banner of a public blog: `{n}` photos are not public yet. */
+  unpublished: string;
+  unpublishedOne: string;
+  publishNow: string;
+  dismiss: string;
 };
 
 export type EditorProps = {
@@ -92,7 +105,7 @@ export type EditorProps = {
   /** Safe-area inset below the insert bar, in CSS px. */
   bottomInset: number;
   /** Receives the document (JSON text) after the user changed it, debounced. */
-  onDoc: (doc: string) => Promise<void>;
+  onDoc: (doc: string) => Promise<DocSaveResult>;
   onTitle: (title: string) => Promise<void>;
   /** Thumbnails as data URIs by photo id; null for a photo that cannot be shown. */
   loadImages: (ids: string[]) => Promise<Record<string, string | null>>;
@@ -103,7 +116,17 @@ export type EditorProps = {
   pickPlace: () => Promise<PlaceChoice | null>;
   pickNote: () => Promise<NoteChoice | null>;
   /** Merges a fresh draft of the trip into the document (the last `onDoc` has arrived). */
-  regenerate: () => Promise<RegenerateResult | null>;
-  /** The editor answers `flush()` of its handle with this once everything it had is handed over. */
-  onFlushed: () => Promise<void>;
+  regenerate: () => Promise<RegenerateResult>;
+  /**
+   * The editor answers `flush()` of its handle with this once everything it had is handed over.
+   * `saved` is false when the document could not be saved (the text is only in the editor).
+   */
+  onFlushed: (saved: boolean) => Promise<void>;
+  /**
+   * How many of these photos (the ones the document shows) a public blog cannot show yet because
+   * they are not public: 0 for a blog that is not public. The editor asks after changes.
+   */
+  countUnpublished: (photoIds: string[]) => Promise<number>;
+  /** Opens the publish page (26), from the banner about photos that are not public yet. */
+  openPublish: () => Promise<void>;
 };

@@ -151,6 +151,8 @@ export const BLOG_LIMITS = {
   /** Characters of all text together (paragraphs, headings, captions, quotes). */
   maxTotalText: 200_000,
   maxGridPhotos: 9,
+  /** Distinct photos the document cites (photo and photoGrid blocks); the server serves at most this many. */
+  maxCitedPhotos: 300,
   maxCaption: 200,
   maxDayTitle: 120,
   maxName: 200,

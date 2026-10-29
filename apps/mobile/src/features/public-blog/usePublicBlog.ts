@@ -47,6 +47,12 @@ export type PublicBlog = {
   patch: (patch: (data: PublicBlogDto) => PublicBlogDto) => void;
   /** Reads the blog again without any visible change: the viewer's flags after signing in. */
   refresh: () => Promise<void>;
+  /**
+   * Call when the user changes something at once (a favorite or follow toggle): a load that
+   * started before this is ignored when it arrives, so it cannot put the old flags back over the
+   * change. Call `refresh` when the change has settled to read the server's state.
+   */
+  touch: () => void;
 };
 
 /**
@@ -58,16 +64,23 @@ export function usePublicBlog(id: string): PublicBlog {
   const [state, dispatch] = useReducer(reducer, { status: 'loading' } as PublicBlogState);
   const abort = useRef<AbortController | null>(null);
   const userId = useAccount((s) => s.user?.userId ?? null);
+  // Loads and toggles are numbered in the order they start; a load older than the last toggle is
+  // stale (e.g. the reload that signing in starts, racing the toggle that asked for the sign-in).
+  const clock = useRef(0);
+  const touched = useRef(0);
 
   const load = useCallback(async (blogId: string) => {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
+    const ticket = ++clock.current;
     dispatch({ type: 'start' });
     try {
       const data = await fetchPublicBlog(blogId, { signal: controller.signal });
+      if (ticket < touched.current) return;
       dispatch({ type: 'loaded', data });
     } catch (e) {
+      if (ticket < touched.current) return;
       if (e instanceof ContentApiError) {
         if (e.kind === 'aborted') return;
         if (e.kind === 'notFound') return dispatch({ type: 'gone' });
@@ -92,5 +105,8 @@ export function usePublicBlog(id: string): PublicBlog {
     (fn: (data: PublicBlogDto) => PublicBlogDto) => dispatch({ type: 'patch', patch: fn }),
     [],
   );
-  return { state, reload, patch, refresh };
+  const touch = useCallback(() => {
+    touched.current = ++clock.current;
+  }, []);
+  return { state, reload, patch, refresh, touch };
 }

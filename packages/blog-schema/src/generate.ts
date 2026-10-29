@@ -1,5 +1,21 @@
-import { isOnSitePhoto, tripDayNumber, type BlogTripSummary, type LatLng } from '@hereandthen/core';
-import type { BlogBlock, BlogDoc, DaySectionNode, PoiCardNode, StopProvider } from './doc';
+import {
+  SYNC_BLOG_PLACE_NAME_MAX,
+  SYNC_BLOG_TITLE_MAX,
+  isInAnyPrivacyZone,
+  isOnSitePhoto,
+  tripDayNumber,
+  type BlogTripSummary,
+  type LatLng,
+  type PrivacyZone,
+} from '@hereandthen/core';
+import {
+  BLOG_LIMITS,
+  type BlogBlock,
+  type BlogDoc,
+  type DaySectionNode,
+  type PoiCardNode,
+  type StopProvider,
+} from './doc';
 import {
   blogDoc,
   daySection,
@@ -11,6 +27,7 @@ import {
   routeMap,
 } from './builders';
 import { genKeys, withOccurrence } from './gen-keys';
+import { validateDoc } from './validate';
 
 // The draft generator (docs/tech-stack.md 7.4, 「游记生成与编辑（#28）」): a trip's days, events,
 // photos and notes become a `BlogDoc` with one `daySection` per day. Pure: the app gathers the
@@ -119,6 +136,12 @@ export type DraftInput = {
   language: string;
   labels: DraftLabels;
   options?: DraftOptions;
+  /**
+   * The author's privacy zones. A place inside one keeps its `poiCard` (`toPublicDoc` drops it
+   * when serving) but its name is left out of everything the generator words: day titles, the
+   * day's summary, note place labels and the trip's origin and destination.
+   */
+  zones?: readonly PrivacyZone[];
 };
 
 export type DocStats = { days: number; stops: number; photos: number };
@@ -210,6 +233,45 @@ export function pickPlaceName(
   );
 }
 
+// ---- limits ------------------------------------------------------------------------------------
+
+/** `text` cut to at most `max` UTF-16 units, without splitting a surrogate pair. */
+export function clipText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let end = max;
+  const code = text.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+  return text.slice(0, end);
+}
+
+const SIZE_ERROR = /too large|too many blocks|too much text|too many photos/;
+
+/**
+ * Makes a generated document fit `validateDoc`'s size limits (bytes, blocks, text, cited
+ * photos) by dropping blocks from the end of the last days, a tenth at a time, so a long trip
+ * gives a shorter draft, never one the editor cannot open. A document that fails for another
+ * reason is returned as it is (the caller validates before it writes).
+ */
+export function fitDocToLimits(doc: BlogDoc): BlogDoc {
+  let current = doc;
+  for (let guard = 0; guard < 60; guard++) {
+    const checked = validateDoc(current);
+    if (checked.ok || !SIZE_ERROR.test(checked.error)) return current;
+    const total = current.content.reduce((n, d) => n + d.content.length, 0);
+    if (total === 0) return current;
+    let drop = Math.max(1, Math.ceil(total / 10));
+    const content = current.content.map((d) => ({ ...d, content: [...d.content] }));
+    for (let i = content.length - 1; i >= 0 && drop > 0; i--) {
+      const day = content[i] as DaySectionNode;
+      const n = Math.min(drop, day.content.length);
+      day.content.length -= n;
+      drop -= n;
+    }
+    current = { type: 'doc', content };
+  }
+  return current;
+}
+
 // ---- the generator -----------------------------------------------------------------------------
 
 type EventPlan = {
@@ -217,6 +279,8 @@ type EventPlan = {
   name: string;
   /** The poiCard to show, null when the event has no position at all. */
   card: PoiCardNode | null;
+  /** The card lies inside a privacy zone: its name stays out of generated text. */
+  inZone: boolean;
   photos: (DraftPhoto & SelectablePhoto)[];
   picked: (DraftPhoto & SelectablePhoto)[];
   notes: DraftNote[];
@@ -240,22 +304,28 @@ function planEvent(
   const at: LatLng | null = event.place
     ? { lat: event.place.lat, lng: event.place.lng }
     : event.center;
-  const name = placeName ?? photoName?.trim() ?? (at ? input.labels.unnamedPlace(at) : '');
+  const name = clipText(
+    placeName ?? photoName?.trim() ?? (at ? input.labels.unnamedPlace(at) : ''),
+    BLOG_LIMITS.maxName,
+  );
   const onSite = ownNotes.some((n) => n.checkIn && n.onSite);
+  const inZone = at !== null && isInAnyPrivacyZone(at, input.zones ?? []);
 
   let card: PoiCardNode | null = null;
   if (at) {
     const provider: StopProvider = event.place ? event.place.provider : 'point';
-    const providerId = event.place ? event.place.providerId : '';
+    const providerId = event.place
+      ? clipText(event.place.providerId, BLOG_LIMITS.maxProviderId)
+      : '';
     const key = genKeys.poi(event.day, provider, event.place ? providerId : coordKey(at));
     card = poiCard(
       {
         provider,
         providerId,
-        name: name || input.labels.unnamedPlace(at),
+        name: name || clipText(input.labels.unnamedPlace(at), BLOG_LIMITS.maxName),
         lat: at.lat,
         lng: at.lng,
-        kind: event.place?.kind ?? null,
+        kind: event.place?.kind != null ? clipText(event.place.kind, BLOG_LIMITS.maxKind) : null,
         onSite,
       },
       { genKey: key },
@@ -278,7 +348,7 @@ function planEvent(
         ));
     return { ...p, rank: (atPlace ? 2 : 0) + (p.headingDeg !== null ? 1 : 0) };
   });
-  return { event, name, card, photos: ranked, picked: [], notes: ownNotes };
+  return { event, name, card, inZone, photos: ranked, picked: [], notes: ownNotes };
 }
 
 /** Lowers the targets until the day's photos fit `cap`, from the event with the most. */
@@ -303,9 +373,12 @@ export function buildBlogDraft(input: DraftInput): BlogDraft {
   const maxDay = input.options?.maxPhotosPerDay ?? 12;
   const gridSize = Math.max(1, input.options?.gridSize ?? 3);
 
-  const events = [...input.events].sort(
-    (a, b) => a.orderIndex - b.orderIndex || a.startAt - b.startAt || sortById(a, b),
-  );
+  const maxDays = BLOG_LIMITS.maxDays;
+  const events = input.events
+    .map((e) =>
+      e.day > maxDays || e.day < 1 ? { ...e, day: Math.min(maxDays, Math.max(1, e.day)) } : e,
+    )
+    .sort((a, b) => a.orderIndex - b.orderIndex || a.startAt - b.startAt || sortById(a, b));
   const lastTripDay =
     trip.startAt === null
       ? 1
@@ -314,26 +387,43 @@ export function buildBlogDraft(input: DraftInput): BlogDraft {
           Math.max(trip.startAt, trip.endAt ?? trip.startAt),
           trip.offsetMin,
         );
-  const dayCount = Math.max(1, lastTripDay, ...events.map((e) => e.day));
+  const dayCount = Math.min(maxDays, Math.max(1, lastTripDay, ...events.map((e) => e.day)));
   const dayOf = (at: number) =>
     trip.startAt === null ? 1 : Math.min(dayCount, tripDayNumber(trip.startAt, at, trip.offsetMin));
 
   // Plan every event, then choose the photos day by day.
   const plans = events.map((e) => planEvent(e, input.photos, input.notes, input));
   const coverCandidates: (DraftPhoto & SelectablePhoto)[] = [];
-  const doneDays = new Set<number>();
-  for (const day of new Set(plans.map((p) => p.event.day))) {
-    const ofDay = plans.filter((p) => p.event.day === day);
-    const targets = fitToDay(
-      ofDay.map((p) => photosForEvent(p.photos.length, maxEvent)),
-      maxDay,
+  const eventDays = [...new Set(plans.map((p) => p.event.day))];
+  // The document cites at most `maxCitedPhotos` photos: when the trip has more, every day gets
+  // a smaller share (an event keeps one), and whatever is still over is cut from the end.
+  const choose = (dayCap: number) => {
+    coverCandidates.length = 0;
+    for (const day of eventDays) {
+      const ofDay = plans.filter((p) => p.event.day === day);
+      const targets = fitToDay(
+        ofDay.map((p) => photosForEvent(p.photos.length, maxEvent)),
+        dayCap,
+      );
+      ofDay.forEach((p, i) => {
+        p.picked = selectPhotos(p.photos, targets[i] as number);
+        coverCandidates.push(...p.picked);
+      });
+    }
+  };
+  choose(maxDay);
+  if (coverCandidates.length > BLOG_LIMITS.maxCitedPhotos) {
+    choose(
+      Math.max(1, Math.min(maxDay, Math.floor(BLOG_LIMITS.maxCitedPhotos / eventDays.length))),
     );
-    ofDay.forEach((p, i) => {
-      p.picked = selectPhotos(p.photos, targets[i] as number);
-      coverCandidates.push(...p.picked);
-    });
-    doneDays.add(day);
   }
+  let room = BLOG_LIMITS.maxCitedPhotos;
+  for (const p of plans) {
+    p.picked = p.picked.slice(0, room);
+    room -= p.picked.length;
+  }
+  coverCandidates.length = 0;
+  for (const p of plans) coverCandidates.push(...p.picked);
 
   // Notes without an event belong to the day they were made on.
   const eventIds = new Set(events.map((e) => e.id));
@@ -342,8 +432,7 @@ export function buildBlogDraft(input: DraftInput): BlogDraft {
     .filter((n) => n.eventId === null || !eventIds.has(n.eventId));
 
   const days: DaySectionNode[] = [];
-  const allStops: PoiCardNode[] = [];
-  let photoCount = 0;
+  const allPublicStops: PoiCardNode[] = [];
   for (let day = 1; day <= dayCount; day++) {
     const ofDay = plans.filter((p) => p.event.day === day);
     const blocks: BlogBlock[] = [];
@@ -356,6 +445,7 @@ export function buildBlogDraft(input: DraftInput): BlogDraft {
 
     const eventBlocks: BlogBlock[] = [];
     const stops: PoiCardNode[] = [];
+    const publicStops: PoiCardNode[] = [];
     const places: string[] = [];
     let dayPhotos = 0;
     let dayNotes = 0;
@@ -367,12 +457,18 @@ export function buildBlogDraft(input: DraftInput): BlogDraft {
         );
         eventBlocks.push(card);
         stops.push(card);
-        if (places[places.length - 1] !== card.attrs.name) places.push(card.attrs.name);
+        // A card inside a zone stays in the draft, but its name is worded nowhere else.
+        if (!p.inZone) {
+          if (places[places.length - 1] !== card.attrs.name) places.push(card.attrs.name);
+          publicStops.push(card);
+        }
       }
       for (const n of p.notes
         .filter(hasText)
         .sort((a, b) => a.createdAt - b.createdAt || sortById(a, b))) {
-        eventBlocks.push(quoteOf(n, day, p.name, trip.offsetMin, occurrence));
+        eventBlocks.push(
+          quoteOf(n, day, p.inZone ? null : p.name, trip.offsetMin, occurrence, input.zones ?? []),
+        );
         dayNotes += 1;
       }
       let offset = 0;
@@ -393,7 +489,7 @@ export function buildBlogDraft(input: DraftInput): BlogDraft {
       .filter((n) => dayOf(n.createdAt) === day)
       .sort((a, b) => a.createdAt - b.createdAt || sortById(a, b));
     for (const n of loose) {
-      eventBlocks.push(quoteOf(n, day, null, trip.offsetMin, occurrence));
+      eventBlocks.push(quoteOf(n, day, null, trip.offsetMin, occurrence, input.zones ?? []));
       dayNotes += 1;
     }
 
@@ -402,21 +498,26 @@ export function buildBlogDraft(input: DraftInput): BlogDraft {
         ? labels.daySummary({ day, places, photoCount: dayPhotos, noteCount: dayNotes })
         : '';
     if (summary.trim() !== '') {
-      blocks.push(paragraph(summary, { genKey: genKeys.summary(day) }));
+      blocks.push(
+        paragraph(clipText(summary, BLOG_LIMITS.maxTextLength), { genKey: genKeys.summary(day) }),
+      );
     }
     if (stops.length >= 2) blocks.push(routeMap(day, { genKey: genKeys.route(day) }));
     blocks.push(...eventBlocks);
+    blocks.length = Math.min(blocks.length, BLOG_LIMITS.maxBlocksPerDay);
 
-    allStops.push(...stops);
-    photoCount += dayPhotos;
+    allPublicStops.push(...publicStops);
     days.push(
       daySection(
         day,
-        labels.dayTitle({
-          day,
-          from: places[0] ?? null,
-          to: places.length > 1 ? (places[places.length - 1] as string) : null,
-        }),
+        clipText(
+          labels.dayTitle({
+            day,
+            from: places[0] ?? null,
+            to: places.length > 1 ? (places[places.length - 1] as string) : null,
+          }),
+          BLOG_LIMITS.maxDayTitle,
+        ),
         blocks,
         { genKey: genKeys.day(day) },
       ),
@@ -431,21 +532,24 @@ export function buildBlogDraft(input: DraftInput): BlogDraft {
         sortById(a, b),
     )[0] ?? null;
 
-  const first = allStops[0];
-  const last = allStops[allStops.length - 1];
+  // The trip's origin and destination are worded for the public: stops inside a zone are not.
+  const first = allPublicStops[0];
+  const last = allPublicStops[allPublicStops.length - 1];
+  const doc = fitDocToLimits(blogDoc(days));
   return {
-    doc: blogDoc(days),
-    title: trip.name,
+    doc,
+    title: clipText(trip.name, SYNC_BLOG_TITLE_MAX),
     coverPhotoId: cover?.id ?? null,
     tripSummary: {
       startAt: trip.startAt,
       endAt: trip.endAt,
       offsetMin: trip.offsetMin,
       distanceM: trip.distanceM,
-      originName: first?.attrs.name ?? null,
-      destinationName: last && last !== first ? last.attrs.name : null,
+      originName: first ? clipText(first.attrs.name, SYNC_BLOG_PLACE_NAME_MAX) : null,
+      destinationName:
+        last && last !== first ? clipText(last.attrs.name, SYNC_BLOG_PLACE_NAME_MAX) : null,
     },
-    stats: { days: dayCount, stops: allStops.length, photos: photoCount },
+    stats: docStats(doc),
   };
 }
 
@@ -455,15 +559,18 @@ function quoteOf(
   place: string | null,
   offsetMin: number,
   occurrence: (key: string) => string,
+  zones: readonly PrivacyZone[],
 ): BlogBlock {
+  const noteInZone =
+    n.lat !== null && n.lng !== null && isInAnyPrivacyZone({ lat: n.lat, lng: n.lng }, zones);
   return noteQuote(
     {
       noteId: n.id,
-      text: n.text.trim().slice(0, 5000),
+      text: clipText(n.text.trim(), BLOG_LIMITS.maxQuoteText),
       kind: n.kind === 'voice' ? 'voice' : 'text',
       time: n.createdAt,
       offsetMin,
-      place: place && place !== '' ? place : null,
+      place: place && place !== '' && !noteInZone ? clipText(place, BLOG_LIMITS.maxName) : null,
       lat: n.lat !== null && n.lng !== null ? n.lat : null,
       lng: n.lat !== null && n.lng !== null ? n.lng : null,
     },

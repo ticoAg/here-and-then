@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   circleRing,
+  countStricterPublic,
   DEFAULT_PUBLIC_OPTIONS,
   haversineMeters,
   initialPublicOptions,
@@ -239,5 +240,35 @@ describe('zoomForRadius', () => {
     expect(zoomForRadius(0, 1, 300)).toBe(18);
     expect(zoomForRadius(0, 1e9, 300)).toBe(3);
     expect(zoomForRadius(0, 0, 300)).toBe(18);
+  });
+});
+
+describe('countStricterPublic', () => {
+  const loose = {
+    location: 'exact',
+    heading: true,
+    time: 'minute',
+    device: true,
+    size: 'original',
+  } as const;
+  const strict = {
+    location: 'approx500m',
+    heading: false,
+    time: 'date',
+    device: false,
+    size: 'long2048',
+  } as const;
+
+  it('counts public photos whose choices would get stricter', () => {
+    const photos = [
+      { ...photo('a', 'cloudPublic', 'uploaded'), publicChoices: loose },
+      { ...photo('b', 'cloudPublic', 'uploaded'), publicChoices: strict },
+      { ...photo('c', 'cloudPrivate', 'uploaded'), publicChoices: loose },
+      photo('d', 'cloudPublic', 'uploaded'),
+      { ...photo('e', 'cloudPublic', 'uploaded'), publicChoices: { ...loose, device: false } },
+    ];
+    expect(countStricterPublic(photos, strict)).toBe(2);
+    expect(countStricterPublic(photos, DEFAULT_PUBLIC_OPTIONS)).toBe(2);
+    expect(countStricterPublic(photos, loose)).toBe(0);
   });
 });

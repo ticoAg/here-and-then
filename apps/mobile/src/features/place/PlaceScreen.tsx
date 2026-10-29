@@ -86,7 +86,9 @@ export function PlaceScreen({
   const filter = useMemo(() => ({ range, slot }), [range, slot]);
   const page = usePlacePage(place, hint, filter);
   const { current, latest } = page;
-  const favorite = usePlaceFavorite(place, current);
+  // The favorite state does not depend on the filter: reading `latest` keeps it steady while a
+  // filter change reloads `current`.
+  const favorite = usePlaceFavorite(place, latest);
 
   const name = latest
     ? pickPlaceName(latest.place.names, language, latest.place.name) || hint?.name || t('unnamed')

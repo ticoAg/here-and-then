@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { previewBlogPublish, blogPhotoIds } from '@hereandthen/blog-schema';
+import { blogPhotoIds, findZoneMentions, previewBlogPublish } from '@hereandthen/blog-schema';
 import { initialPublicOptions, type PublicOptions } from '@hereandthen/core';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAccount } from '@/features/account/account-store';
 import { useThumbnail } from '@/features/gallery/thumbnails';
 import { OptionList, OptionRow, OptionSwitch, SegmentedControl } from '@/features/publish/controls';
 import { notify } from '@/features/publish/notify';
@@ -43,6 +44,7 @@ export function BlogPublishScreen({ blogId }: { blogId: string }) {
   );
   const selection = useMemo(() => loadPublishSelection(ids), [ids]);
   const zones = useMemo(() => loadNamedZones(), []);
+  const account = useAccount();
   const [options, setOptions] = useState<PublicOptions>(() => {
     const row = opened.ok ? opened.blog.row : null;
     // A blog that was published before starts from its own choices, else from the settings.
@@ -80,6 +82,11 @@ export function BlogPublishScreen({ blogId }: { blogId: string }) {
         : null,
     [opened, selection, zones, options, settings.cloudReplicaQuality],
   );
+  // Text of the user's own that still names a place inside a privacy zone (never rewritten).
+  const mentions = useMemo(
+    () => (opened.ok ? findZoneMentions(opened.blog.doc, zones, opened.blog.row.title) : []),
+    [opened, zones],
+  );
   const coverRef = useMemo<PhotoRef | null>(() => {
     if (!opened.ok || !opened.blog.row.coverPhotoId) return null;
     const at = selection.photos.findIndex((p) => p.id === opened.blog.row.coverPhotoId);
@@ -109,6 +116,11 @@ export function BlogPublishScreen({ blogId }: { blogId: string }) {
   const { row } = opened.blog;
   const plan = preview.photoPlan;
   const cloudMissing = !appConfig.features.cloud;
+  // A blog of another account on this phone is not ours to publish (signed out, the account is
+  // not known yet: `publishBlog` checks again after the sign-in).
+  const otherAccount =
+    row.ownerId !== null && account.user !== null && row.ownerId !== account.user.userId;
+  const blocked = busy || cloudMissing || otherAccount;
 
   const publish = async () => {
     if (busy) return;
@@ -121,12 +133,16 @@ export function BlogPublishScreen({ blogId }: { blogId: string }) {
         else if (result.reason === 'missing') setProblem('failed');
         return;
       }
-      const photos = outcomeMessage(tPublish, result.photos, result.otherAccount);
+      const parts: string[] = [];
+      if (result.photos.published !== 0 || result.photos.skippedPrivacyZone !== 0) {
+        parts.push(outcomeMessage(tPublish, result.photos, result.otherAccount));
+      }
+      if (result.stricter > 0) parts.push(tCount(t, 'publishPage.doneStricter', result.stricter));
       close();
       notify(
-        result.photos.published === 0 && result.photos.skippedPrivacyZone === 0
+        parts.length === 0
           ? t('publishPage.done')
-          : t('publishPage.doneWithPhotos', { photos }),
+          : t('publishPage.doneWithPhotos', { photos: parts.join(tPublish('done.join')) }),
       );
     } catch {
       setProblem('failed');
@@ -209,9 +225,14 @@ export function BlogPublishScreen({ blogId }: { blogId: string }) {
               {tCount(t, 'publishPage.alreadyPublic', plan.alreadyPublic)}
             </InfoRow>
           ) : null}
-          {plan.withoutPosition > 0 ? (
+          {preview.withoutPosition > 0 ? (
             <InfoRow icon="location-outline">
-              {tCount(t, 'publishPage.noPosition', plan.withoutPosition)}
+              {tCount(t, 'publishPage.noPosition', preview.withoutPosition)}
+            </InfoRow>
+          ) : null}
+          {preview.stricter > 0 ? (
+            <InfoRow icon="shield-checkmark-outline">
+              {tCount(t, 'publishPage.stricter', preview.stricter)}
             </InfoRow>
           ) : null}
           {selection.otherAccount > 0 ? (
@@ -221,6 +242,21 @@ export function BlogPublishScreen({ blogId }: { blogId: string }) {
           ) : null}
           <InfoRow icon="git-compare-outline">{t('publishPage.routeNote')}</InfoRow>
         </View>
+
+        {mentions.length > 0 ? (
+          <View style={styles.warnBox}>
+            <Text style={styles.warnTitle}>{t('publishPage.mentionTitle')}</Text>
+            {mentions.map((m) => (
+              <Text key={`${m.where}:${m.day ?? ''}`} style={styles.warnText}>
+                {t(`publishPage.mention.${m.where}`, {
+                  day: m.day,
+                  names: m.names.join(t('publishPage.mentionJoin')),
+                })}
+              </Text>
+            ))}
+            <Text style={styles.warnText}>{t('publishPage.mentionHint')}</Text>
+          </View>
+        ) : null}
 
         <OptionList>
           <OptionRow label={tPublish('option.location')}>
@@ -281,16 +317,18 @@ export function BlogPublishScreen({ blogId }: { blogId: string }) {
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
         {cloudMissing ? <Text style={styles.error}>{t('publishPage.noCloud')}</Text> : null}
         {problem === 'failed' ? <Text style={styles.error}>{t('publishPage.failed')}</Text> : null}
-        {problem === 'otherAccount' ? <Text style={styles.error}>{t('otherAccount')}</Text> : null}
+        {problem === 'otherAccount' || otherAccount ? (
+          <Text style={styles.error}>{t('otherAccount')}</Text>
+        ) : null}
         <PrimaryButton
           label={t('publishPage.publish')}
           onPress={() => void publish()}
-          disabled={busy || cloudMissing}
+          disabled={blocked}
         />
         <OutlineButton
           label={t('publishPage.savePrivate')}
           onPress={() => void savePrivate()}
-          disabled={busy || cloudMissing}
+          disabled={blocked}
           style={styles.private}
         />
         <Pressable accessibilityRole="button" onPress={close} style={styles.cancel}>
@@ -389,6 +427,15 @@ const styles = StyleSheet.create({
     borderRadius: radii.tile,
     backgroundColor: colors.ground,
   },
+  warnBox: {
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: radii.tile,
+    backgroundColor: colors.warnBg,
+  },
+  warnTitle: { fontSize: 13, lineHeight: 19, fontWeight: '700', color: colors.warn },
+  warnText: { fontSize: 13, lineHeight: 19, color: colors.warn },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   infoText: { flex: 1, fontSize: 13, lineHeight: 19, color: colors.inkSoft },
   footer: { paddingHorizontal: spacing.gutter, paddingTop: 8, gap: 6 },

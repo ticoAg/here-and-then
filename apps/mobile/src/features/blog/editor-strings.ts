@@ -44,5 +44,9 @@ export function editorStrings(t: TFunction<'blog'>): EditorStrings {
     dayNotes: e('dayNotes'),
     dayNotesOne: e('dayNotesOne'),
     dayEmpty: e('dayEmpty'),
+    unpublished: e('unpublished'),
+    unpublishedOne: e('unpublishedOne'),
+    publishNow: e('publishNow'),
+    dismiss: e('dismiss'),
   };
 }

@@ -1,14 +1,22 @@
 import { blogPhotoIds } from '@hereandthen/blog-schema';
-import { publishOutcome, type PublicOptions, type PublishOutcome } from '@hereandthen/core';
 import {
+  previewPublish,
+  publishOutcome,
+  type PublicOptions,
+  type PublishOutcome,
+} from '@hereandthen/core';
+import {
+  blogByIdQuery,
   changeOwnStorage,
   listPrivacyZonesQuery,
+  narrowOwnPublicPhotos,
   setBlogStorageQuery,
   toPrivacyZone,
 } from '@hereandthen/db';
 
 import { db } from '@/db';
 import { getAccount, requestSignIn } from '@/features/account/account-store';
+import { loadNamedZones, loadPublishSelection } from '@/features/publish/publish-data';
 import { useSettings } from '@/features/sources/settings-store';
 
 import { openBlog } from './blog-data';
@@ -17,6 +25,10 @@ import { openBlog } from './blog-data';
 // through `changeStorage` like any photos (the choices of the publish page, privacy zones skip
 // photos), and the blog itself goes to Cloud public with the same choices. The sync engine
 // pushes both; the Worker builds the public version when it serves the blog.
+//
+// A photo of the blog that is public already is `unchanged` for the planner, so the choices of
+// this page would never reach it. They do reach it where they narrow what it shows (a more
+// private choice per field, `narrowOwnPublicPhotos`), never where they would widen it.
 
 export type PublishBlogResult =
   | {
@@ -25,6 +37,8 @@ export type PublishBlogResult =
       photos: PublishOutcome;
       /** Photos of another account on this phone, left as they were. */
       otherAccount: number;
+      /** Photos that were public already and now use stricter settings of this blog. */
+      stricter: number;
     }
   | { ok: false; reason: 'signIn' | 'otherAccount' | 'missing' };
 
@@ -62,10 +76,16 @@ export async function publishBlog(
       now,
       ownerId: userId,
     });
+    const stricter = narrowOwnPublicPhotos(tx, { ids, options, ownerId: userId, now });
     setBlogStorageQuery(tx, { id: blogId, storageState: 'cloudPublic', options, now }).run();
-    return changed;
+    return { ...changed, stricter };
   });
-  return { ok: true, photos: publishOutcome(result.plan.summary), otherAccount: result.foreign };
+  return {
+    ok: true,
+    photos: publishOutcome(result.plan.summary),
+    otherAccount: result.foreign,
+    stricter: result.stricter,
+  };
 }
 
 /**
@@ -86,9 +106,35 @@ export async function saveBlogPrivate(
   return 'saved';
 }
 
-/** 撤回公开: the blog is private again; its photos keep their own state. */
-export function unpublishBlog(blogId: string): void {
+/**
+ * 撤回公开: the blog is private again; its photos keep their own state. Only the account the blog
+ * belongs to may do it (the sync engine pushes a blog of another account on this phone never, so
+ * the withdrawal would not reach the server).
+ */
+export function unpublishBlog(blogId: string): 'withdrawn' | 'otherAccount' | 'missing' {
+  const row = blogByIdQuery(db, blogId).all()[0];
+  if (!row) return 'missing';
+  const userId = getAccount().user?.userId;
+  if (row.ownerId !== null && row.ownerId !== userId) return 'otherAccount';
   db.transaction((tx) => {
     setBlogStorageQuery(tx, { id: blogId, storageState: 'cloudPrivate', now: Date.now() }).run();
   });
+  return 'withdrawn';
+}
+
+/**
+ * For a public blog: how many of the photos its document shows are not public yet and could be
+ * (they have a position and are outside the privacy zones). Photos added after publishing are
+ * not shown on the public blog until the blog is published again. 0 for a blog that is not public.
+ */
+export function unpublishedPhotoCount(blogId: string, photoIds: readonly string[]): number {
+  const row = blogByIdQuery(db, blogId).all()[0];
+  if (!row || row.storageState !== 'cloudPublic' || photoIds.length === 0) return 0;
+  const selection = loadPublishSelection(photoIds);
+  const located = selection.photos.filter((p) => p.point !== null);
+  return previewPublish({
+    photos: located,
+    zones: loadNamedZones(),
+    newReplicaQuality: useSettings.getState().cloudReplicaQuality,
+  }).publishable;
 }

@@ -22,8 +22,8 @@ import {
   placeBlock,
   routeBlock,
 } from './commands';
-import { setImageLoader } from './images';
-import { NoteIcon, Picture, PinIcon, ViewContextProvider } from './node-views';
+import { retryFailedImages, setImageLoader } from './images';
+import { counted, NoteIcon, Picture, PinIcon, ViewContextProvider } from './node-views';
 import { editorCss } from './styles';
 import type { EditorProps } from './types';
 import { useBlogEditor } from './use-blog-editor';
@@ -37,7 +37,12 @@ import { useBlogEditor } from './use-blog-editor';
 export interface BlogEditorHandle extends DOMImperativeFactory {
   /** Reports the document now, if it changed (the screen is about to close). */
   flush: () => void;
+  /** The screen came back to the front: ask again for pictures that failed, recount the photos. */
+  refresh: () => void;
 }
+
+/** How long after a change the photos of a public blog are counted again. */
+const GAP_DELAY_MS = 1500;
 
 const stroke = {
   fill: 'none',
@@ -71,6 +76,10 @@ export default function BlogEditorDom({ ref, ...props }: Props) {
   const [banner, setBanner] = useState(props.banner);
   const [meta, setMeta] = useState(props.meta);
   const [busy, setBusy] = useState(false);
+  /** Why the last save or regeneration did not work; null when nothing is wrong. */
+  const [problem, setProblem] = useState<string | null>(null);
+  /** Photos of a public blog that are not public yet. */
+  const [unpublished, setUnpublished] = useState(0);
 
   const titleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titlePending = useRef<string | null>(null);
@@ -78,8 +87,46 @@ export default function BlogEditorDom({ ref, ...props }: Props) {
   const { editor, flush } = useBlogEditor({
     initialDoc: props.initialDoc,
     onChange: (doc) => latest.current.onDoc(doc),
+    onProblem: setProblem,
     scroller,
   });
+
+  // The photos the document shows (and its cover) that a public blog cannot show yet.
+  const coverRef = useRef(cover);
+  useEffect(() => {
+    coverRef.current = cover;
+  }, [cover]);
+  const gapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshGap = useCallback(() => {
+    if (gapTimer.current !== null) clearTimeout(gapTimer.current);
+    gapTimer.current = setTimeout(() => {
+      gapTimer.current = null;
+      if (!editor) return;
+      const ids = new Set<string>();
+      if (coverRef.current) ids.add(coverRef.current);
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === 'photo') ids.add(String(node.attrs.photoId));
+        else if (node.type.name === 'photoGrid') {
+          for (const id of node.attrs.photoIds as string[]) ids.add(id);
+        }
+        return true;
+      });
+      latest.current
+        .countUnpublished([...ids])
+        .then(setUnpublished)
+        .catch(() => undefined);
+    }, GAP_DELAY_MS);
+  }, [editor, latest]);
+  useEffect(() => {
+    if (!editor) return;
+    refreshGap();
+    editor.on('update', refreshGap);
+    return () => {
+      editor.off('update', refreshGap);
+      if (gapTimer.current !== null) clearTimeout(gapTimer.current);
+    };
+  }, [editor, refreshGap]);
+  useEffect(refreshGap, [cover, refreshGap]);
 
   // Pictures come from the native side; the functions of the props change identity with every
   // message from the native side, so the store gets one that always calls the current one.
@@ -100,21 +147,44 @@ export default function BlogEditorDom({ ref, ...props }: Props) {
 
   const flushAll = useCallback(() => {
     flushTitle();
-    void flush().finally(() => {
-      void latest.current.onFlushed();
-    });
+    void flush().then(
+      (saved) => latest.current.onFlushed(saved),
+      () => latest.current.onFlushed(false),
+    );
   }, [flush, flushTitle, latest]);
 
-  useDOMImperativeHandle(ref as Ref<BlogEditorHandle>, () => ({ flush: flushAll }), [flushAll]);
+  // Pictures that failed while the page was in the background (or under another screen) are
+  // asked for again, and a public blog counts its photos again (the publish page may have run).
+  const refresh = useCallback(() => {
+    retryFailedImages();
+    refreshGap();
+  }, [refreshGap]);
+
+  useDOMImperativeHandle(ref as Ref<BlogEditorHandle>, () => ({ flush: flushAll, refresh }), [
+    flushAll,
+    refresh,
+  ]);
 
   useEffect(() => {
+    const visible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
     window.addEventListener('pagehide', flushTitle);
     window.addEventListener('blur', flushTitle);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', visible);
     return () => {
       window.removeEventListener('pagehide', flushTitle);
       window.removeEventListener('blur', flushTitle);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', visible);
     };
-  }, [flushTitle]);
+  }, [flushTitle, refresh]);
+
+  // While a regeneration runs nothing can be typed: what is typed then would be replaced.
+  useEffect(() => {
+    editor?.setEditable(!busy);
+  }, [editor, busy]);
 
   const changeTitle = (value: string) => {
     setTitle(value);
@@ -166,15 +236,25 @@ export default function BlogEditorDom({ ref, ...props }: Props) {
   const regenerate = async () => {
     if (!editor || busy) return;
     setBusy(true);
+    setProblem(null);
     try {
       flushTitle();
-      await flush();
+      // A document that could not be saved is not in the database: regenerating would replace it.
+      // The reason is already on the screen (`onProblem`).
+      if (!(await flush())) return;
       const result = await latest.current.regenerate();
-      if (result) {
-        editor.commands.setContent(JSON.parse(result.doc) as object);
-        setBanner(result.banner);
-        setMeta(result.meta);
+      if (!result.ok) {
+        setProblem(result.message);
+        return;
       }
+      editor.commands.setContent(JSON.parse(result.doc) as object);
+      titlePending.current = null;
+      setTitle(result.title);
+      setCover(result.cover);
+      setBanner(result.banner);
+      setMeta(result.meta);
+    } catch {
+      // The native side did not answer: the document is as it was.
     } finally {
       setBusy(false);
     }
@@ -191,8 +271,24 @@ export default function BlogEditorDom({ ref, ...props }: Props) {
   return (
     <ViewContextProvider value={viewContext}>
       <style>{editorCss}</style>
-      <div className="page">
+      <div className={busy ? 'page busy' : 'page'} aria-busy={busy}>
         <div className="scroll" ref={scroller}>
+          {problem ? (
+            <div className="banner problem" role="alert">
+              <span>{problem}</span>
+              <button type="button" onClick={() => setProblem(null)}>
+                {strings.dismiss}
+              </button>
+            </div>
+          ) : null}
+          {unpublished > 0 ? (
+            <div className="banner warn">
+              <span>{counted(strings.unpublishedOne, strings.unpublished, unpublished)}</span>
+              <button type="button" onClick={() => void latest.current.openPublish()}>
+                {strings.publishNow}
+              </button>
+            </div>
+          ) : null}
           {banner ? (
             <div className="banner">
               <NoteIcon size={18} />
@@ -220,6 +316,7 @@ export default function BlogEditorDom({ ref, ...props }: Props) {
               className="title"
               rows={1}
               value={title}
+              readOnly={busy}
               maxLength={200}
               placeholder={strings.titlePlaceholder}
               onChange={(event) => changeTitle(event.target.value.replace(/\n/g, ' '))}

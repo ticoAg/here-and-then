@@ -1,10 +1,14 @@
 import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
+  narrowPublicOptions,
+  narrowsPublicOptions,
   planStorageChange,
   planZoneEnforcement,
   type PrivacyZone,
+  type PublicOptions,
   type StoragePlan,
   type StorageState as PlannedStorageState,
+  type StoredPublicOptions,
   type TransitionPhoto,
   type TransitionSummary,
 } from '@hereandthen/core';
@@ -304,4 +308,67 @@ export function enforcePrivacyZones(
   const plan = planZoneEnforcement(photos, zones);
   applyStorageChange(db, plan, now);
   return plan.summary.unpublish;
+}
+
+/** The public choices stored on photos, by id (deleted and unknown ids left out). */
+export function publicChoicesOf(
+  db: SyncSqliteDb,
+  ids: readonly string[],
+): Map<string, StoredPublicOptions & { storageState: StorageState }> {
+  const out = new Map<string, StoredPublicOptions & { storageState: StorageState }>();
+  for (const chunk of chunked(ids, SQL_IN_CHUNK)) {
+    for (const r of db
+      .select({
+        id: c.id,
+        storageState: c.storageState,
+        location: c.publicLocation,
+        heading: c.publicHeading,
+        time: c.publicTime,
+        device: c.publicDevice,
+        size: c.publicSize,
+      })
+      .from(c)
+      .where(and(isNull(c.deletedAt), inArray(c.id, chunk)))
+      .all()) {
+      const { id, ...choices } = r;
+      out.set(id, choices);
+    }
+  }
+  return out;
+}
+
+/**
+ * Re-publishing a blog (docs/tech-stack.md 7.4, decision 6): photos of the blog that are public
+ * already are `unchanged` for `planStorageChange`, so the choices of the blog's publish page would
+ * never reach them. This applies them where they narrow what the photo shows (`narrowPublicOptions`:
+ * per field the more private of the two) and never widens. A narrowed photo gets `updated_at = now`
+ * so the next push carries it. Only photos `ownerId` may change (`splitByOwner`), and only Cloud
+ * public ones. Call it inside a transaction. Returns how many photos got stricter settings (tell
+ * the user).
+ */
+export function narrowOwnPublicPhotos(
+  db: SyncSqliteDb,
+  args: { ids: readonly string[]; options: PublicOptions; ownerId: string | null; now: number },
+): number {
+  const { own } = splitByOwner(db, args.ids, args.ownerId);
+  const choices = publicChoicesOf(db, own);
+  let narrowed = 0;
+  for (const [id, current] of choices) {
+    if (current.storageState !== 'cloudPublic') continue;
+    const next = narrowPublicOptions(current, args.options);
+    if (!narrowsPublicOptions(current, args.options)) continue;
+    db.update(c)
+      .set({
+        publicLocation: next.location,
+        publicHeading: next.heading,
+        publicTime: next.time,
+        publicDevice: next.device,
+        publicSize: next.size,
+        updatedAt: args.now,
+      })
+      .where(and(isNull(c.deletedAt), eq(c.id, id), eq(c.storageState, 'cloudPublic')))
+      .run();
+    narrowed += 1;
+  }
+  return narrowed;
 }

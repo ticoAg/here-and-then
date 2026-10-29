@@ -30,7 +30,8 @@
     "keptTitle": "the title",
     "keptDays": "the text of day {{days}}",
     "keptJoin": " and ",
-    "daySeparator": ", "
+    "daySeparator": ", ",
+    "regenerateFailed": "Not regenerated: {{reason}} The travelogue is unchanged."
   },
   "meta": {
     "route": "{{from}} → {{to}}",
@@ -99,7 +100,11 @@
     "dayPhotosOne": "{n} photo",
     "dayNotes": "{n} notes",
     "dayNotesOne": "{n} note",
-    "dayEmpty": "Nothing here yet"
+    "dayEmpty": "Nothing here yet",
+    "unpublished": "{n} new photos are not public yet",
+    "unpublishedOne": "{n} new photo is not public yet",
+    "publishNow": "Make public",
+    "dismiss": "Dismiss"
   },
   "publishPage": {
     "close": "Close",
@@ -118,8 +123,8 @@
     "zoneOne": "{{n}} photo is in a privacy zone: not public and not on the route",
     "alreadyPublic": "{{n}} photos are public already",
     "alreadyPublicOne": "{{n}} photo is public already",
-    "noPosition": "{{n}} photos have no location: public, but not on the map",
-    "noPositionOne": "{{n}} photo has no location: public, but not on the map",
+    "noPosition": "{{n}} photos have no location: they will not appear in the public travelogue",
+    "noPositionOne": "{{n}} photo has no location: it will not appear in the public travelogue",
     "otherAccount": "{{n}} photos belong to another account on this phone and stay as they are",
     "otherAccountOne": "{{n}} photo belongs to another account on this phone and stays as it is",
     "routeNote": "The route only shows the places you passed, never your track",
@@ -130,7 +135,22 @@
     "savePrivate": "Save to Cloud (private) only",
     "done": "Travelogue is public",
     "doneWithPhotos": "Travelogue is public · {{photos}}",
-    "donePrivate": "Travelogue saved to the Cloud (private)"
+    "donePrivate": "Travelogue saved to the Cloud (private)",
+    "doneStricter": "{{n}} photos that were public already now use your stricter settings",
+    "doneStricterOne": "{{n}} photo that was public already now uses your stricter settings",
+    "stricter": "{{n}} photos that are public already will use these stricter settings (never looser ones)",
+    "stricterOne": "{{n}} photo that is public already will use these stricter settings (never looser ones)",
+    "mentionTitle": "Your own text names places inside privacy zones",
+    "mentionJoin": ", ",
+    "mentionHint": "These places are left off the route, but we never rewrite what you wrote. Edit it before publishing if you do not want them shown.",
+    "mention": {
+      "title": "The title: {{names}}",
+      "dayTitle": "The title of day {{day}}: {{names}}",
+      "paragraph": "Text on day {{day}}: {{names}}",
+      "heading": "A heading on day {{day}}: {{names}}",
+      "caption": "A photo caption on day {{day}}: {{names}}",
+      "quote": "A quoted note on day {{day}}: {{names}}"
+    }
   },
   "s3": {
     "intro": "Tests the TipTap editor (an Expo DOM component) on a phone: Chinese, Japanese and English input methods, the soft keyboard covering the caret, inserting the custom blocks, a 5000-character document, and the save round trip between the app and the WebView (target: at most 200 ms). A person judges the result.",
@@ -181,5 +201,25 @@
       "blocks": "Insert every kind of block, tap one and move or remove it with ↑ ↓ ×; type in a photo caption and in a note.",
       "long": "With 5000 characters added, scroll and type, then measure the round trip three times and note the median and p95."
     }
+  },
+  "generateFailed": "Could not make the draft: {{reason}}",
+  "updatedElsewhere": "This travelogue was updated on another device. The editor now shows that version.",
+  "limit": {
+    "size": "The travelogue is too big (over {{max}} KB). Remove some content.",
+    "blocks": "There are too many paragraphs and cards (at most {{perDay}} per day and {{total}} in total).",
+    "text": "There is too much text (at most {{max}} characters in total, and each paragraph, caption and title has a limit too).",
+    "photos": "It uses too many photos (at most {{max}}).",
+    "days": "It has too many days (at most {{max}}).",
+    "other": "The content is outside what a travelogue can hold."
+  },
+  "save": {
+    "failed": "Not saved: {{reason}} Your last changes stay in the editor and are saved once this is fixed.",
+    "error": "Not saved because of an error. Your last changes stay in the editor and will be tried again.",
+    "unsavedTitle": "Changes not saved",
+    "unsavedLeave": "Your last changes could not be saved. If you leave now, they are lost.",
+    "unsavedPublish": "Your last changes could not be saved, so they are not part of what gets published.",
+    "keepEditing": "Keep editing",
+    "discard": "Discard and leave",
+    "continue": "Continue"
   }
 }

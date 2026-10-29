@@ -55,21 +55,25 @@ function heroHeight(width: number, photo: { width: number; height: number }) {
  * photographer published.
  */
 export function PublicPhotoScreen({ id }: { id: string }) {
-  const { state, reload, update } = useContentResource<PublicPhotoDetailDto>(
+  const { state, reload, update, touch, refresh } = useContentResource<PublicPhotoDetailDto>(
     id ? publicPhotoPath(id) : null,
   );
   if (!id) return <StateScreen state={{ status: 'notFound' }} gone="photoGone" onRetry={reload} />;
   if (state.status !== 'ready')
     return <StateScreen state={state} gone="photoGone" onRetry={reload} />;
-  return <Detail detail={state.data} update={update} />;
+  return <Detail detail={state.data} update={update} touch={touch} refresh={refresh} />;
 }
 
 function Detail({
   detail,
   update,
+  touch,
+  refresh,
 }: {
   detail: PublicPhotoDetailDto;
   update: (change: (d: PublicPhotoDetailDto) => PublicPhotoDetailDto) => void;
+  touch: () => void;
+  refresh: () => void;
 }) {
   const { t } = useTranslation('publicPhoto');
   const labels = useLabels();
@@ -87,6 +91,8 @@ function Detail({
   const follow = useFollow({
     userId: who.id,
     following: viewer?.following ?? null,
+    touch,
+    refresh,
     onChange: (following) =>
       update((d) => ({ ...d, viewer: { following, isSelf: d.viewer?.isSelf ?? false } })),
   });

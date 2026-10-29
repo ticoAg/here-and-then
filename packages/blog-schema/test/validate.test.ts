@@ -3,7 +3,9 @@ import {
   BLOG_LIMITS,
   blogDoc,
   daySection,
+  docLimitOf,
   paragraph,
+  photo,
   photoGrid,
   validateDoc,
   type BlogDoc,
@@ -257,5 +259,28 @@ describe('validateDoc: rejects', () => {
 
   it('a photo grid inside the limits is fine', () => {
     ok(blogDoc([daySection(1, '', [photoGrid(Array.from({ length: 9 }, (_, i) => `p${i}`))])]));
+  });
+});
+
+describe('docLimitOf', () => {
+  const limit = (doc: unknown) => {
+    const r = validateDoc(doc);
+    return r.ok ? null : docLimitOf(r.error);
+  };
+
+  it('names the limit that a too big document hit', () => {
+    const many = (n: number) => Array.from({ length: n }, () => paragraph('x'));
+    expect(limit(blogDoc([daySection(1, '', many(BLOG_LIMITS.maxBlocksPerDay + 1))]))).toBe(
+      'blocks',
+    );
+    expect(limit(blogDoc([daySection(1, 'x'.repeat(BLOG_LIMITS.maxDayTitle + 1))]))).toBe('text');
+    expect(
+      limit(blogDoc([daySection(1, '', [paragraph('x'.repeat(BLOG_LIMITS.maxTextLength + 1))])])),
+    ).toBe('text');
+    const days = Array.from({ length: BLOG_LIMITS.maxDays + 1 }, (_, i) => daySection(i + 1, ''));
+    expect(limit(blogDoc(days))).toBe('days');
+    const photos = Array.from({ length: BLOG_LIMITS.maxCitedPhotos + 1 }, (_, i) => photo(`p${i}`));
+    expect(limit(blogDoc([daySection(1, '', photos)]))).toBe('photos');
+    expect(limit(blogDoc([daySection(1, '', [photo('bad id')])]))).toBe('other');
   });
 });

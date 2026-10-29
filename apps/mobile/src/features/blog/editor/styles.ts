@@ -24,6 +24,11 @@ button { cursor: pointer; }
 .banner span { flex: 1; font-size: 13px; line-height: 1.5; color: ${colors.inkSoft}; }
 .banner button { height: 32px; padding: 0 10px; border-radius: ${radii.chip}px; border: 1px solid ${colors.border}; background: ${colors.card}; font-size: 12px; flex-shrink: 0; }
 .banner button:disabled { opacity: 0.5; }
+.banner.problem { background: ${colors.errorBg}; }
+.banner.problem span { color: ${colors.error}; }
+.banner.warn { background: ${colors.warnBg}; }
+.banner.warn span { color: ${colors.warn}; }
+.page.busy .cover button, .page.busy .head, .page.busy .blog-doc, .page.busy .bar { pointer-events: none; opacity: 0.55; }
 
 .cover { position: relative; height: 210px; border-radius: ${radii.card}px; overflow: hidden; background: #B9CFD9; flex-shrink: 0; }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
