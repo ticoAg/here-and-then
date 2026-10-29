@@ -144,6 +144,8 @@ async function handleFailure(job: ReplicaJob, error: unknown): Promise<Outcome> 
     // The photo is not a Cloud photo on the server (any more): its own state is being fixed.
     if (error.code === 'not_cloud') return 'skipped';
   }
+  // The Worker's fallback upload answers 409 when the row is no longer a live Cloud row: same case.
+  if (error instanceof UploadStatusError && error.status === 409) return 'skipped';
   const failure = classify(error);
   // Without a connection nothing is the photo's fault: do not count it.
   if (failure.network && !(await network.getNetworkState()).connected) return 'offline';
