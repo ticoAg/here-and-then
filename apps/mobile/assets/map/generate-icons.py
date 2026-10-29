@@ -8,6 +8,9 @@ MapLibre. Drawn at 4x and downsampled for smooth edges.
 - unknown-ring@2x.png dashed circle for photos without a known heading.
 - cluster-N@2x.png    dark capsule with a photo-circle on the left; N = number of digits the
                       count needs. The count itself is drawn by a text layer.
+- public-square@2x.png    rounded square with a white border and a thin dark outline: the public
+                          photo marker before (or without) its thumbnail (prototype 11).
+- public-cluster-N@2x.png the same capsule as cluster-N with a rounded square instead of a circle.
 """
 
 import math
@@ -78,7 +81,37 @@ def cluster(digits):
     save(img, f"cluster-{digits}@2x.png")
 
 
+def public_square():
+    size = 30  # logical px; the marker view in PhotoMap.tsx has the same measurements
+    img = canvas(size * 2, size * 2)
+    d = ImageDraw.Draw(img)
+    full = size * 2 * SS
+    d.rounded_rectangle([0, 0, full - 1, full - 1], radius=16 * SS, fill=(*INK, 255))
+    d.rounded_rectangle([2 * SS, 2 * SS, full - 2 * SS - 1, full - 2 * SS - 1], radius=14 * SS, fill=(255, 255, 255, 255))
+    d.rounded_rectangle([6 * SS, 6 * SS, full - 6 * SS - 1, full - 6 * SS - 1], radius=10 * SS, fill=(*TONE, 255))
+    save(img, "public-square@2x.png")
+
+
+def public_cluster(digits):
+    w = 2 * (42 + 8 * digits)
+    h = 60
+    img = canvas(w, h)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([0, 0, w * SS - 1, h * SS - 1], radius=h * SS / 2, fill=(*INK, 255))
+    x0, y0, x1, y1 = 8, 8, 52, 52  # the swatch at 2x
+    d.rounded_rectangle(
+        [x0 * SS, y0 * SS, x1 * SS, y1 * SS],
+        radius=12 * SS,
+        fill=(*TONE, 255),
+        outline=(255, 255, 255, 255),
+        width=3 * SS,
+    )
+    save(img, f"public-cluster-{digits}@2x.png")
+
+
 fan()
 unknown_ring()
+public_square()
 for n in range(1, 5):
     cluster(n)
+    public_cluster(n)

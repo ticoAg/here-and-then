@@ -9,11 +9,19 @@ import {
   type GeoJSONSourceRef,
   type MapRef,
 } from '@maplibre/maplibre-react-native';
+import { Image as RemoteImage } from 'expo-image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { thumbnailUri } from '../thumbnails';
-import type { MapBounds, MapEventMarker, MapPhoto, MapRouteSegment, PhotoMapProps } from './types';
+import type {
+  MapBounds,
+  MapEventMarker,
+  MapPhoto,
+  MapPublicPhoto,
+  MapRouteSegment,
+  PhotoMapProps,
+} from './types';
 
 // Public OpenFreeMap instance (OpenStreetMap data): free, no key, no availability promise.
 // Fallback is a PMTiles style on R2; only this URL changes (docs/tech-stack.md, section 3.4).
@@ -23,6 +31,11 @@ const DEFAULT_CAMERA = { center: { lat: 35.68, lng: 139.76 }, zoom: 4 };
 /** Photos in view that get a real thumbnail. Everything else is a dot. */
 const MAX_THUMBNAILS = 80;
 const THUMB_SIZE = 30;
+/** Public photos in view that get a real thumbnail; the others stay grey squares. */
+const MAX_PUBLIC_THUMBNAILS = 60;
+/** Logical size of the public marker: 1 px dark outline, 2 px white border, 28 px picture. */
+const PUBLIC_SIZE = 30;
+const PUBLIC_SELECTED_SIZE = 38;
 const THUMB_REQUEST_PX = 96;
 const SETTLE_MS = 150;
 const MIN_SPAN_DEG = 0.004;
@@ -35,12 +48,17 @@ const ICONS = {
   'cluster-2': require('../../../assets/map/cluster-2.png'),
   'cluster-3': require('../../../assets/map/cluster-3.png'),
   'cluster-4': require('../../../assets/map/cluster-4.png'),
+  'public-square': require('../../../assets/map/public-square.png'),
+  'public-cluster-1': require('../../../assets/map/public-cluster-1.png'),
+  'public-cluster-2': require('../../../assets/map/public-cluster-2.png'),
+  'public-cluster-3': require('../../../assets/map/public-cluster-3.png'),
+  'public-cluster-4': require('../../../assets/map/public-cluster-4.png'),
 };
 
 const UNCLUSTERED: ['!', ['has', 'point_count']] = ['!', ['has', 'point_count']];
 
 function toFeatureCollection(
-  photos: readonly MapPhoto[],
+  photos: readonly (MapPhoto | MapPublicPhoto)[],
 ): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return {
     type: 'FeatureCollection',
@@ -91,6 +109,9 @@ const toBounds = ([west, south, east, north]: [number, number, number, number]):
  *   rotating with the map; a dashed ring for photos with an unknown heading;
  * - dense areas are clustered natively into numbered capsules.
  *
+ * Public photos (`publicPhotos`, prototype 11) follow the same rules with square thumbnails that
+ * load from a URL, drawn under the user's own photos.
+ *
  * Thumbnails are React views (`Marker`) because MapLibre cannot clip an image to a circle. Only
  * the few photos in view get one, found by querying the rendered dots after the view settles;
  * the 20k-point benchmark data stays on native layers. MapLibre is an implementation detail:
@@ -100,6 +121,9 @@ const toBounds = ([west, south, east, north]: [number, number, number, number]):
 export function PhotoMap({
   photos,
   onSelectPhoto,
+  publicPhotos,
+  selectedPublicId = null,
+  onSelectPublicPhoto,
   initialViewport = DEFAULT_CAMERA,
   cameraTarget,
   onViewportChange,
@@ -112,10 +136,21 @@ export function PhotoMap({
   const data = useMemo(() => toFeatureCollection(photos), [photos]);
   const routeData = useMemo(() => (route ? routeToFeatureCollection(route) : null), [route]);
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
+  const publicData = useMemo(
+    () => (publicPhotos ? toFeatureCollection(publicPhotos) : null),
+    [publicPhotos],
+  );
+  const publicById = useMemo(
+    () => new Map((publicPhotos ?? []).map((p) => [p.id, p])),
+    [publicPhotos],
+  );
+  const selectedPublic = selectedPublicId ? publicById.get(selectedPublicId) : undefined;
   const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
   const source = useRef<GeoJSONSourceRef>(null);
+  const publicSource = useRef<GeoJSONSourceRef>(null);
   const [visible, setVisible] = useState<readonly MapPhoto[]>([]);
+  const [visiblePublicIds, setVisiblePublicIds] = useState<readonly string[]>([]);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
 
@@ -150,18 +185,47 @@ export function PhotoMap({
     }
   }, [byId]);
 
+  /** The same for the public squares: the first `MAX_PUBLIC_THUMBNAILS` drawn unclustered. */
+  const refreshVisiblePublic = useCallback(async () => {
+    if (!publicData) {
+      setVisiblePublicIds((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    try {
+      const features = await map.current?.queryRenderedFeatures({ layers: ['public-squares'] });
+      if (!features || !mounted.current) return;
+      const seen = new Set<string>();
+      const next: string[] = [];
+      for (const f of features) {
+        const id = f.properties?.id;
+        if (typeof id !== 'string' || seen.has(id) || !publicById.has(id)) continue;
+        seen.add(id);
+        next.push(id);
+        if (next.length >= MAX_PUBLIC_THUMBNAILS) break;
+      }
+      setVisiblePublicIds((prev) =>
+        prev.length === next.length && prev.every((id, i) => id === next[i]) ? prev : next,
+      );
+    } catch {
+      // The map may be gone or not ready; the squares stay.
+    }
+  }, [publicData, publicById]);
+
   const scheduleRefresh = useCallback(
     (delay = SETTLE_MS) => {
       if (settleTimer.current) clearTimeout(settleTimer.current);
-      settleTimer.current = setTimeout(() => void refreshVisible(), delay);
+      settleTimer.current = setTimeout(() => {
+        void refreshVisible();
+        void refreshVisiblePublic();
+      }, delay);
     },
-    [refreshVisible],
+    [refreshVisible, refreshVisiblePublic],
   );
 
   // New or changed photos: the source needs a moment to re-tile before they can be queried.
   useEffect(() => {
     scheduleRefresh(500);
-  }, [data, scheduleRefresh]);
+  }, [data, publicData, scheduleRefresh]);
 
   const [loaded, setLoaded] = useState(false);
   const lastTarget = useRef<string | number | null>(null);
@@ -243,6 +307,94 @@ export function PhotoMap({
                 ],
                 'line-width': ['match', ['get', 'tone'], 'active', 4, 'muted', 2.5, 3],
               }}
+            />
+          </GeoJSONSource>
+        ) : null}
+        {publicData ? (
+          // The public layer: square thumbnails, under the user's own photos.
+          <GeoJSONSource
+            id="public-photos"
+            ref={publicSource}
+            data={publicData}
+            cluster
+            clusterRadius={50}
+            clusterMaxZoom={14}
+            onPress={async (e) => {
+              const feature = e.nativeEvent.features[0];
+              if (!feature) return;
+              const props = feature.properties ?? {};
+              if (props.cluster_id != null) {
+                const zoom = await publicSource.current?.getClusterExpansionZoom(
+                  props.cluster_id as number,
+                );
+                const [lng, lat] = (feature.geometry as GeoJSON.Point).coordinates;
+                if (zoom != null && lng != null && lat != null) {
+                  camera.current?.flyTo({ center: [lng, lat], zoom, duration: 400 });
+                }
+              } else if (typeof props.id === 'string') {
+                onSelectPublicPhoto?.(props.id);
+              }
+            }}
+          >
+            <Layer
+              id="public-heading"
+              type="symbol"
+              filter={['all', UNCLUSTERED, ['==', ['get', 'hasHeading'], 1]]}
+              layout={{
+                'icon-image': 'fan',
+                'icon-rotate': ['get', 'heading'],
+                'icon-rotation-alignment': 'map',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
+              }}
+            />
+            <Layer
+              id="public-heading-unknown"
+              type="symbol"
+              filter={['all', UNCLUSTERED, ['==', ['get', 'hasHeading'], 0]]}
+              layout={{
+                'icon-image': 'unknown-ring',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
+              }}
+            />
+            <Layer
+              id="public-squares"
+              type="symbol"
+              filter={UNCLUSTERED}
+              layout={{
+                'icon-image': 'public-square',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
+              }}
+            />
+            <Layer
+              id="public-clusters"
+              type="symbol"
+              filter={['has', 'point_count']}
+              layout={{
+                // Same capsules as the user's photos, with a square swatch.
+                'icon-image': [
+                  'match',
+                  ['length', ['to-string', ['get', 'point_count_abbreviated']]],
+                  1,
+                  'public-cluster-1',
+                  2,
+                  'public-cluster-2',
+                  3,
+                  'public-cluster-3',
+                  'public-cluster-4',
+                ],
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
+                'text-field': ['get', 'point_count_abbreviated'],
+                'text-font': ['Noto Sans Regular'],
+                'text-size': 13,
+                'text-offset': [0.85, 0],
+                'text-allow-overlap': true,
+                'text-ignore-placement': true,
+              }}
+              paint={{ 'text-color': '#FFFFFF' }}
             />
           </GeoJSONSource>
         ) : null}
@@ -343,6 +495,30 @@ export function PhotoMap({
             <MarkerThumb photo={photo} />
           </Marker>
         ))}
+        {visiblePublicIds.map((id) => {
+          const photo = publicById.get(id);
+          // The highlighted one is drawn separately, above the rest.
+          return photo && id !== selectedPublicId ? (
+            <Marker
+              key={`public-${id}`}
+              id={`public-thumb-${id}`}
+              lngLat={[photo.lng, photo.lat]}
+              onPress={() => onSelectPublicPhoto?.(id)}
+            >
+              <PublicThumb uri={photo.thumbUrl} />
+            </Marker>
+          ) : null;
+        })}
+        {selectedPublic ? (
+          <Marker
+            key="public-selected"
+            id="public-thumb-selected"
+            lngLat={[selectedPublic.lng, selectedPublic.lat]}
+            onPress={() => onSelectPublicPhoto?.(selectedPublic.id)}
+          >
+            <PublicThumb uri={selectedPublic.thumbUrl} selected />
+          </Marker>
+        ) : null}
         {eventMarkers?.map((m) => (
           <Marker
             key={m.id}
@@ -375,6 +551,24 @@ function EventDot({ marker }: { marker: MapEventMarker }) {
       ]}
     >
       <Text style={styles.eventDotText}>{marker.number}</Text>
+    </View>
+  );
+}
+
+/** A public photo: a square with a thin dark outline, a white border and the remote thumbnail. */
+function PublicThumb({ uri, selected = false }: { uri: string; selected?: boolean }) {
+  return (
+    <View style={[styles.publicOuter, selected && styles.publicOuterSelected]}>
+      <View style={[styles.publicInner, selected && styles.publicInnerSelected]}>
+        <RemoteImage
+          source={{ uri }}
+          recyclingKey={uri}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={100}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
     </View>
   );
 }
@@ -412,6 +606,30 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   thumbImage: { width: '100%', height: '100%' },
+  publicOuter: {
+    width: PUBLIC_SIZE,
+    height: PUBLIC_SIZE,
+    borderRadius: 8,
+    padding: 1,
+    backgroundColor: '#131714',
+    elevation: 3,
+  },
+  publicInner: {
+    flex: 1,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    backgroundColor: '#D8D3C8',
+    overflow: 'hidden',
+  },
+  publicOuterSelected: {
+    width: PUBLIC_SELECTED_SIZE,
+    height: PUBLIC_SELECTED_SIZE,
+    borderRadius: 11,
+    padding: 2,
+    backgroundColor: '#EA580C',
+  },
+  publicInnerSelected: { borderRadius: 9 },
   eventDot: {
     width: EVENT_DOT,
     height: EVENT_DOT,
