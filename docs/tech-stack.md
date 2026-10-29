@@ -500,9 +500,9 @@ M4 分地基阶段和功能阶段。地基阶段（本节）定下共享契约�
 | `GET /public/blogs/:id` | 可选 | → `PublicBlogDto`（公开版本的 `doc`、文档用到的 `PublicPhotoDto[]`、`viewer`） | #30 |
 | `GET /public/blogs/:id/comments?limit=&cursor=` | 可选 | → `PublicCommentsResponse` | #30 |
 | `GET /public/places/:provider/:providerId?range=&slot=&lat=&lng=&name=&limit=&cursor=` | 可选 | `parsePlaceRef`、`parsePublicPlaceQuery` → `PublicPlaceDto`（地点、数量、照片、朝向分布、经过的路线、附近地点、收藏数） | #29，`public/places.ts` |
-| `GET /public/users/:id?limit=&cursor=` | 可选 | → `PublicUserDto` | #32，`public/users.ts` |
-| `GET /public/photos/:id` | 无 | → `PublicPhotoDetailDto` | #32，`public/photo-detail.ts` |
-| `GET /public/photos/:id/same-spot?limit=&cursor=` | 无 | → `PublicSameSpotResponse` | #32 |
+| `GET /public/users/:id?limit=&cursor=` | 可选 | → `PublicUserDto`（`limit` 默认 60、最多 200，只分页照片） | #32，`public/users.ts` |
+| `GET /public/photos/:id` | 可选 | → `PublicPhotoDetailDto`（照片不公开答 404；`viewer` 在带 `Authorization: Bearer` 时才有） | #32，`public/photo-detail.ts` |
+| `GET /public/photos/:id/same-spot?limit=&cursor=` | 无 | → `PublicSameSpotResponse`（`limit` 默认 60、最多 200） | #32，`public/photo-detail.ts` |
 | `POST /social/favorites`、`GET /social/favorites` | 必须 | `FavoriteBody`（`favorited` 为目标状态，重复发送不变）→ `FavoriteResponse`；`FavoritesResponse` | #30，`apps/api/src/social/routes.ts` |
 | `POST /social/follows`、`GET /social/follows` | 必须 | `FollowBody` → `FollowResponse`；`FollowsResponse` | #30 |
 | `POST /social/comments`、`DELETE /social/comments/:id` | 必须 | `CommentBody` → `PublicCommentDto`；评论作者和游记主人可以删 | #30 |
@@ -534,6 +534,14 @@ M4 分地基阶段和功能阶段。地基阶段（本节）定下共享契约�
 `features/public-content/` 是读 M4 接口的共用客户端：`getContent(path, { signal, auth })`（`auth: 'optional'` 时已登录就带会话）、`postContent`、`deleteContent`，失败抛 `ContentApiError`（`kind`：`notConfigured`、`offline`、`timeout`、`aborted`、`notFound`、`unauthorized`、`server`、`badResponse`，加 `status`）；图片地址用 `features/explore` 的 `publicImageUrl`。
 
 **各功能改哪些文件。** 共享文件（上面各项）已经建好；每个功能只改自己的：#28：`apps/mobile/src/features/blog/`、`app/blog/**`、`app/(tabs)/me/s3.tsx`（另在 `SourcesScreen` 加 S3 入口、在 `TripDetailScreen` 接上「生成游记」）、`apps/api/src/cloud/sync.ts`（游记的推送和拉取，及 `src/blogs/` 里重算 `pub_*`、`blog_stops`、`places` 的代码）、i18n 命名空间 `blog`；#29：`public/places.ts`、`features/place/`、命名空间 `place`；#30：`public/blogs.ts`、`social/routes.ts`、`features/public-blog/`、地图公开层的路线和游记标签（`features/explore`）、`NewTripScreen` 读 `plannedRequestId`、命名空间 `publicBlog`；#31：`apps/web/src/**`；#32：`public/users.ts`、`public/photo-detail.ts`、`features/public-photo/`、命名空间 `publicPhoto`。新的 i18n 命名空间只需新增三个文件（见第 7.1 节），不用改共享列表。
+
+**公开照片详情、拍摄者主页与同机位对比（#32）。** 三个端点都从提供时的公开值生成：`visibility.ts` 的 `publicFieldsOf`（存下的列加作者当前的隐私区域），`pub_*` 列只找候选，所以精确坐标、被隐藏的朝向和设备、用户修正前的 GPS 都不会出现在响应里（测试逐项核对）。代码在 `public/photo-detail-dto.ts`（列、`toPublicPhoto`、按拍摄日倒序的游标）、`photo-detail-places.ts`（实地地点、按 `Accept-Language` 选名称）、`same-spot-query.ts`、`user-blogs.ts`（拍摄者的公开游记和「哪些游记用了这张照片」）、`user-profile.ts`。
+
+- *`GET /public/photos/:id`*：不公开、已删除、在隐私区域内、没有副本，都答同一个 404（`{"error":"not_found"}`），没有任何细节。实地地点是离照片最近、不超过 150 m 的 `places` 里的 `osm` 地点（`isOnSitePhoto`：位置精确、来自原图 GPS、有拍摄时间；没有名称的缓存行不算）。`sameSpot.comparable` 是 `canCompareSameSpot` 作用在公开值上，`count` 是匹配数。`blogs` 只在照片拥有者自己的公开游记里找（先用文本匹配缩小候选，再用解析后的文档确认）。契约增加了两个可选字段：`viewer`（`following`、`isSelf`，未登录为 `null`）和 `photographerPhotoCount`。
+- *`GET /public/users/:id`*：不存在的 id 答 404；存在但没有公开内容（或全部撤回）答一个有效的空主页（计数为 0），不是 404，因为原型有对应的空状态，而它只显示昵称。只选 `id` 和 `name`，从不返回邮箱。照片最新在前（拍摄日，再按 id；没有日期的在最后），游标是 `encodePageCursor(日序号, id)`；`blogs` 只在第一页（没有 `cursor`）有，最多 20 篇，其后的页答 `[]`（更多用 `GET /public/blogs?authorId=`）；计数里的照片数和游记数是 `pub_visible` 预过滤的数，扣掉本页提供时检查丢掉的行。契约增加了可选字段 `onSitePhotoIds`（本页哪些照片是实地照片，格子上的「实地」标签）。游记摘要（封面、站、照片数、摘要、收藏数、评论数）和 #30 的列表用同一份契约，由本功能自己按「校验文档 → `toPublicDoc`（只含作者当前公开的照片和隐私区域）→ 读摘要」生成；封面不再公开时用文档里第一张公开的照片。
+- *`GET /public/photos/:id/same-spot`*：在 `sameSpotBox` 内用 `pub_*`（可见、位置精确、有朝向）取至多 1000 个候选，重新生成公开值后用 `isSameSpot`（50 m、±20°）筛选，排除基准照片自己，最新在前；其他拍摄者的照片和作者自己别的时候拍的都算。基准照片位置约 500 m 或朝向被隐藏时 `photos` 为空、`total` 为 0。响应没有按季节或时段筛选的参数：时段需要分钟（决定 11，仅日期的照片没有时段），而季节和时段都只依赖公开值，所以筛选在手机上对整份匹配列表做（`public-photo.ts` 的 `sameSpotView`、`matchesSameSpotFilter`；匹配最多 200 张一页、App 读 4 页）。
+- *App*（`features/public-photo/`）：23 沿用原型的版式和文案；原型里的照片标题没有数据，实地照片用地点名，否则用「{拍摄者} 的照片」；设备只有厂商、型号和焦距（没有光圈、快门、ISO，也没有等效焦距）；位置小地图用 `PhotoMap`，不可拖动，精确位置是点加朝向扇形，约 500 m 是一个圆（实线，地图组件没有虚线）加「约 500 m」标签；原型的「在公开地图中查看」没有做（地图页不接受位置参数）；**照片不能收藏**（`FAVORITE_KINDS` 只有地点和游记），所以 23 没有收藏按钮，只有分享。照片没有 Web 页面，分享的是一句话加 App 自己的链接（`expo-linking` 的 `createURL`，装了 App 的人点开进入这张照片），不是网页地址。24 的头像是昵称首字加固定色，原型的简介和城市没有数据，不显示；关注用 `POST /social/follows`，乐观更新，未登录先 `requestSignIn('account')`（登录成功后意图是关注，所以直接设为已关注）；游记只显示第一页的 20 篇。25 的筛选默认是「同一季节 + 全部时段」（与原型一致；基准照片没有公开日期时，没有季节可比，不显示季节选项），「没有任何匹配」与「筛选后为空」是两种空状态，后者给出重置。
+- *纯函数*（`@hereandthen/core` 的 `public-photo.ts`）：`publicTimePrecision`、`publicSeason`、`publicSlot`、`sameSpotUnavailableReason`、`sameSpotInfo`、`matchesSameSpotFilter`、`sameSpotView`、`DEFAULT_SAME_SPOT_FILTER`、`shortPublicDate`、`avatarInitial`、`avatarToneIndex`。
 
 ## 8. 依赖准入标准
 
