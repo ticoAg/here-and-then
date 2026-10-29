@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 
 import type { AuthVariables } from './auth/session';
+import { cloud } from './cloud/routes';
 import { poi, type PoiBindings } from './poi/routes';
 
 export type { AuthUser, AuthVariables } from './auth/session';
@@ -45,5 +46,9 @@ app.get('/health', (c) => c.json({ status: 'ok', environment: c.env.ENVIRONMENT 
 
 // POI proxy for the app (Photon behind a KV cache and a rate limit): docs/tech-stack.md 3.4.
 app.route('/poi', poi);
+
+// Cloud sync and photo replicas (docs/tech-stack.md 7.3). Every route needs a signed-in user,
+// except the token-signed fallback upload.
+app.route('/cloud', cloud);
 
 export default app;
