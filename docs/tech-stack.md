@@ -396,6 +396,8 @@ M3 分地基阶段和功能阶段。地基阶段（本节）定下共享契约�
 
 **地基阶段留给功能阶段的事。** 邀请码的创建界面（M3 用手工 SQL）；副本上传和删除的具体接口（预签名 URL 的请求形状）；`syncPushedAt` 的推进时机和重试策略；Better Auth 邮件模板；公开图片的 `Cache-Control`。这些由所属功能决定，需要改共享契约时先改本文。
 
+**照片权限与批量设置（#25）。** 12 照片权限在 `app/permissions/index.tsx`，13 批量设置在 `app/permissions/batch.tsx`，代码在 `apps/mobile/src/features/permissions/`。存储状态只通过 `change-storage.ts` 的 `applyStorage`（一个事务里 `changeStorage`，隐私区域取自 `listPrivacyZonesQuery`，副本画质取自设置 `cloudReplicaQuality`）改变；批量页只会设为仅本地或 Cloud 私人，Cloud 公开是 `putSelection(ids)` 后 `routes.publish({ requestId })`，由公开确认页应用，这里不写。设为仅本地前用 `countReplicasToDelete` 判断，大于 0 才弹「删除 N 个云端副本」；设为 Cloud 私人前先 `requestSignIn('cloudStorage')`，打开「新照片自动同步到 Cloud」前先 `requestSignIn('autoSync')`，被取消就保持关闭。完成提示由计划的 `summary` 按类别拼成（`@hereandthen/core` 的 `summaryParts` 决定哪些类别出现，`summary-text.ts` 用 `tCount` 键拼句）。批量页的选择是照片 id 的 `Set`（`@hereandthen/core` 的 `batch-selection.ts`：`toggleId`、`setIds`、`toggleAll` 等，全选只做一次 `new Set(ids)`，不为每张照片建对象）；列表复用 `groupTimeline` 按日分组，再用 `buildBatchItems` 拍平成组头加每行 4 张，交给 FlashList；隐私区域照片集合由 `idsInPrivacyZones` 在内存里一次算出。读取用 `@hereandthen/db` 的 `batchPhotosQuery`（在图库列表的列上加 `storageState`、`replicaState`）和 `photoIdsByStorageQuery`（`permission-photos.ts`，只读）。预选来自 `requestId`：用 `peekSelection` 读取、离开时 `dropSelection`，这样页面被重建也不丢；只预选一张时（照片详情）列表会滚到它。入口：图库右上角的图标进 `/permissions`、「选择」进不预选的批量页；照片详情的「存储与可见」显示存储状态和 Cloud 副本状态（待上传 / 已上传 / 正在删除 / 上传失败及最近的错误），按钮「修改存储与可见范围」用 `putSelection([id])` 打开批量页；失败的副本没有「重试」按钮：`planStorageChange` 对已在目标状态的照片不写入，重新排队要由同步引擎自己的重试策略完成。没有服务器配置（`appConfig.features.cloud` 为假）时 Cloud 同步、公开默认值和批量页的 Cloud 按钮置灰并说明，总览和隐私区域照常可用，隐私区域不要账号。文案命名空间 `permissions`（en、zh-Hans、ja）。
+
 ## 8. 依赖准入标准
 
 新增依赖必须满足以下全部条件，并在本文第 3 节登记。不满足时，要写明理由和退出方案。

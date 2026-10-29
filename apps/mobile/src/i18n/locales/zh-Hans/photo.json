@@ -89,7 +89,17 @@
   "visibility": {
     "title": "存储与可见",
     "storage": "存储位置",
-    "later": "云端存储与共享将在后续版本提供，目前所有照片都只在本机索引。"
+    "replica": "Cloud 副本",
+    "replicaState": {
+      "none": "无",
+      "pendingUpload": "等待上传",
+      "uploaded": "已上传",
+      "pendingDelete": "正在删除",
+      "failed": "上传失败"
+    },
+    "replicaError": "最近的错误：{{error}}",
+    "change": "修改存储与可见范围",
+    "permissions": "照片权限"
   },
   "membership": {
     "title": "所属主题与地点",

@@ -1,0 +1,25 @@
+import { summaryParts, type StorageState, type TransitionSummary } from '@hereandthen/core';
+import type { TFunction } from 'i18next';
+
+import { tCount } from '@/i18n/count';
+
+/**
+ * The message after a batch change, for example "已将 12 张设为 Cloud 私人：上传 6 张，取消公开 2
+ * 张". The categories come from the plan's summary (`summaryParts`); empty ones are left out and
+ * a change with nothing to name is just the first part. `t` is `useTranslation('permissions').t`.
+ */
+export function batchToastText(
+  t: TFunction,
+  target: Exclude<StorageState, 'cloudPublic'>,
+  summary: TransitionSummary,
+): string {
+  const head = tCount(t, `batchScreen.toast.${target}`, summary.total);
+  const parts = summaryParts(target, summary).map((p) =>
+    tCount(t, `batchScreen.toast.part.${p.kind}`, p.n),
+  );
+  if (parts.length === 0) return head;
+  return t('batchScreen.toast.withParts', {
+    head,
+    parts: parts.join(t('batchScreen.toast.separator')),
+  });
+}
