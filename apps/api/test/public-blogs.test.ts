@@ -365,26 +365,25 @@ describe('GET /public/blogs/:id', () => {
 
   it('looks up at most PUBLIC_BLOG_PHOTOS_MAX distinct photos for one blog', async () => {
     const u = await createTestUser(env);
-    await addPhoto(env, u.userId, 'first');
+    await addPhoto(env, u.userId, 'cover');
     await addPhoto(env, u.userId, 'late');
-    // The cited ids repeat, and 'late' is the 301st distinct one (the cover comes first).
-    const filler = Array.from({ length: PUBLIC_BLOG_PHOTOS_MAX }, (_, i) => `x${i}`);
-    const big = oneDay(
-      photo('first'),
-      ...filler.map((id) => photo(id)),
-      photo('late'),
-      photo('first'),
-    );
-    await addBlog(env, u.userId, 'big', big, { coverPhotoId: 'first' });
+    // `validateDoc` already limits a document to PUBLIC_BLOG_PHOTOS_MAX distinct cited photos,
+    // but the cover need not be one of them: here the document cites exactly that many (the ids
+    // repeat), 'late' is the last of them, and the cover comes first, so 'late' is the 301st.
+    const filler = Array.from({ length: PUBLIC_BLOG_PHOTOS_MAX - 1 }, (_, i) => `x${i}`);
+    const big = oneDay(...filler.map((id) => photo(id)), photo('x0'), photo('late'));
+    await addBlog(env, u.userId, 'big', big, { coverPhotoId: 'cover' });
 
     const { json } = await get('/public/blogs/big');
     const body = json<PublicBlogDto>();
-    expect(body.photos.map((p) => p.id)).toEqual(['first']);
-    expect(body.blog.photoCount).toBe(1);
+    // `photos` lists the document's photos; the cover is served through `coverPhotoId`.
+    expect(body.photos.map((p) => p.id)).toEqual([]);
+    expect(body.blog.coverPhotoId).toBe('cover');
     // Lifting `late` into the first 300 shows it: the cap, not the photo, kept it out.
-    await addBlog(env, u.userId, 'under', oneDay(photo('first'), photo('late')));
+    await addBlog(env, u.userId, 'under', oneDay(photo('late')), { coverPhotoId: 'cover' });
     const under = (await get('/public/blogs/under')).json<PublicBlogDto>();
-    expect(under.photos.map((p) => p.id)).toEqual(['first', 'late']);
+    expect(under.photos.map((p) => p.id)).toEqual(['late']);
+    expect(under.blog.coverPhotoId).toBe('cover');
   });
 
   it('cuts a blog list to BLOGS_PAGE_MAX_LIMIT blogs whatever limit is asked', async () => {
