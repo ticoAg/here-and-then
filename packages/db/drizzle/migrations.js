@@ -7,6 +7,7 @@ import m0002 from './0002_m2_journey.sql';
 import m0003 from './0003_m2_pois_fts.sql';
 import m0004 from './0004_m3_cloud.sql';
 import m0005 from './0005_m4_blogs.sql';
+import m0006 from './0006_m5_received_photos.sql';
 
   export default {
     journal,
@@ -16,7 +17,8 @@ m0001,
 m0002,
 m0003,
 m0004,
-m0005
+m0005,
+m0006
     }
   }
   

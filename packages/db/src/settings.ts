@@ -29,6 +29,13 @@ export type AppSettings = {
   /** The publish confirmation starts with device and camera information hidden. */
   publicHideDevice: boolean;
 
+  // P2P share (M5). Local only.
+  /**
+   * The name a P2P receiver sees when the user is not signed in (decision 3 of 7.5); null =
+   * use the device model. Edited in 我的.
+   */
+  p2pNickname: string | null;
+
   // Sync bookkeeping, owned by the sync engine. The cursors belong to the account in
   // `syncOwnerId`; when another account signs in the engine resets them.
   /** The account the cursors below were made for. */
@@ -48,6 +55,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cloudReplicaQuality: 'original',
   publicDefaultLocation: 'exact',
   publicHideDevice: true,
+  p2pNickname: null,
   syncOwnerId: null,
   syncPullCursor: null,
   syncPushedAt: 0,
@@ -71,6 +79,7 @@ const VALID: { [K in keyof AppSettings]: (v: unknown) => boolean } = {
   cloudReplicaQuality: oneOf(REPLICA_QUALITIES),
   publicDefaultLocation: oneOf(PUBLIC_LOCATIONS),
   publicHideDevice: isBoolean,
+  p2pNickname: isNullableString,
   syncOwnerId: isNullableString,
   syncPullCursor: isNullableString,
   syncPushedAt: isNonNegativeNumber,
