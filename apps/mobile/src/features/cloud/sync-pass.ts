@@ -61,6 +61,8 @@ export function ensureSyncOwner(ownerId: string) {
 export async function runSyncPass(options: PassOptions): Promise<PassResult> {
   const { ownerId, now } = options;
   const result: PassResult = { pushed: 0, pulledPhotos: 0, pulledZones: 0, unpublished: 0 };
+  // Before anything is claimed or cursors are reset: the account may have signed out meanwhile.
+  if (options.isCancelled()) return result;
   ensureSyncOwner(ownerId);
   const startedAt = now();
   db.transaction((tx) => {
@@ -72,6 +74,12 @@ export async function runSyncPass(options: PassOptions): Promise<PassResult> {
     await pullChanges(options, result);
   }
   return result;
+}
+
+/** `enforcePrivacyZones` over all current zones; returns how many photos went private. */
+function enforceActiveZones(tx: Parameters<typeof listPrivacyZonesQuery>[0], at: number): number {
+  const active = listPrivacyZonesQuery(tx).all().map(toPrivacyZone);
+  return enforcePrivacyZones(tx, active, at);
 }
 
 // ---- push -----------------------------------------------------------------------------------
@@ -106,8 +114,9 @@ async function pushChanges(options: PassOptions, startedAt: number): Promise<num
       r.reason === 'stale' && r.server ? [r.server] : [],
     );
     if (newer.length > 0) {
+      // A zone adopted from the server may cover public photos: they go private at once.
       db.transaction((tx) => {
-        applyRemoteZones(tx, ownerId, newer);
+        if (applyRemoteZones(tx, ownerId, newer) > 0) enforceActiveZones(tx, options.now());
       });
     }
     for (const zone of zones) {
@@ -188,10 +197,7 @@ async function pullChanges(options: PassOptions, result: PassResult) {
       result.pulledPhotos += applyRemotePhotos(tx, ownerId, response.photos).length;
       const zones = applyRemoteZones(tx, ownerId, response.privacyZones);
       result.pulledZones += zones;
-      if (zones > 0) {
-        const active = listPrivacyZonesQuery(tx).all().map(toPrivacyZone);
-        result.unpublished += enforcePrivacyZones(tx, active, now());
-      }
+      if (zones > 0) result.unpublished += enforceActiveZones(tx, now());
     });
     updateSetting('syncPullCursor', response.cursor);
     if (!response.hasMore) return;

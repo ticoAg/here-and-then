@@ -35,6 +35,7 @@ import { MonoText } from '@/ui/MonoText';
 import { colors, radii, spacing, text } from '@/ui/theme';
 
 import { PRIVACY_ZONE_KINDS, ZONE_KIND_ICONS, type PrivacyZoneKind } from './zone-kinds';
+import { tellMadePrivate } from './made-private';
 import { removeZone, saveZone } from './zone-actions';
 
 const MAP_HEIGHT = 300;
@@ -180,13 +181,8 @@ export function ZoneEditorScreen({ zoneId }: { zoneId: string | null }) {
     setFailed(false);
     try {
       const { madePrivate } = saveZone({ id: zoneId, input: { ...validation.zone, kind } });
-      if (madePrivate > 0) {
-        Alert.alert(t('enforced.title'), tCount(t, 'enforced.message', madePrivate), [
-          { text: t('enforced.ok'), onPress: () => router.back() },
-        ]);
-      } else {
-        router.back();
-      }
+      // Names the change; signed out, it also says the public map keeps them until sign-in.
+      tellMadePrivate(madePrivate, 'zone', () => router.back());
     } catch {
       setFailed(true);
       setSaving(false);

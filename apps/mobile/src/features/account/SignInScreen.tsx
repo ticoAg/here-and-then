@@ -75,14 +75,17 @@ export function SignInScreen({ reason }: { reason: SignInReason }) {
 
   const busyRef = useRef(false);
   const done = useRef(false);
+  /** The screen was left (cancelled): the pending `requestSignIn` has been answered `false`. */
+  const left = useRef(false);
 
   // The sign-in request is open until the screen is left; any exit but success answers `false`.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
       if (!done.current) finishSignInRequest(false);
-    },
-    [],
-  );
+    };
+  }, []);
 
   useEffect(() => {
     if (step !== 'code') return;
@@ -144,6 +147,10 @@ export function SignInScreen({ reason }: { reason: SignInReason }) {
           console.warn('Could not claim the local rows for the account', e);
         }
         setSession(session);
+        // Cancelled while the code was being checked: the caller was told `false` and stopped.
+        // The account stays signed in (the code was valid), but there is no screen to close, and
+        // going back now would pop whatever is on top.
+        if (left.current) return;
         done.current = true;
         finishSignInRequest(true);
         leave();

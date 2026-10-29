@@ -166,6 +166,17 @@ export function countReplicasToDelete(
   return photos.filter((p) => p.storageState !== 'localOnly' && p.replicaState !== 'none').length;
 }
 
+/**
+ * Photos the server knows about: Cloud private / public, or with a replica on its way or in the
+ * cloud (`replica_state` other than `none`). Changing them while signed out would never reach the
+ * server, so the app asks for sign-in first.
+ */
+export function countWithServerState(
+  photos: readonly Pick<TransitionPhoto, 'storageState' | 'replicaState'>[],
+): number {
+  return photos.filter((p) => p.storageState !== 'localOnly' || p.replicaState !== 'none').length;
+}
+
 /** The ids of public photos that lie inside a zone: the ones a new or changed zone takes off the map. */
 export function publicPhotosInZones(
   photos: readonly TransitionPhoto[],

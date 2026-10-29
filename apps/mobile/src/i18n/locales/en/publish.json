@@ -17,7 +17,9 @@
     "alreadyPublic": "{{n}} photos are already public and keep their settings",
     "alreadyPublicOne": "{{n}} photo is already public and keeps its settings",
     "noPosition": "{{n}} photos have no location and will not appear on the public map",
-    "noPositionOne": "{{n}} photo has no location and will not appear on the public map"
+    "noPositionOne": "{{n}} photo has no location and will not appear on the public map",
+    "otherAccount": "{{n}} photos belong to another account on this phone and are left out",
+    "otherAccountOne": "{{n}} photo belongs to another account on this phone and is left out"
   },
   "option": {
     "location": "Location",
@@ -52,6 +54,8 @@
     "partlyUploadedOne": "Published {{n}} photo, {{m}} uploaded",
     "skipped": "{{n}} skipped in privacy zones",
     "skippedOne": "{{n}} skipped in a privacy zone",
-    "join": "; "
+    "join": "; ",
+    "otherAccount": "{{n}} left unchanged: they belong to another account",
+    "otherAccountOne": "{{n}} left unchanged: it belongs to another account"
   }
 }

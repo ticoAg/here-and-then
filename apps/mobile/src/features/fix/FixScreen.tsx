@@ -13,6 +13,7 @@ import { tCount } from '@/i18n/count';
 import { deviceName, formatCaptureDate } from '@/features/photo/format';
 import { useThumbnail } from '@/features/gallery/thumbnails';
 import { i18n } from '@/i18n';
+import { enforceZones, tellMadePrivate } from '@/features/privacy-zones/made-private';
 import type { PhotoRef } from '@/platform/media-index';
 import type { MapCamera } from '@/platform/photo-map';
 import { PrimaryButton } from '@/ui/Buttons';
@@ -123,7 +124,7 @@ export function FixScreen({ ids }: { ids: string[] }) {
     if (nameChanged) patch.placeName = placeName.trim() || null;
     const now = Date.now();
     try {
-      db.transaction((tx) => {
+      const madePrivate = db.transaction((tx) => {
         applyCorrection(tx, { ids: photos.map((p) => p.id), patch, now });
         // The group gets the position and the place name, never the heading: a heading belongs
         // to one shot, a place to the outing.
@@ -137,8 +138,10 @@ export function FixScreen({ ids }: { ids: string[] }) {
             },
           });
         }
+        // A photo moved into a privacy zone must not stay on the public map.
+        return placed ? enforceZones(tx, now) : 0;
       });
-      router.back();
+      tellMadePrivate(madePrivate, 'moved', () => router.back());
     } catch {
       setFailed(true);
     }
@@ -151,10 +154,13 @@ export function FixScreen({ ids }: { ids: string[] }) {
         text: t('clear.confirm'),
         style: 'destructive',
         onPress: () => {
-          db.transaction((tx) =>
-            clearCorrection(tx, { ids: photos.map((p) => p.id), now: Date.now() }),
-          );
-          router.back();
+          // Clearing the correction brings back the original position, which may be in a zone.
+          const now = Date.now();
+          const madePrivate = db.transaction((tx) => {
+            clearCorrection(tx, { ids: photos.map((p) => p.id), now });
+            return enforceZones(tx, now);
+          });
+          tellMadePrivate(madePrivate, 'moved', () => router.back());
         },
       },
     ]);

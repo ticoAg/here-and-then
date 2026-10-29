@@ -110,39 +110,49 @@ async function cycle(run: Run) {
   }
 }
 
+/** The engine was stopped, or the signed-in account is no longer the one this run belongs to. */
+function isCancelled(run: Run): boolean {
+  return run.stopped || getAccount().user?.userId !== run.ownerId;
+}
+
 async function oneCycle(run: Run, pull: boolean) {
-  const isCancelled = () => run.stopped;
+  const cancelled = () => isCancelled(run);
   const now = Date.now;
   try {
     const state = await network.getNetworkState();
+    if (cancelled()) return;
     setCloudStatus({ offline: !state.connected });
     if (!state.connected) {
       refreshCounts(run);
       return; // the connection coming back is a trigger of its own
     }
-    await runSyncPass({ ownerId: run.ownerId, now, pull, isCancelled });
+    await runSyncPass({ ownerId: run.ownerId, now, pull, isCancelled: cancelled });
+    if (cancelled()) return;
     run.failures = 0;
     setCloudStatus({ lastSyncAt: now(), lastError: null });
     refreshCounts(run);
 
     const queue = await runUploadQueue(run.ownerId, {
       now,
-      isCancelled,
+      isCancelled: cancelled,
       between: async () => {
+        // Nothing is claimed or pushed for an account that signed out during the upload.
+        if (cancelled()) return;
         refreshCounts(run);
         // Edits made during a long upload go out now, not after the whole queue.
         if (run.dirty) {
           run.dirty = false;
-          await runSyncPass({ ownerId: run.ownerId, now, pull: false, isCancelled });
+          await runSyncPass({ ownerId: run.ownerId, now, pull: false, isCancelled: cancelled });
         }
       },
     });
+    if (cancelled()) return;
     refreshCounts(run);
     if (queue.blocked === 'unauthorized') endSession(run);
     else if (queue.retryInMs !== null)
       later(run, queue.retryInMs + 500, () => requestCloudSync('retry'));
   } catch (error) {
-    if (run.stopped) return;
+    if (cancelled()) return;
     run.failures += 1;
     setCloudStatus({ lastError: describeError(error) });
     refreshCounts(run);
@@ -189,11 +199,21 @@ export function startCloudEngine(ownerId: string): () => void {
   const appState = AppState.addEventListener('change', (state) => {
     if (state === 'active') requestCloudSync('foreground');
   });
-  let lastNetwork = '';
+  // The state the engine last saw, seeded from the device so that the first change after launch
+  // (e.g. coming back online) is a change too. An event that arrives before the seed is read
+  // counts as one.
+  let lastNetwork: string | null = null;
+  const networkKey = (state: { connected: boolean; wifi: boolean }) =>
+    `${state.connected}/${state.wifi}`;
   const networkSub = network.subscribe((state) => {
-    const key = `${state.connected}/${state.wifi}`;
-    if (key !== lastNetwork && lastNetwork !== '' && state.connected) requestCloudSync('network');
+    const key = networkKey(state);
+    const changed = key !== lastNetwork;
     lastNetwork = key;
+    // Waiting for a connection or for Wi-Fi ends here: the cycle looks at the network again.
+    if (changed && state.connected) requestCloudSync('network');
+  });
+  void network.getNetworkState().then((state) => {
+    if (lastNetwork === null && !run.stopped) lastNetwork = networkKey(state);
   });
   const settingsSub = useSettings.subscribe((now, before) => {
     // Turning "仅在 Wi-Fi 下上传" off releases waiting uploads; the quality applies to new ones.

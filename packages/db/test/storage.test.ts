@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   applyStorageChange,
+  changeOwnStorage,
   changeStorage,
   claimUnowned,
   enforcePrivacyZones,
@@ -17,6 +18,7 @@ import {
   PUBLIC_SIZES,
   PUBLIC_TIMES,
   REPLICA_QUALITIES,
+  splitByOwner,
   storageSummaryQuery,
   STORAGE_STATES as DB_STORAGE_STATES,
   REPLICA_STATES as DB_REPLICA_STATES,
@@ -306,6 +308,58 @@ describe('enforcePrivacyZones', () => {
     expect(read(db, 'out')).toMatchObject({ storage_state: 'cloudPublic', updated_at: 0 });
     expect(read(db, 'nowhere')).toMatchObject({ storage_state: 'cloudPublic' });
     expect(enforcePrivacyZones(exec, [], 2000)).toBe(0);
+  });
+});
+
+describe('changing only the photos of the signed-in account', () => {
+  const setOwner = (db: DatabaseSync, id: string, owner: string) =>
+    db.prepare('UPDATE photo_records SET owner_id = ? WHERE id = ?').run(owner, id);
+
+  it('splits ids into own (no owner or this account) and foreign (another account)', () => {
+    const { db, exec } = setup();
+    seed(db, 'free', 'localOnly');
+    seed(db, 'mine', 'localOnly');
+    seed(db, 'theirs', 'localOnly');
+    seed(db, 'gone', 'localOnly', 'none', tokyo, { deletedAt: 5 });
+    setOwner(db, 'mine', 'me');
+    setOwner(db, 'theirs', 'other');
+    expect(splitByOwner(exec, ['free', 'mine', 'theirs', 'gone', 'unknown'], 'me')).toEqual({
+      own: ['free', 'mine'],
+      foreign: ['theirs'],
+    });
+    // Signed out: only photos nobody owns.
+    expect(splitByOwner(exec, ['free', 'mine', 'theirs'], null)).toEqual({
+      own: ['free'],
+      foreign: ['mine', 'theirs'],
+    });
+  });
+
+  it('plans and writes only the own photos, and counts the foreign ones', () => {
+    const { db, exec } = setup();
+    seed(db, 'free', 'localOnly');
+    seed(db, 'mine', 'localOnly');
+    seed(db, 'theirs', 'localOnly');
+    setOwner(db, 'mine', 'me');
+    setOwner(db, 'theirs', 'other');
+    const { plan, foreign } = changeOwnStorage(exec, {
+      ids: ['free', 'mine', 'theirs'],
+      target: 'cloudPrivate',
+      zones: [],
+      now: 500,
+      ownerId: 'me',
+    });
+    expect(foreign).toBe(1);
+    expect(plan.summary).toMatchObject({ total: 2, upload: 2 });
+    expect(read(db, 'free')).toMatchObject({
+      storage_state: 'cloudPrivate',
+      replica_state: 'pendingUpload',
+    });
+    expect(read(db, 'mine')).toMatchObject({ storage_state: 'cloudPrivate' });
+    expect(read(db, 'theirs')).toMatchObject({
+      storage_state: 'localOnly',
+      replica_state: 'none',
+      updated_at: 0,
+    });
   });
 });
 

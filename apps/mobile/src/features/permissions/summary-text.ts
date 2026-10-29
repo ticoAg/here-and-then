@@ -12,6 +12,19 @@ export function batchToastText(
   t: TFunction,
   target: Exclude<StorageState, 'cloudPublic'>,
   summary: TransitionSummary,
+  otherAccount = 0,
+): string {
+  const note = otherAccount > 0 ? tCount(t, 'batchScreen.toast.otherAccount', otherAccount) : null;
+  // Nothing was planned (every photo belongs to another account): the note is the whole message.
+  if (summary.total === 0 && note) return note;
+  const text = changedText(t, target, summary);
+  return note ? t('batchScreen.toast.withNote', { text, note }) : text;
+}
+
+function changedText(
+  t: TFunction,
+  target: Exclude<StorageState, 'cloudPublic'>,
+  summary: TransitionSummary,
 ): string {
   const head = tCount(t, `batchScreen.toast.${target}`, summary.total);
   const parts = summaryParts(target, summary).map((p) =>

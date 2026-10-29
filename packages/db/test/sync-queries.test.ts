@@ -13,7 +13,6 @@ import {
   recordReplicaFailure,
   replicaCountsQuery,
   replicaJobsQuery,
-  REPLICA_MAX_ATTEMPTS,
   retryFailedReplicas,
   settleReplicaDeletes,
   toSyncPhotoRow,
@@ -331,6 +330,22 @@ describe('the replica upload queue', () => {
     expect(replicaJobsQuery(exec, { ownerId: ME, limit: 1 }).all()).toHaveLength(1);
   });
 
+  it('continues after a position, so a scan over skipped photos does not start over', () => {
+    const { db, exec } = setup();
+    seed(db, 'a', { replica: 'pendingUpload', updatedAt: 100 });
+    seed(db, 'b', { replica: 'pendingUpload', updatedAt: 100 });
+    seed(db, 'c', { replica: 'pendingUpload', updatedAt: 200 });
+    seed(db, 'd', { replica: 'pendingUpload', updatedAt: 300 });
+    const ids = (after?: { updatedAt: number; id: string }) =>
+      replicaJobsQuery(exec, { ownerId: ME, limit: 2, after })
+        .all()
+        .map((j) => j.id);
+    expect(ids()).toEqual(['a', 'b']);
+    expect(ids({ updatedAt: 100, id: 'a' })).toEqual(['b', 'c']);
+    expect(ids({ updatedAt: 100, id: 'b' })).toEqual(['c', 'd']);
+    expect(ids({ updatedAt: 300, id: 'd' })).toEqual([]);
+  });
+
   it('marks a photo uploaded only while it still wants the replica', () => {
     const { db, exec } = setup();
     seed(db, 'a', { replica: 'pendingUpload', attempts: 2 });
@@ -348,25 +363,23 @@ describe('the replica upload queue', () => {
     expect(read(db, 'moved').replica_state).toBe('pendingDelete');
   });
 
-  it('counts failures, keeps the photo queued until the cap, then fails it', () => {
+  it('counts transient failures but keeps the photo queued', () => {
     const { db, exec } = setup();
     seed(db, 'a', { replica: 'pendingUpload' });
-    for (let i = 1; i < REPLICA_MAX_ATTEMPTS; i++) {
+    for (let i = 1; i <= 8; i++) {
       expect(recordReplicaFailure(exec, { id: 'a', error: `net ${i}`, kind: 'transient' })).toEqual(
-        {
-          attempts: i,
-          state: 'pendingUpload',
-        },
+        { attempts: i, state: 'pendingUpload' },
       );
     }
-    expect(read(db, 'a')).toMatchObject({ replica_state: 'pendingUpload', replica_error: `net 4` });
-    expect(recordReplicaFailure(exec, { id: 'a', error: 'net', kind: 'transient' })?.state).toBe(
+    expect(read(db, 'a')).toMatchObject({
+      replica_state: 'pendingUpload',
+      replica_error: 'net 8',
+      replica_attempts: 8,
+    });
+    // A refusal of the server gives up at once.
+    expect(recordReplicaFailure(exec, { id: 'a', error: 'http413', kind: 'rejected' })?.state).toBe(
       'failed',
     );
-    expect(read(db, 'a')).toMatchObject({
-      replica_state: 'failed',
-      replica_attempts: REPLICA_MAX_ATTEMPTS,
-    });
     // No longer waiting: nothing to record.
     expect(recordReplicaFailure(exec, { id: 'a', error: 'x', kind: 'transient' })).toBeNull();
   });

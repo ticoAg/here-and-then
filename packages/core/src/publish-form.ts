@@ -109,7 +109,9 @@ export function previewPublish(args: {
   return {
     selected: summary.total,
     publishable: summary.publish + summary.uploadAndPublish,
-    uploads: summary.uploadAndPublish,
+    // Photos the write queues for upload: the planner's `upload` and `uploadAndPublish` (only the
+    // latter happens for a public target), so the page agrees with `applyStorageChange`.
+    uploads: summary.upload + summary.uploadAndPublish,
     skipped: summary.skippedPrivacyZone,
     skippedZoneNames: args.zones.filter((z) => named.has(z)).map((z) => z.name),
     alreadyPublic: summary.unchanged,

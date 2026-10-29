@@ -41,12 +41,19 @@
     "title": "Public photos made private",
     "message": "{{n}} public photos are inside this zone and are now Cloud private. Their Cloud copies are kept, but they no longer appear on the public map.",
     "messageOne": "{{n}} public photo is inside this zone and is now Cloud private. Its Cloud copy is kept, but it no longer appears on the public map.",
-    "ok": "OK"
+    "ok": "OK",
+    "signedOut": "You are not signed in, so they were made private on this phone only. They stay on the public map until you sign in.",
+    "signIn": "Sign in"
   },
   "delete": {
     "button": "Delete privacy zone",
     "title": "Delete this privacy zone?",
     "message": "Photos in the zone are no longer protected by it. Nothing is published automatically; every photo keeps its current state.",
     "confirm": "Delete"
+  },
+  "moved": {
+    "title": "Public photos made private",
+    "message": "{{n}} public photos now lie inside a privacy zone and were made Cloud private. Their Cloud copies are kept, but they no longer appear on the public map.",
+    "messageOne": "{{n}} public photo now lies inside a privacy zone and was made Cloud private. Its Cloud copy is kept, but it no longer appears on the public map."
   }
 }
