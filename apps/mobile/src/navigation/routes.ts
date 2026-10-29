@@ -1,4 +1,9 @@
-import { parsePlaceRef, type PlaceProvider } from '@hereandthen/core';
+import {
+  decodeQrParams,
+  parsePlaceRef,
+  type PlaceProvider,
+  type QrDecodeResult,
+} from '@hereandthen/core';
 import type { Bbox } from '@hereandthen/db';
 import type { Href } from 'expo-router';
 
@@ -39,6 +44,14 @@ import type { Href } from 'expo-router';
  * | `/public/photo/[id]`     | app/public/photo/[id]/index.tsx | public photo (#32) | `id`: the public photo id (23)  |
  * | `/public/photo/[id]/same-spot` | app/public/photo/[id]/same-spot.tsx | public photo (#32) | `id`: the base photo (25) |
  * | `/public/user/[id]`      | app/public/user/[id].tsx  | public photo (#32)   | `id`: the photographer's user id (24) |
+ * | `/share/new`             | app/share/new.tsx         | share (#33)          | `scope?`, `bbox?`, `from?`, `to?`, `requestId?` (10 创建共享) |
+ * | `/share/session`         | app/share/session.tsx     | share (#33)          | none (the live sender session, held in a store) |
+ * | `/share/join`            | app/share/join.tsx        | share (#33)          | `tab?`, or the QR link's own params `v s k m h p i w` |
+ * | `/share/receive`         | app/share/receive.tsx     | share (#33)          | `sessionId?` (receiver progress)    |
+ * | `/share/received`        | app/share/received/index.tsx | share (#33)       | none (收到的共享, one row per share) |
+ * | `/share/received/[id]`   | app/share/received/[id].tsx | share (#33)        | `id`: the share's session id        |
+ * | `/share/received/photo/[id]` | app/share/received/photo/[id].tsx | share (#33) | `id`: received_photos.id            |
+ * | `/me/s6`                 | app/(tabs)/me/s6.tsx      | share (#7)           | none (P2P hotspot transfer test tool) |
  *
  * The gallery's filter params come from the "view deleted" link on a source card in 我的:
  * - `sourceId`: `sources.id`. Only photos of this source.
@@ -84,6 +97,25 @@ import type { Href } from 'expo-router';
  *   开始旅程 (`/trips/new`). The places are not put in the URL: `putPlannedPlaces(places)` of
  *   `planned-places-handoff.ts` returns a `requestId`, passed as `plannedRequestId`
  *   (`routes.newTrip({ plannedRequestId })`); the form reads it with `peekPlannedPlaces`.
+ *
+ * M5 params (P2P sharing, docs/tech-stack.md 7.5). Photo lists never go into the URL:
+ * - `/share/new` is screen 10 in its create state. `scope` is `area` (default), `time` or
+ *   `manual`; `bbox` (`south,west,north,east`) presets the map area, `from` / `to` (UTC ms) the
+ *   time range, and `requestId` is a `putSelection(ids)` key holding the photos a manual share
+ *   starts with. Entries: the map's "共享这片区域" and its box tool (`area` + `bbox`), a photo's
+ *   "加入共享" and the gallery selection (`manual` + `requestId`), the timeline (`time`). Read
+ *   with `parseShareNewParams`, open with `routes.shareNew(...)`.
+ * - `/share/session` is the live sender session (QR, code, waiting, progress, 结束会话). The
+ *   session is held by the share feature's store, not by the URL; leaving the screen ends it.
+ * - `/share/join` scans a QR or takes the 8-digit code; `tab` is `scan` (default) or `code`. The
+ *   phone's camera app opens a QR link (`hereandthen://share/join?v=1&s=...`) on the same
+ *   route, so the QR's own params arrive here too: `parseShareJoinParams` returns them decoded.
+ * - `/share/receive` is the receiver's progress; `sessionId` is the joined session, if known.
+ * - `/share/received` lists the shares kept in the app (收到的共享); `/share/received/[id]`
+ *   shows one share (`id` is the P2P session id) and `/share/received/photo/[id]` one photo
+ *   (`id` is `received_photos.id`). Received photos are not in `photo_records`: they have no
+ *   `/photo/[id]` page.
+ * - `/me/s6` is the S6 tool (two phones, 100 photos, hotspot transfer).
  */
 
 const STATUSES = ['available', 'cloudOnly', 'missing', 'noAccess'] as const;
@@ -322,6 +354,84 @@ export function parsePublicUserParams(raw: RawParams): { id: string } {
   return { id: first(raw.id) ?? '' };
 }
 
+/** What a P2P share is made from; `area`, `time` and `manual` match `P2pScope` of @hereandthen/core. */
+export const SHARE_SCOPES = ['area', 'time', 'manual'] as const;
+export type ShareScope = (typeof SHARE_SCOPES)[number];
+
+export type ShareNewParams = {
+  scope?: ShareScope;
+  /** `area`: the box to share. */
+  bbox?: Bbox;
+  /** `time`: UTC milliseconds, both ends included. */
+  from?: number;
+  to?: number;
+  /** `manual`: the key `putSelection` returned for the photo ids. */
+  requestId?: string;
+};
+
+/**
+ * The params of `/share/new`. `scope` falls back to what the other params imply (a `bbox` means
+ * `area`, `from` / `to` mean `time`, a `requestId` means `manual`) and finally to `area`.
+ */
+export function parseShareNewParams(raw: RawParams): {
+  scope: ShareScope;
+  bbox: Bbox | null;
+  from: number | null;
+  to: number | null;
+  requestId: string;
+} {
+  const bbox = parseHeadingBbox(raw);
+  const num = (v: string | string[] | undefined) => {
+    const n = Number(first(v));
+    return first(v) && Number.isFinite(n) ? n : null;
+  };
+  const from = num(raw.from);
+  const to = num(raw.to);
+  const requestId = first(raw.requestId) ?? '';
+  const named = SHARE_SCOPES.find((s) => s === first(raw.scope));
+  const implied: ShareScope = bbox
+    ? 'area'
+    : from !== null || to !== null
+      ? 'time'
+      : requestId
+        ? 'manual'
+        : 'area';
+  return { scope: named ?? implied, bbox, from, to, requestId };
+}
+
+export type ShareJoinTab = 'scan' | 'code';
+
+/**
+ * The params of `/share/join`: the tab to open, and, when the screen was opened by a QR link,
+ * the decoded link (`link` is null otherwise; `link.ok` false says the link was damaged or too new).
+ */
+export function parseShareJoinParams(raw: RawParams): {
+  tab: ShareJoinTab;
+  link: QrDecodeResult | null;
+} {
+  const link = ['v', 's', 'k', 'm', 'h', 'p', 'i', 'w'].some((k) => first(raw[k]) !== undefined)
+    ? decodeQrParams(
+        Object.fromEntries(['v', 's', 'k', 'm', 'h', 'p', 'i', 'w'].map((k) => [k, first(raw[k])])),
+      )
+    : null;
+  return { tab: first(raw.tab) === 'code' ? 'code' : 'scan', link };
+}
+
+/** The params of `/share/receive`. */
+export function parseShareReceiveParams(raw: RawParams): { sessionId: string } {
+  return { sessionId: first(raw.sessionId) ?? '' };
+}
+
+/** The share (session id) of `/share/received/[id]`. */
+export function parseReceivedShareParams(raw: RawParams): { sessionId: string } {
+  return { sessionId: first(raw.id) ?? '' };
+}
+
+/** The `received_photos.id` of `/share/received/photo/[id]`. */
+export function parseReceivedPhotoParams(raw: RawParams): { id: string } {
+  return { id: first(raw.id) ?? '' };
+}
+
 const optional = (params: Record<string, string | number | undefined>) =>
   Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
 
@@ -428,8 +538,46 @@ export const routes = {
     pathname: '/public/photo/[id]/same-spot',
     params: { id: photoId },
   }),
+  /** 10 创建共享. Pass the scope with its data; a manual share carries its photos in `requestId`. */
+  shareNew: (params: ShareNewParams = {}): Href => ({
+    pathname: '/share/new',
+    params: optional({
+      scope: params.scope,
+      bbox: params.bbox
+        ? `${params.bbox.south},${params.bbox.west},${params.bbox.north},${params.bbox.east}`
+        : undefined,
+      from: params.from,
+      to: params.to,
+      requestId: params.requestId,
+    }),
+  }),
+  /** The live sender session (QR, code, progress). */
+  shareSession: '/share/session' as Href,
+  /** Scan a QR or enter the code. */
+  shareJoin: (tab?: ShareJoinTab): Href => ({
+    pathname: '/share/join',
+    params: optional({ tab }),
+  }),
+  /** The receiver's progress. */
+  shareReceive: (sessionId?: string): Href => ({
+    pathname: '/share/receive',
+    params: optional({ sessionId }),
+  }),
+  /** 收到的共享. */
+  sharesReceived: '/share/received' as Href,
+  /** One received share, by its session id. */
+  receivedShare: (sessionId: string): Href => ({
+    pathname: '/share/received/[id]',
+    params: { id: sessionId },
+  }),
+  /** One received photo, by `received_photos.id`. */
+  receivedPhoto: (id: string): Href => ({
+    pathname: '/share/received/photo/[id]',
+    params: { id },
+  }),
   benchmarkS3: '/me/s3' as Href,
   benchmarkS4: '/me/s4' as Href,
   benchmarkS5: '/me/s5' as Href,
+  benchmarkS6: '/me/s6' as Href,
   benchmarkS7: '/me/s7' as Href,
 } as const;
