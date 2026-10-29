@@ -1,5 +1,6 @@
 export * from './account';
 export * from './audio-level';
+export * from './batch-selection';
 export * from './check-in';
 export * from './calendar';
 export * from './cluster';

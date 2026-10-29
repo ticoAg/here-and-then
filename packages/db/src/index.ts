@@ -2,6 +2,7 @@ export * from './corrections';
 export * from './effective';
 export * from './ingest';
 export * from './notes';
+export * from './permission-photos';
 export * from './pois';
 export * from './privacy-zones';
 export * from './queries';
