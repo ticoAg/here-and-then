@@ -83,7 +83,9 @@ export async function blogsShowingPhoto(
       ),
     )
     .orderBy(desc(blogs.pubPublishedAt), desc(blogs.id))
-    .limit(PAGE_DEFAULT_LIMIT * 2)
+    // The text search finds the blogs that cite the photo; a few more than shown in case one
+    // turns out invalid. Each candidate is built from its document, so the read stays small.
+    .limit(limit + 5)
     .all();
   const candidates = found.map((r) => ({ ...r.blog, authorName: r.authorName }));
   const built = await buildBlogs(db, candidates);
