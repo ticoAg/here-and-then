@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  avatarInitial,
+  avatarToneIndex,
+  shortPublicDate,
   DEFAULT_SAME_SPOT_FILTER,
   matchesSameSpotFilter,
   publicSeason,
@@ -183,5 +186,29 @@ describe('sameSpotView', () => {
   it('keeps the order of the server', () => {
     const view = sameSpotView(base, [match, winter], RESET_SAME_SPOT_FILTER);
     expect(view.kind === 'results' && view.photos.map((p) => p.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('small text helpers', () => {
+  it('shortens a day of this year only', () => {
+    expect(shortPublicDate('2026-10-03', 2026)).toBe('10-03');
+    expect(shortPublicDate('2025-10-03', 2026)).toBe('2025-10-03');
+    expect(shortPublicDate('soon', 2026)).toBe('soon');
+  });
+
+  it('takes the first character of a name for the avatar', () => {
+    expect(avatarInitial('林行')).toBe('林');
+    expect(avatarInitial('  kite ')).toBe('K');
+    expect(avatarInitial('😀 party')).toBe('😀');
+    expect(avatarInitial('   ')).toBe('?');
+  });
+
+  it('picks the same tone for the same id, inside the range', () => {
+    expect(avatarToneIndex('abc', 5)).toBe(avatarToneIndex('abc', 5));
+    for (const id of ['a', 'b', 'c', 'user-1', 'user-2']) {
+      expect(avatarToneIndex(id, 5)).toBeGreaterThanOrEqual(0);
+      expect(avatarToneIndex(id, 5)).toBeLessThan(5);
+    }
+    expect(avatarToneIndex('x', 0)).toBe(0);
   });
 });

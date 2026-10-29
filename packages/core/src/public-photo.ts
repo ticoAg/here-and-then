@@ -156,3 +156,29 @@ export function sameSpotView(
   const photos = matches.filter((p) => matchesSameSpotFilter(base, p, filter));
   return photos.length === 0 ? { kind: 'filtered' } : { kind: 'results', photos };
 }
+
+// ---- small text helpers ----------------------------------------------------------------------
+
+/**
+ * A shared local day for a tile: `MM-DD` in the year `nowYear`, `YYYY-MM-DD` otherwise (so a photo
+ * from last October is not mistaken for this one). Anything that is not a `YYYY-MM-DD` day comes
+ * back unchanged.
+ */
+export function shortPublicDate(date: string, nowYear: number): string {
+  const m = DATE_PATTERN.exec(date);
+  if (!m) return date;
+  return Number(m[1]) === nowYear ? `${m[2]}-${m[3]}` : date;
+}
+
+/** The letter of an avatar: the first character (code point) of the name, upper-cased; `?` for a blank name. */
+export function avatarInitial(name: string): string {
+  const first = Array.from(name.trim())[0];
+  return first ? first.toUpperCase() : '?';
+}
+
+/** A stable index below `size` for an id, to pick an avatar colour. */
+export function avatarToneIndex(id: string, size: number): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return size > 0 ? h % size : 0;
+}
