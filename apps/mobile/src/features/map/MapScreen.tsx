@@ -2,8 +2,10 @@ import BottomSheet, { BottomSheetModalProvider, BottomSheetView } from '@gorhom/
 import type { BottomSheetModal } from '@gorhom/bottom-sheet';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
+  DEFAULT_PUBLIC_MAP_FILTERS,
   boxAround,
   photoMatchesQuery,
+  publicFiltersActive,
   summarizeInBox,
   type ViewportSummary,
 } from '@hereandthen/core';
@@ -11,11 +13,20 @@ import type { HeadingFilter } from '@hereandthen/db';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import {
+  ExplorePanel,
+  PlaceResults,
+  publicImageUrl,
+  publicMapAvailable,
+  useExplore,
+  usePlaceSearch,
+  type PlaceHit,
+} from '@/features/explore';
 import { TravelModeBar } from '@/features/trips/TravelModeBar';
 import { useActiveTrip } from '@/features/trips/active-trip';
 import { routes } from '@/navigation/routes';
@@ -23,12 +34,13 @@ import {
   PhotoMap,
   type MapCameraTarget,
   type MapPhoto,
+  type MapPublicPhoto,
   type MapViewport,
 } from '@/platform/photo-map';
 import { formatNumber } from '@/ui/format';
 import { colors, radii, text } from '@/ui/theme';
 
-import { LayerMenu, type HeadingCounts } from './LayerMenu';
+import { LayerMenu, type HeadingCounts, type MapLayer } from './LayerMenu';
 import { useLocatedPhotos, type LocatedPhoto } from './located-photos';
 import { STRIP_SIZE, ViewportPanel } from './ViewportPanel';
 import { syntheticPhotos } from './synthetic-photos';
@@ -39,6 +51,11 @@ const SYNTHETIC_COUNT = 20_000;
 const PANEL_SNAPS = [96, 272] as const;
 const SEARCH_DEBOUNCE_MS = 250;
 const VIEWPORT_DEBOUNCE_MS = 150;
+
+const NO_MINE_PHOTOS: readonly MapPhoto[] = [];
+const NO_PUBLIC_PHOTOS: readonly MapPublicPhoto[] = [];
+/** Zoom of the map after picking a place from the search results. */
+const PLACE_ZOOM = 13;
 
 const EMPTY_SUMMARY: ViewportSummary<LocatedPhoto> = {
   count: 0,
@@ -81,17 +98,35 @@ function useJsFps(active: boolean) {
  */
 export function MapScreen() {
   const { t } = useTranslation('map');
+  const { t: tExplore } = useTranslation('explore');
   const insets = useSafeAreaInsets();
   const located = useLocatedPhotos();
   const travelling = useActiveTrip() !== null;
 
+  const [layer, setLayer] = useState<MapLayer>('mine');
   const [headingFilter, setHeadingFilter] = useState<HeadingFilter>('any');
+  const [publicFilters, setPublicFilters] = useState(DEFAULT_PUBLIC_MAP_FILTERS);
   const [query, setQuery] = useState('');
+  /** The place name the search box shows after a place was picked: no results list for it. */
+  const [pickedPlace, setPickedPlace] = useState<string | null>(null);
   const search = useDebounced(query, SEARCH_DEBOUNCE_MS);
   const [bench, setBench] = useState(false);
   const [synthetic, setSynthetic] = useState(false);
   const [snapIndex, setSnapIndex] = useState<number>(PANEL_SNAPS.length - 1);
   const menu = useRef<BottomSheetModal>(null);
+  const sheet = useRef<BottomSheet>(null);
+
+  const isPublic = layer === 'public';
+  const cloud = publicMapAvailable();
+  // The search box and the heading filter belong to the layer they were typed in.
+  const mineSearch = isPublic ? '' : search;
+  const mineHeading: HeadingFilter = isPublic ? 'any' : headingFilter;
+  const changeLayer = (next: MapLayer) => {
+    if (next === layer) return;
+    setLayer(next);
+    setQuery('');
+    setPickedPlace(null);
+  };
 
   const generated = useMemo(
     () => (synthetic ? syntheticPhotos(SYNTHETIC_COUNT) : null),
@@ -108,10 +143,10 @@ export function MapScreen() {
   /** What the map shows: the heading filter and the search applied to the located photos. */
   const shown = useMemo(
     () =>
-      headingFilter === 'any' && !search.trim()
+      mineHeading === 'any' && !mineSearch.trim()
         ? source
-        : source.filter((p) => matchesHeading(p, headingFilter) && photoMatchesQuery(p, search)),
-    [source, headingFilter, search],
+        : source.filter((p) => matchesHeading(p, mineHeading) && photoMatchesQuery(p, mineSearch)),
+    [source, mineHeading, mineSearch],
   );
   const mapPhotos = useMemo<MapPhoto[]>(
     () =>
@@ -129,15 +164,71 @@ export function MapScreen() {
   // The map moves only when the target's key changes: the first time there are photos, and for
   // each new search text. Later scans that add photos do not pull the map away.
   const target = useMemo<MapCameraTarget | undefined>(() => {
-    const found = search.trim() ? boxAround(shown) : null;
-    if (found) return { key: `search:${search}`, bounds: found };
+    const found = mineSearch.trim() ? boxAround(shown) : null;
+    if (found) return { key: `search:${mineSearch}`, bounds: found };
     const library = boxAround(located);
     return library ? { key: 'library', bounds: library } : undefined;
-  }, [search, shown, located]);
+  }, [mineSearch, shown, located]);
 
   // --- bottom panel: follows the viewport -------------------------------------------------
   const [viewport, setViewport] = useState<MapViewport | null>(null);
   const settled = useDebounced(viewport, VIEWPORT_DEBOUNCE_MS);
+
+  // --- public layer (11) -------------------------------------------------------------------
+  const explore = useExplore({
+    enabled: isPublic && cloud,
+    filters: publicFilters,
+    bounds: viewport?.bounds ?? null,
+  });
+  const publicResult = explore.state.result;
+  const publicPhotos = useMemo<readonly MapPublicPhoto[] | undefined>(() => {
+    if (!isPublic || !cloud) return undefined;
+    if (!publicResult) return NO_PUBLIC_PHOTOS;
+    return publicResult.photos.map((p) => ({
+      id: p.id,
+      lat: p.lat,
+      lng: p.lng,
+      headingDeg: p.headingDeg,
+      thumbUrl: publicImageUrl(p.id, 'thumb'),
+    }));
+  }, [isPublic, cloud, publicResult]);
+
+  // Camera moves of the public layer: a picked place, or the photo of a tapped card. While the
+  // public layer is on they replace the own-photo target; the own layer's target does not fire
+  // again afterwards unless its key changes.
+  const [focus, setFocus] = useState<MapCameraTarget | null>(null);
+  const [mineKeyAtFocus, setMineKeyAtFocus] = useState<string | number | null>(null);
+  const focusCount = useRef(0);
+  const moveTo = (center: { lat: number; lng: number }, zoom: number, label: string) => {
+    focusCount.current += 1;
+    setMineKeyAtFocus(target?.key ?? 'library');
+    setFocus({ key: `${label}:${focusCount.current}`, center, zoom });
+  };
+  const cameraTarget = isPublic
+    ? (focus ?? undefined)
+    : target?.key === mineKeyAtFocus
+      ? undefined
+      : target;
+
+  const places = usePlaceSearch(query, isPublic, viewport?.center ?? null);
+  const showPlaces = isPublic && query.trim() !== '' && query !== pickedPlace;
+  const pickPlace = (hit: PlaceHit) => {
+    Keyboard.dismiss();
+    setQuery(hit.name);
+    setPickedPlace(hit.name);
+    moveTo({ lat: hit.lat, lng: hit.lng }, PLACE_ZOOM, `place:${hit.id}`);
+  };
+  const selectPublicCard = (id: string) => {
+    explore.select(id);
+    const photo = publicResult?.photos.find((p) => p.id === id);
+    if (photo)
+      moveTo({ lat: photo.lat, lng: photo.lng }, viewport?.zoom ?? PLACE_ZOOM, `photo:${id}`);
+  };
+  const selectPublicMarker = (id: string) => {
+    explore.select(id);
+    // Make sure the card can be seen.
+    sheet.current?.snapToIndex(PANEL_SNAPS.length - 1);
+  };
   const summary = useMemo(
     () => (settled ? summarizeInBox(shown, settled.bounds, STRIP_SIZE) : EMPTY_SUMMARY),
     [shown, settled],
@@ -152,16 +243,21 @@ export function MapScreen() {
   // Room below the search box taken by the travel-mode bar (34 px + gap), when it shows.
   const belowBar = travelling ? 42 : 0;
   const panelHeight = PANEL_SNAPS[snapIndex] ?? PANEL_SNAPS[0];
-  const filterActive = headingFilter !== 'any';
-  const noMatch = search.trim() !== '' && shown.length === 0;
+  const searchPlaceholder = t(isPublic ? 'search.placeholderPublic' : 'search.placeholder');
+  const filterActive = isPublic ? publicFiltersActive(publicFilters) : headingFilter !== 'any';
+  const noMatch = !isPublic && search.trim() !== '' && shown.length === 0;
+  const showHere = isPublic && cloud && explore.state.moved && !showPlaces;
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <BottomSheetModalProvider>
         <View style={styles.root}>
           <PhotoMap
-            photos={mapPhotos}
-            cameraTarget={target}
+            photos={isPublic && !publicFilters.overlayMine ? NO_MINE_PHOTOS : mapPhotos}
+            publicPhotos={publicPhotos}
+            selectedPublicId={explore.state.selectedId}
+            onSelectPublicPhoto={selectPublicMarker}
+            cameraTarget={cameraTarget}
             bottomInset={panelHeight}
             onReady={() => setLoadMs(Date.now() - startedAt)}
             onViewportChange={setViewport}
@@ -174,11 +270,15 @@ export function MapScreen() {
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                accessibilityLabel={t('search.placeholder')}
-                placeholder={t('search.placeholder')}
+                accessibilityLabel={searchPlaceholder}
+                placeholder={searchPlaceholder}
                 placeholderTextColor={colors.muted}
                 returnKeyType="search"
                 autoCorrect={false}
+                onSubmitEditing={() => {
+                  const first = places.hits[0];
+                  if (showPlaces && first) pickPlace(first);
+                }}
                 style={styles.searchInput}
               />
               {query ? (
@@ -214,6 +314,28 @@ export function MapScreen() {
             </View>
           ) : null}
 
+          {showPlaces ? (
+            <View style={[styles.places, { top: topBar + 54 }]}>
+              <PlaceResults search={places} onPick={pickPlace} />
+            </View>
+          ) : null}
+
+          {showHere ? (
+            <View
+              pointerEvents="box-none"
+              style={[styles.searchHere, { top: topBar + 56 + belowBar }]}
+            >
+              <Pressable
+                accessibilityRole="button"
+                onPress={explore.searchHere}
+                style={({ pressed }) => [styles.searchHereButton, pressed && { opacity: 0.85 }]}
+              >
+                <Ionicons name="refresh" size={16} color={colors.onInk} />
+                <Text style={styles.searchHereText}>{tExplore('searchHere')}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           <View style={[styles.side, { top: topBar + 72 }]}>
             <Pressable
               accessibilityRole="button"
@@ -242,9 +364,14 @@ export function MapScreen() {
             </View>
           ) : null}
 
-          <Legend bottom={panelHeight + 28} />
+          {isPublic ? (
+            <PublicLegend bottom={panelHeight + 28} overlayMine={publicFilters.overlayMine} />
+          ) : (
+            <Legend bottom={panelHeight + 28} />
+          )}
 
           <BottomSheet
+            ref={sheet}
             index={PANEL_SNAPS.length - 1}
             snapPoints={PANEL_SNAPS as unknown as number[]}
             enableDynamicSizing={false}
@@ -253,26 +380,83 @@ export function MapScreen() {
             handleIndicatorStyle={styles.handle}
           >
             <BottomSheetView>
-              <ViewportPanel
-                summary={summary}
-                libraryEmpty={located.length === 0}
-                filtered={shown.length < source.length}
-                onOpenPhoto={(id) => router.push(routes.photo(id))}
-                onOpenAll={() => router.push(routes.gallery())}
-                onOpenHeading={() => router.push(routes.heading(viewport?.bounds))}
-              />
+              {isPublic ? (
+                <ExplorePanel
+                  explore={explore}
+                  available={cloud}
+                  onSelectPhoto={selectPublicCard}
+                />
+              ) : (
+                <ViewportPanel
+                  summary={summary}
+                  libraryEmpty={located.length === 0}
+                  filtered={shown.length < source.length}
+                  onOpenPhoto={(id) => router.push(routes.photo(id))}
+                  onOpenAll={() => router.push(routes.gallery())}
+                  onOpenHeading={() => router.push(routes.heading(viewport?.bounds))}
+                />
+              )}
             </BottomSheetView>
           </BottomSheet>
 
           <LayerMenu
             sheetRef={menu}
+            layer={layer}
+            onLayerChange={changeLayer}
             heading={headingFilter}
             onHeadingChange={setHeadingFilter}
             counts={counts}
+            publicFilters={publicFilters}
+            onPublicFiltersChange={setPublicFilters}
           />
         </View>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
+  );
+}
+
+/** Key to the markers of the public layer (prototype 11), above the bottom panel. */
+function PublicLegend({ bottom, overlayMine }: { bottom: number; overlayMine: boolean }) {
+  const { t } = useTranslation('explore');
+  return (
+    <View pointerEvents="none" style={[styles.legend, styles.shadow, { bottom }]}>
+      {overlayMine ? (
+        <View style={styles.legendItem}>
+          <View style={styles.swatchMine} />
+          <Text style={styles.legendText}>{t('legend.mine')}</Text>
+        </View>
+      ) : null}
+      <View style={styles.legendItem}>
+        <View style={styles.swatchPublic} />
+        <Text style={styles.legendText}>{t('legend.public')}</Text>
+      </View>
+      <View style={styles.legendItem}>
+        <Svg width={16} height={16} viewBox="0 0 24 24">
+          <Path
+            d="M12 12 L6.5 2.5 A11 11 0 0 1 17.5 2.5 Z"
+            fill={colors.accent}
+            fillOpacity={0.6}
+          />
+          <Circle cx={12} cy={13} r={5} fill={colors.ink} />
+        </Svg>
+        <Text style={styles.legendText}>{t('legend.heading')}</Text>
+      </View>
+      <View style={styles.legendItem}>
+        <Svg width={16} height={16} viewBox="0 0 24 24">
+          <Circle
+            cx={12}
+            cy={12}
+            r={9.5}
+            fill="none"
+            stroke="#3E4641"
+            strokeWidth={1.5}
+            strokeDasharray="3 2.5"
+          />
+          <Circle cx={12} cy={12} r={5} fill={colors.ink} />
+        </Svg>
+        <Text style={styles.legendText}>{t('legend.unknown')}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -396,6 +580,41 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.card,
   },
+  swatchMine: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.card,
+    backgroundColor: '#B9CFD9',
+    elevation: 1,
+  },
+  swatchPublic: {
+    width: 12,
+    height: 12,
+    borderRadius: 3,
+    borderWidth: 1.5,
+    borderColor: colors.card,
+    backgroundColor: '#D9C49B',
+    elevation: 1,
+  },
+  places: { position: 'absolute', left: 16, right: 72 },
+  searchHere: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  searchHereButton: {
+    height: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
+    backgroundColor: colors.ink,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  searchHereText: { fontSize: 13, fontWeight: '500', color: colors.onInk },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendText: { fontSize: 12, color: colors.inkSoft },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
