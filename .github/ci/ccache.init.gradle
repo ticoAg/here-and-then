@@ -1,0 +1,12 @@
+// CI only: routes every CMake compile of the app and its native libraries through ccache.
+// The arguments are appended to each Android project's default CMake arguments.
+allprojects { project ->
+  ['com.android.application', 'com.android.library'].each { pluginId ->
+    project.pluginManager.withPlugin(pluginId) {
+      project.extensions.getByName('android').defaultConfig.externalNativeBuild.cmake.arguments(
+        '-DCMAKE_C_COMPILER_LAUNCHER=ccache',
+        '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+      )
+    }
+  }
+}
