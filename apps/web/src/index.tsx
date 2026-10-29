@@ -104,11 +104,10 @@ app.get('/p/:provider/:providerId', async (c) => {
   // `name` hint of the link is NOT forwarded: it is anyone's text, and this page would print it
   // as the title and the Open Graph card of a place the API does not know. A place that is not
   // in the API's cache is the 404 page.
-  const { hint: _hint, ...parsed } = parsePublicPlaceQuery(new URL(c.req.url).searchParams) ?? {
-    range: 'all',
-    slot: null,
-  };
-  const query: PublicPlaceQuery = parsed;
+  const parsed = parsePublicPlaceQuery(new URL(c.req.url).searchParams);
+  const query: PublicPlaceQuery = { range: parsed?.range ?? 'all', slot: parsed?.slot ?? null };
+  if (parsed?.limit !== undefined) query.limit = parsed.limit;
+  if (parsed?.cursor !== undefined) query.cursor = parsed.cursor;
   let dto: PublicPlaceDto;
   try {
     dto = await apiGet<PublicPlaceDto>(
