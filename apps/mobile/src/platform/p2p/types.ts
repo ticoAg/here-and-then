@@ -79,6 +79,11 @@ export interface P2PTransport {
   download(destDir: string, options?: P2pDownloadOptions): Promise<P2pDownloadSummary>;
   /** Stops a join or a download on the receiver. */
   cancel(): Promise<void>;
+  /**
+   * Copies a received file into the system photo library (the receiver's explicit action). The
+   * copy then becomes an ordinary library photo; the app's own copy is unchanged.
+   */
+  saveToLibrary(uri: string, displayName: string, mime: string): Promise<{ uri: string }>;
 
   /** Subscribes to the event stream of either role. Returns the unsubscribe function. */
   onEvent(listener: (event: P2pEvent) => void): () => void;

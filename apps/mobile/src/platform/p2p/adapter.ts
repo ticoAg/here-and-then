@@ -134,6 +134,9 @@ export const p2pAdapter: P2PTransport = {
     if (native) await call(() => native.cancel());
   },
 
+  saveToLibrary: (uri, displayName, mime) =>
+    call(() => requireNative().saveToLibrary(uri, displayName, mime)),
+
   onEvent(listener) {
     const native = implemented();
     if (!native) return () => {};

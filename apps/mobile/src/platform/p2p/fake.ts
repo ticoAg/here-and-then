@@ -514,6 +514,9 @@ export function createFakeP2PTransport(options: FakeP2POptions = {}): P2PTranspo
       }
     },
 
+    // The fake has no library: the copy "is" the file it was given.
+    saveToLibrary: async (uri) => ({ uri }),
+
     onEvent(listener) {
       listeners.add(listener);
       return () => {

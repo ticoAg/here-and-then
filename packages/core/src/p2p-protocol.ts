@@ -36,8 +36,13 @@ export const P2P_WIRE_CHUNK_BYTES = P2P_CHUNK_BYTES + P2P_TAG_BYTES;
 export const P2P_MAX_ITEMS = 2000;
 /** The largest file the sender will offer (a photo is far below this). */
 export const P2P_MAX_ITEM_BYTES = 200 * 1024 * 1024;
-/** Items in one `GET /manifest` page at most. */
-export const P2P_MANIFEST_PAGE_ITEMS = 200;
+/**
+ * Items in one `GET /manifest` page at most. A sealed JSON body is one chunk: 50 items of at most
+ * about 800 bytes each stay below `P2P_CHUNK_BYTES`.
+ */
+export const P2P_MANIFEST_PAGE_ITEMS = 50;
+/** File names in the manifest are cut to this many UTF-16 units by the sender. */
+export const P2P_ITEM_NAME_MAX = 128;
 /** Long edge of the 长边 2048px option, in pixels. */
 export const P2P_LONG_EDGE_PX = 2048;
 /** JPEG quality of resized copies, 0 to 100. */
@@ -667,7 +672,8 @@ export function parseManifestItem(value: unknown, metadata: boolean): P2pManifes
   if (!isRecord(value)) return null;
   const v = value;
   if (!isP2pItemId(v.id)) return null;
-  if (typeof v.name !== 'string' || v.name.length === 0 || v.name.length > 255) return null;
+  if (typeof v.name !== 'string' || v.name.length === 0 || v.name.length > P2P_ITEM_NAME_MAX)
+    return null;
   if (!isInt(v.bytes, 0, P2P_MAX_ITEM_BYTES)) return null;
   if (typeof v.mime !== 'string' || !MIME.test(v.mime)) return null;
   if (!isInt(v.width, 1, MAX_DIMENSION) || !isInt(v.height, 1, MAX_DIMENSION)) return null;

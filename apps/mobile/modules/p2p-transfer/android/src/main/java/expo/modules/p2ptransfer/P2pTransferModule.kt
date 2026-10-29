@@ -61,6 +61,8 @@ class P2pTransferModule : Module() {
     AsyncFunction("download") { _: String, _: Map<String, Any?> -> notImplemented() }
 
     AsyncFunction("cancel") { -> notImplemented() }
+
+    AsyncFunction("saveToLibrary") { _: String, _: String, _: String -> notImplemented() }
   }
 
   private fun notImplemented() {

@@ -320,6 +320,14 @@ export type P2pTransferNativeModule = {
   download(destDir: string, options: P2pDownloadOptions): Promise<P2pDownloadSummary>;
   /** Receiver: stops a join or a download. The session on the sender stays up. */
   cancel(): Promise<void>;
+  /**
+   * Copies a received file (a `file://` URI inside the app) into the system photo library, in
+   * `Pictures/HereAndThen` (MediaStore insert; no permission is needed for the app's own
+   * inserts), keeping the file as it is, EXIF included. Resolves with the new `content://` URI.
+   * The copy is then an ordinary library photo that the next scan indexes: this is the
+   * receiver's explicit choice (decision 1 of 7.5).
+   */
+  saveToLibrary(uri: string, displayName: string, mime: string): Promise<{ uri: string }>;
 
   /** The one event stream of the module (see `P2pEvent`). */
   addListener(event: 'onEvent', listener: (e: P2pEvent) => void): { remove(): void };

@@ -462,6 +462,8 @@ describe('manifest', () => {
     expect(bad({ id: '' })).toBeNull();
     expect(bad({ id: 'a'.repeat(65) })).toBeNull();
     expect(bad({ name: '' })).toBeNull();
+    expect(bad({ name: 'x'.repeat(129) })).toBeNull();
+    expect(bad({ name: 'x'.repeat(128) })).not.toBeNull();
     expect(bad({ bytes: -1 })).toBeNull();
     expect(bad({ bytes: 1.5 })).toBeNull();
     expect(bad({ bytes: 201 * 1024 * 1024 })).toBeNull();
