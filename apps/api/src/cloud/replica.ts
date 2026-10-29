@@ -13,10 +13,9 @@ import {
 import {
   blobKeyFor,
   isValidId,
-  REPLICA_CONTENT_TYPES,
+  isReplicaContentType,
   REPLICA_MAX_BYTES,
   toSyncPhoto,
-  type ReplicaContentType,
 } from './convert';
 import { signBlobToken, verifyBlobToken } from './blob-token';
 import { presignReplicaPut, r2CredentialsOf, type R2Credentials } from './presign';
@@ -84,7 +83,7 @@ export async function createUploadUrl(
   }
   if (bytes > REPLICA_MAX_BYTES) return fail(422, 'too_large');
   const contentType = input.contentType ?? 'image/jpeg';
-  if (!(REPLICA_CONTENT_TYPES as readonly unknown[]).includes(contentType)) {
+  if (!isReplicaContentType(contentType)) {
     return fail(400, 'invalid_content_type');
   }
 
@@ -94,7 +93,7 @@ export async function createUploadUrl(
 
   const key = blobKeyFor(userId, photoId);
   const expiresAt = now + UPLOAD_URL_TTL_SECONDS * 1000;
-  const headers = { 'Content-Type': contentType as ReplicaContentType };
+  const headers = { 'Content-Type': contentType };
 
   const credentials = r2CredentialsOf(env);
   if (credentials) {
@@ -107,7 +106,7 @@ export async function createUploadUrl(
     u: userId,
     k: key,
     n: bytes,
-    t: contentType as string,
+    t: contentType,
     e: expiresAt,
   });
   const base = (env.PUBLIC_BASE_URL ?? origin).replace(/\/+$/, '');

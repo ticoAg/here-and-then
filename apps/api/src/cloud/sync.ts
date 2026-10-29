@@ -343,6 +343,13 @@ export async function pushRows(
       continue;
     }
     const normalized = await normalizePhoto(env.PHOTOS, userId, row, stored);
+    if (!stored && normalized.deleteBlob) {
+      // A photo that never was in the Cloud and is local only (or deleted) again: there is
+      // nothing to keep, and its metadata should not reach the server. Only a stray object goes.
+      blobsToDelete.push(blobKeyFor(userId, row.id));
+      response.accepted.photos.push(row.id);
+      continue;
+    }
     if (stored) {
       const current = toSyncPhoto(stored);
       if (sameRow(current, normalized.row)) {

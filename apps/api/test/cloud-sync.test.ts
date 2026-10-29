@@ -246,6 +246,25 @@ describe('storage state on the server', () => {
     });
   });
 
+  it('does not store a local only photo that never was in the Cloud', async () => {
+    const { token, userId } = await createTestUser(env);
+    await putReplica(userId, 'p-never');
+    const result = await push(token, {
+      photos: [
+        photo('p-never', {
+          storageState: 'localOnly',
+          replicaState: 'pendingDelete',
+          lat: 35.1,
+          lng: 139.1,
+        }),
+      ],
+    });
+    expect(result.accepted.photos).toEqual(['p-never']);
+    expect(await storedPhoto('p-never')).toBeUndefined();
+    expect(await env.PHOTOS.head(`${userId}/p-never`)).toBeNull();
+    expect((await pull(token)).photos).toEqual([]);
+  });
+
   it('deletes the replica object of a deleted photo and hides it', async () => {
     const { token, userId } = await createTestUser(env);
     const p = photo('p-deleted', {

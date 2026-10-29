@@ -67,11 +67,7 @@ export const blobKeyFor = (ownerId: string, photoId: string) => `${ownerId}/${ph
 /** Largest replica accepted (the Workers request body limit on the standard plans). */
 export const REPLICA_MAX_BYTES = 100 * 1024 * 1024;
 
-export const REPLICA_CONTENT_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-] as const;
-export type ReplicaContentType = (typeof REPLICA_CONTENT_TYPES)[number];
+/** Any image type: originals can be JPEG, HEIC, PNG, WebP, DNG ... The type is only stored. */
+const IMAGE_TYPE_PATTERN = /^image\/[a-z0-9][a-z0-9.+-]{0,63}$/;
+export const isReplicaContentType = (value: unknown): value is string =>
+  typeof value === 'string' && IMAGE_TYPE_PATTERN.test(value);
