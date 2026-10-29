@@ -5,6 +5,7 @@ import {
   SYNC_MAX_CLOCK_SKEW_MS,
   SYNC_PULL_DEFAULT_LIMIT,
   SYNC_PULL_MAX_LIMIT,
+  SYNC_PUSH_MAX_BLOGS,
   SYNC_PUSH_MAX_ROWS,
   type PrivacyZone,
   type SyncPhotoRow,
@@ -17,6 +18,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import { and, asc, eq, getTableColumns, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import {
+  blogs,
   bumpServerSeq,
   cloudPhotos,
   createDb,
@@ -28,6 +30,9 @@ import {
   type Db,
   type PrivacyZoneRow,
 } from '../db';
+import { toSyncBlog } from '../blogs/convert';
+import { pushBlogRows } from '../blogs/push';
+import { recomputeBlogColumns } from '../blogs/store';
 import { blobKeyFor, isValidId, sameRow, toSyncPhoto, toSyncZone } from './convert';
 
 // The sync endpoints (docs/tech-stack.md 7.3, 「同步模型」): `POST /cloud/sync/push` and
@@ -37,6 +42,8 @@ import { blobKeyFor, isValidId, sameRow, toSyncPhoto, toSyncZone } from './conve
 const ROWS_PER_BATCH = 50;
 /** Ids per `IN (...)` lookup; D1 allows 100 bound parameters per statement. */
 const LOOKUP_CHUNK = 80;
+/** Blogs per pull page at most (their documents are large). */
+const PULL_BLOGS_PER_PAGE = 5;
 
 function chunks<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = [];
@@ -330,11 +337,19 @@ export async function pushRows(
   body: unknown,
   now: number,
 ): Promise<PushResult> {
-  const input = body as { photos?: unknown; privacyZones?: unknown } | null;
+  const input = body as { photos?: unknown; privacyZones?: unknown; blogs?: unknown } | null;
   if (!input || !Array.isArray(input.photos) || !Array.isArray(input.privacyZones)) {
     return { status: 400, body: { error: 'invalid_body' } };
   }
-  if (input.photos.length + input.privacyZones.length > SYNC_PUSH_MAX_ROWS) {
+  // `blogs` (M4) is optional: a client of M3 does not send it and does not get it back.
+  if (input.blogs !== undefined && !Array.isArray(input.blogs)) {
+    return { status: 400, body: { error: 'invalid_body' } };
+  }
+  const blogRows: unknown[] = input.blogs ?? [];
+  if (
+    input.photos.length + input.privacyZones.length > SYNC_PUSH_MAX_ROWS ||
+    blogRows.length > SYNC_PUSH_MAX_BLOGS
+  ) {
     return { status: 413, body: { error: 'too_many_rows' } };
   }
 
@@ -391,7 +406,11 @@ export async function pushRows(
     response.accepted.privacyZones.push(row.id);
   }
   for (const part of chunks(zoneWrites, ROWS_PER_BATCH)) await runBatch(db, part.flat());
-  if (zoneWrites.length > 0) await recomputePublicColumns(db, userId);
+  if (zoneWrites.length > 0) {
+    await recomputePublicColumns(db, userId);
+    // A zone can cover a stop of a public blog (or stop covering it): its route follows.
+    await recomputeBlogColumns(db, userId, await activeZonesOf(db, userId));
+  }
 
   // ---- photos ---------------------------------------------------------------------------------
   const photoRows: SyncPhotoRow[] = [];
@@ -405,8 +424,6 @@ export async function pushRows(
       photoRows.push(row);
     }
   }
-  if (photoRows.length === 0) return { status: 200, body: response };
-
   const storedPhotos = await loadPhotos(
     db,
     photoRows.map((p) => p.id),
@@ -464,6 +481,11 @@ export async function pushRows(
   // The objects go first: if the write fails the client pushes the same rows again.
   if (blobsToDelete.length > 0) await env.PHOTOS.delete(blobsToDelete);
   for (const part of chunks(photoWrites, ROWS_PER_BATCH)) await runBatch(db, part.flat());
+
+  // ---- blogs (M4) -----------------------------------------------------------------------------
+  if (input.blogs !== undefined) {
+    await pushBlogRows({ db, userId, now, zones, narrowingUpdatedAt }, blogRows, response);
+  }
   return { status: 200, body: response };
 }
 
@@ -495,7 +517,8 @@ export async function pullRows(db: Db, userId: string, body: unknown): Promise<P
   }
 
   const latest = await readServerSeq(db);
-  const [photos, zones] = await Promise.all([
+  const blogLimit = Math.min(limit, PULL_BLOGS_PER_PAGE);
+  const [photos, zones, blogRows] = await Promise.all([
     db
       .select()
       .from(cloudPhotos)
@@ -508,13 +531,29 @@ export async function pullRows(db: Db, userId: string, body: unknown): Promise<P
       .where(and(eq(privacyZones.ownerId, userId), gt(privacyZones.serverSeq, after)))
       .orderBy(asc(privacyZones.serverSeq))
       .limit(limit + 1),
+    // Blogs are large (up to 512 KiB of document each): a page holds only a few of them.
+    db
+      .select()
+      .from(blogs)
+      .where(and(eq(blogs.ownerId, userId), gt(blogs.serverSeq, after)))
+      .orderBy(asc(blogs.serverSeq))
+      .limit(blogLimit + 1),
   ]);
+  // A table that has more rows than it was asked for ends the page at its first unsent row:
+  // the cursor must not move past a row that was left out.
+  let cutoff = Number.POSITIVE_INFINITY;
+  if (photos.length > limit) cutoff = Math.min(cutoff, photos[limit]!.serverSeq);
+  if (zones.length > limit) cutoff = Math.min(cutoff, zones[limit]!.serverSeq);
+  if (blogRows.length > blogLimit) cutoff = Math.min(cutoff, blogRows[blogLimit]!.serverSeq);
   const merged = [
     ...photos.map((row) => ({ seq: row.serverSeq, photo: row })),
     ...zones.map((row) => ({ seq: row.serverSeq, zone: row })),
-  ].sort((a, b) => a.seq - b.seq);
+    ...blogRows.map((row) => ({ seq: row.serverSeq, blog: row })),
+  ]
+    .filter((entry) => entry.seq < cutoff)
+    .sort((a, b) => a.seq - b.seq);
   const page = merged.slice(0, limit);
-  const hasMore = merged.length > limit;
+  const hasMore = merged.length > limit || cutoff !== Number.POSITIVE_INFINITY;
   const last = page.at(-1)?.seq ?? 0;
   // With rows left the cursor stops at the last row sent; otherwise everything up to the latest
   // number is known to this user.
@@ -525,6 +564,7 @@ export async function pullRows(db: Db, userId: string, body: unknown): Promise<P
     body: {
       photos: page.flatMap((p) => ('photo' in p ? [toSyncPhoto(p.photo)] : [])),
       privacyZones: page.flatMap((p) => ('zone' in p ? [toSyncZone(p.zone)] : [])),
+      blogs: page.flatMap((p) => ('blog' in p ? [toSyncBlog(p.blog)] : [])),
       cursor: String(cursor),
       hasMore,
     },
