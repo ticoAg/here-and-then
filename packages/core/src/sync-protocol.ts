@@ -77,10 +77,76 @@ export type SyncPrivacyZoneRow = {
   deletedAt: number | null;
 };
 
-/** Rows changed on this device since its last push. Privacy zones are handled before photos. */
+// ---- blogs (M4) ----------------------------------------------------------------------------------
+
+/** Largest `JSON.stringify` of a blog document the Worker takes (and the app produces). */
+export const SYNC_BLOG_DOC_MAX_BYTES = 512 * 1024;
+/** Blog rows are large; a push carries at most this many. */
+export const SYNC_PUSH_MAX_BLOGS = 5;
+export const SYNC_BLOG_TITLE_MAX = 200;
+export const SYNC_BLOG_PLACE_NAME_MAX = 200;
+/** A blog document has at most this many days (`daySection` nodes). */
+export const SYNC_BLOG_MAX_DAYS = 100;
+
+/**
+ * What the blog header shows about the trip it was made from. The trip itself is not synced and
+ * its name is not part of this: the blog's `title` is what the public sees. `originName` and
+ * `destinationName` are free text the author sees on the publish page (city level by default).
+ */
+export type BlogTripSummary = {
+  /** UTC ms of the first / last day of the trip; null for a trip without a time range. */
+  startAt: number | null;
+  endAt: number | null;
+  /** UTC offset in minutes east at the start of the trip, to turn the times into the trip's own days. */
+  offsetMin: number | null;
+  /** Length of the route in meters; null when unknown. */
+  distanceM: number | null;
+  originName: string | null;
+  destinationName: string | null;
+};
+
+/**
+ * The TipTap JSON of a blog (`@hereandthen/blog-schema`'s `BlogDoc`). The wire type is opaque on
+ * purpose: this package cannot depend on blog-schema. The parser bounds the size; the Worker
+ * runs `validateDoc` of blog-schema on it before storing.
+ */
+export type SyncBlogDoc = { type: 'doc'; content: unknown[] };
+
+/**
+ * A blog as it is synced (docs/tech-stack.md 7.4). Like a photo it has a storage state: a
+ * `localOnly` blog is never pushed, `cloudPrivate` is stored for the owner, `cloudPublic` is
+ * served to everyone in the version `toPublicDoc` builds at serve time. The public options are
+ * the choices of the publish page (26); null = never published. The trip id and event ids are
+ * never sent. The document does cite note ids (`noteQuote`); the public version drops them.
+ */
+export type SyncBlogRow = {
+  id: string;
+  title: string;
+  coverPhotoId: string | null;
+  tripSummary: BlogTripSummary;
+  doc: SyncBlogDoc;
+  /** When the draft was last generated from the trip; null for a blog written from scratch. */
+  generatedAt: number | null;
+  storageState: StorageState;
+  publicLocation: PublicLocation | null;
+  publicHeading: boolean | null;
+  publicTime: PublicTime | null;
+  publicDevice: boolean | null;
+  publicSize: PublicSize | null;
+  publishedAt: number | null;
+  updatedAt: number;
+  deletedAt: number | null;
+};
+
+/**
+ * Rows changed on this device since its last push. Privacy zones are handled before photos, and
+ * photos before blogs (a blog's public version depends on its photos). `blogs` (M4) is optional
+ * so that older clients and the M3 code keep working; at most `SYNC_PUSH_MAX_BLOGS` per request.
+ */
 export type SyncPushRequest = {
   photos: SyncPhotoRow[];
   privacyZones: SyncPrivacyZoneRow[];
+  blogs?: SyncBlogRow[];
 };
 
 /**
@@ -94,10 +160,11 @@ export type SyncRejection<Row> = {
 };
 
 export type SyncPushResponse = {
-  accepted: { photos: string[]; privacyZones: string[] };
+  accepted: { photos: string[]; privacyZones: string[]; blogs?: string[] };
   rejected: {
     photos: SyncRejection<SyncPhotoRow>[];
     privacyZones: SyncRejection<SyncPrivacyZoneRow>[];
+    blogs?: SyncRejection<SyncBlogRow>[];
   };
 };
 
@@ -110,6 +177,8 @@ export type SyncPullRequest = {
 export type SyncPullResponse = {
   photos: SyncPhotoRow[];
   privacyZones: SyncPrivacyZoneRow[];
+  /** M4. Absent from responses of a Worker that does not sync blogs yet. */
+  blogs?: SyncBlogRow[];
   /** Pass it back as `cursor`. It only moves forward, also when nothing came back. */
   cursor: string;
   /** More rows are waiting: pull again right away. */
@@ -267,4 +336,81 @@ export function parseSyncPrivacyZoneRow(value: unknown): SyncPrivacyZoneRow | nu
     updatedAt: v.updatedAt,
     deletedAt,
   };
+}
+
+// ---- blog rows ---------------------------------------------------------------------------------
+
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+function parseTripSummary(value: unknown): BlogTripSummary | null {
+  if (!isObject(value)) return null;
+  const startAt = optInt(value.startAt);
+  const endAt = optInt(value.endAt);
+  const offsetMin = optInt(value.offsetMin, -MAX_OFFSET_MIN, MAX_OFFSET_MIN);
+  const distanceM = optNum(value.distanceM, 0, 40_075_000 * 10);
+  const originName = optStr(value.originName, SYNC_BLOG_PLACE_NAME_MAX);
+  const destinationName = optStr(value.destinationName, SYNC_BLOG_PLACE_NAME_MAX);
+  if (
+    startAt === undefined ||
+    endAt === undefined ||
+    offsetMin === undefined ||
+    distanceM === undefined ||
+    originName === undefined ||
+    destinationName === undefined
+  ) {
+    return null;
+  }
+  return { startAt, endAt, offsetMin, distanceM, originName, destinationName };
+}
+
+/**
+ * A blog row from untrusted JSON; null when a field is missing or has the wrong type or range.
+ * The document is only checked for shape and size here (`type: 'doc'`, a bounded number of
+ * days, `SYNC_BLOG_DOC_MAX_BYTES` of JSON); the Worker then runs `validateDoc` of blog-schema.
+ */
+export function parseSyncBlogRow(value: unknown): SyncBlogRow | null {
+  if (!isObject(value)) return null;
+  const v = value;
+  const tripSummary = parseTripSummary(v.tripSummary);
+  const doc = v.doc;
+  if (
+    !isObject(doc) ||
+    doc.type !== 'doc' ||
+    !Array.isArray(doc.content) ||
+    doc.content.length > SYNC_BLOG_MAX_DAYS
+  ) {
+    return null;
+  }
+  let docBytes: number;
+  try {
+    docBytes = JSON.stringify(doc).length;
+  } catch {
+    return null;
+  }
+  if (docBytes > SYNC_BLOG_DOC_MAX_BYTES) return null;
+  const row = {
+    id: typeof v.id === 'string' && ID_PATTERN.test(v.id) ? v.id : undefined,
+    title:
+      typeof v.title === 'string' && v.title.length <= SYNC_BLOG_TITLE_MAX ? v.title : undefined,
+    coverPhotoId:
+      v.coverPhotoId === null
+        ? null
+        : typeof v.coverPhotoId === 'string' && ID_PATTERN.test(v.coverPhotoId)
+          ? v.coverPhotoId
+          : undefined,
+    tripSummary: tripSummary ?? undefined,
+    doc: doc as SyncBlogDoc,
+    generatedAt: optInt(v.generatedAt),
+    storageState: oneOf(STORAGE_STATES, v.storageState),
+    publicLocation: optOneOf(PUBLIC_LOCATIONS, v.publicLocation),
+    publicHeading: optBool(v.publicHeading),
+    publicTime: optOneOf(PUBLIC_TIMES, v.publicTime),
+    publicDevice: optBool(v.publicDevice),
+    publicSize: optOneOf(PUBLIC_SIZES, v.publicSize),
+    publishedAt: optInt(v.publishedAt),
+    updatedAt: intIn(v.updatedAt, -MAX_EPOCH_MS, MAX_EPOCH_MS) ? v.updatedAt : undefined,
+    deletedAt: optInt(v.deletedAt),
+  };
+  if (Object.values(row).some((x) => x === undefined)) return null;
+  return row as SyncBlogRow;
 }
