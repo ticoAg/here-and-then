@@ -38,7 +38,7 @@ export function onSiteBox(place: LatLng): GeoBox {
 /** One on-site photo of a place, ready to filter, order and send. */
 export type OnSitePhoto = {
   dto: PublicPhotoDto;
-  /** What `matchesPlaceFilter` reads (stored values, never sent). */
+  /** What `matchesPlaceFilter` reads (the public time, like the DTO). */
   filterable: FilterablePhoto;
   /** The order key, see `sortKeyOf`. */
   sortKey: number;
@@ -171,9 +171,10 @@ export async function loadOnSitePhotos(db: Db, place: LatLng): Promise<OnSitePho
       filterable: {
         lat: fields.lat,
         lng: fields.lng,
-        takenAt: row.takenAt,
-        takenOffsetMin: row.takenOffsetMin,
-        timeIsMinute: row.publicTime === 'minute',
+        // The public time only: a date-only photo is filtered by its day, never by its minute.
+        takenAt: fields.takenAt,
+        takenOffsetMin: fields.takenOffsetMin,
+        takenDate: fields.takenDate,
       },
       sortKey: sortKeyOf(fields),
     });

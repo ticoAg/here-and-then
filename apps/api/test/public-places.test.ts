@@ -503,6 +503,43 @@ describe('getPlacePage: ranges', () => {
     expect(await run('all')).toHaveLength(7);
   });
 
+  it('does not let recent30d or season reveal the minute of a date-only photo', async () => {
+    await addPlace();
+    const { userId } = await createTestUser(env);
+    // Taken 2026-10-01 14:37:12 local (+0) with date precision: only the day is public.
+    await addPhoto(env, userId, 'dated', {
+      takenAt: Date.UTC(2026, 9, 1, 14, 37, 12),
+      takenOffsetMin: 0,
+    });
+    const run = async (range: 'recent30d' | 'season', nowMs: number) =>
+      ids(
+        await getPlacePage(createDbFor(), {
+          ref: { provider: 'osm', providerId: ID },
+          query: { range, slot: null },
+          cursor: null,
+          language: 'en',
+          viewerId: null,
+          nowMs,
+        }),
+      );
+    // Around 14:37:12 and at the ends of 2026-10-31 and of 2026-11-01 the answer is one per day,
+    // not one that flips at 14:37:12 + 30 days.
+    for (const [day, expected] of [
+      [31, ['dated']],
+      [32, []],
+    ] as const) {
+      for (const minute of [0, 9 * 60 + 13, 14 * 60 + 36, 14 * 60 + 38, 24 * 60 - 1]) {
+        const nowMs = Date.UTC(2026, 9, day, 0, minute);
+        expect(await run('recent30d', nowMs), new Date(nowMs).toISOString()).toEqual(expected);
+      }
+    }
+    // The season is the month of the published day, at any minute of the last day of a season.
+    for (const nowMs of [Date.UTC(2026, 10, 30, 0, 0), Date.UTC(2026, 10, 30, 23, 59)]) {
+      expect(await run('season', nowMs)).toEqual(['dated']);
+    }
+    expect(await run('season', Date.UTC(2026, 11, 1, 0, 0))).toEqual([]);
+  });
+
   it('counts seasons by the hemisphere of the place', async () => {
     // Sydney: October is spring there, so an April photo is not in season but a September one is.
     const sydney = { lat: -33.8568, lng: 151.2153 };

@@ -58,7 +58,7 @@ describe('matchesPlaceFilter', () => {
     ...POI,
     takenAt: now - 5 * day,
     takenOffsetMin: 480,
-    timeIsMinute: true,
+    takenDate: null,
     ...patch,
   });
   const f = (
@@ -103,12 +103,58 @@ describe('matchesPlaceFilter', () => {
     const noon = Date.parse('2026-10-20T04:00:00Z'); // 12:00 in Hangzhou
     expect(matchesPlaceFilter(shot({ takenAt: noon }), POI, f('all', 'day'), now)).toBe(true);
     expect(matchesPlaceFilter(shot({ takenAt: noon }), POI, f('all', 'night'), now)).toBe(false);
-    expect(
-      matchesPlaceFilter(shot({ takenAt: noon, timeIsMinute: false }), POI, f('all', 'day'), now),
-    ).toBe(false);
-    expect(
-      matchesPlaceFilter(shot({ takenAt: noon, timeIsMinute: false }), POI, f('all'), now),
-    ).toBe(true);
+    const dateOnly = shot({ takenAt: null, takenOffsetMin: null, takenDate: '2026-10-20' });
+    expect(matchesPlaceFilter(dateOnly, POI, f('all', 'day'), now)).toBe(false);
+    expect(matchesPlaceFilter(dateOnly, POI, f('all'), now)).toBe(true);
+  });
+
+  describe('date precision (the stored minute is never read)', () => {
+    // Taken on 2026-10-01 at some hidden minute; the public sees only that day.
+    const dateOnly = (takenDate: string, lat = POI.lat) =>
+      shot({ lat, takenAt: null, takenOffsetMin: null, takenDate });
+    const midnight = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+
+    it('answers recent30d the same at every minute of a day', () => {
+      const photo = dateOnly('2026-10-01');
+      // 30 days before 2026-10-31 is 2026-10-01: in all day long, out from the next midnight.
+      for (const at of ['00:00:00', '09:13:00', '14:37:12', '23:59:59']) {
+        const nowAt = Date.parse(`2026-10-31T${at}Z`);
+        expect(matchesPlaceFilter(photo, POI, f('recent30d'), nowAt)).toBe(true);
+      }
+      expect(matchesPlaceFilter(photo, POI, f('recent30d'), midnight('2026-11-01'))).toBe(false);
+      expect(
+        matchesPlaceFilter(photo, POI, f('recent30d'), Date.parse('2026-11-01T23:59:00Z')),
+      ).toBe(false);
+    });
+
+    it('does not show a day that has not started yet', () => {
+      const nowAt = Date.parse('2026-10-29T23:00:00Z');
+      expect(matchesPlaceFilter(dateOnly('2026-10-29'), POI, f('recent30d'), nowAt)).toBe(true);
+      expect(matchesPlaceFilter(dateOnly('2026-10-30'), POI, f('recent30d'), nowAt)).toBe(false);
+    });
+
+    it('reads the season from the published day', () => {
+      expect(matchesPlaceFilter(dateOnly('2025-11-02'), POI, f('season'), now)).toBe(true);
+      expect(matchesPlaceFilter(dateOnly('2026-04-02'), POI, f('season'), now)).toBe(false);
+      // The last day of a month is still that month at any hour of "now".
+      expect(matchesPlaceFilter(dateOnly('2025-09-30'), POI, f('season'), now)).toBe(true);
+      expect(matchesPlaceFilter(dateOnly('2025-08-31'), POI, f('season'), now)).toBe(false);
+      // Southern hemisphere: the same days swap (now is spring there, April is autumn).
+      const sydney = { lat: -33.87, lng: 151.2 };
+      expect(matchesPlaceFilter(dateOnly('2025-11-02', -33.87), sydney, f('season'), now)).toBe(
+        true,
+      );
+      expect(matchesPlaceFilter(dateOnly('2026-04-02', -33.87), sydney, f('season'), now)).toBe(
+        false,
+      );
+    });
+
+    it('passes "all" and fails ranges for a photo without any public time', () => {
+      const none = dateOnly('2026-10-20');
+      none.takenDate = null;
+      expect(matchesPlaceFilter(none, POI, f('all'), now)).toBe(true);
+      expect(matchesPlaceFilter(none, POI, f('season'), now)).toBe(false);
+    });
   });
 
   it('combines range and slot', () => {
