@@ -237,6 +237,9 @@ importers:
       '@gorhom/bottom-sheet':
         specifier: 5.2.14
         version: 5.2.14(@types/react@19.3.0)(react-native-gesture-handler@2.33.1)(react-native-reanimated@4.7.1)(react-native@0.88.0)(react@19.3.0)
+      '@hereandthen/blog-schema':
+        specifier: workspace:*
+        version: link:../../packages/blog-schema
       '@hereandthen/core':
         specifier: workspace:*
         version: link:../../packages/core

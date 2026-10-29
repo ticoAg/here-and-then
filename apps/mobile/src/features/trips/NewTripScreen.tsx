@@ -8,7 +8,7 @@ import {
 } from '@hereandthen/db';
 import { eq } from 'drizzle-orm';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -26,6 +26,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { db } from '@/db';
 import { i18n } from '@/i18n';
 import { tCount } from '@/i18n/count';
+import { plannedPlacesFromDrafts } from '@/features/public-blog/planned-places';
+import { dropPlannedPlaces, peekPlannedPlaces } from '@/navigation/planned-places-handoff';
 import { parseNewTripParams, routes } from '@/navigation/routes';
 import {
   consumePickerResult,
@@ -82,6 +84,8 @@ export function NewTripScreen() {
   const [recordTrack, setRecordTrack] = useState(trackSupported);
   const [visibility, setVisibility] = useState<Visibility>('localOnly');
   const [planned, setPlanned] = useState<PlannedPlace[]>([]);
+  /** The planned places came from a copied route or a place page (`plannedRequestId`). */
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -122,6 +126,31 @@ export function NewTripScreen() {
     );
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [picked, requestId, t]);
+
+  // Places handed over by 复制路线 / 加入旅程计划 become planned places (docs/tech-stack.md 7.4).
+  // Read once: the list is dropped when it was applied, and strict mode's second run is skipped.
+  const handedOver = useRef(false);
+  const { plannedRequestId } = params;
+  useEffect(() => {
+    if (handedOver.current) return;
+    const drafts = peekPlannedPlaces(plannedRequestId);
+    if (!drafts) return;
+    handedOver.current = true;
+    plannedPlacesFromDrafts(drafts).then(
+      (places) => {
+        dropPlannedPlaces(plannedRequestId);
+        if (places.length === 0) return;
+        setPlanned((list) => [
+          ...list,
+          ...places.filter(
+            (p) => !list.some((x) => (p.poiId ? x.poiId === p.poiId : x.name === p.name)),
+          ),
+        ]);
+        setCopied(true);
+      },
+      () => dropPlannedPlaces(plannedRequestId),
+    );
+  }, [plannedRequestId]);
 
   const suggestions = useMemo(() => {
     const month = t(`timeline:months.${today.month}`);
@@ -338,6 +367,9 @@ export function NewTripScreen() {
 
         <View style={styles.section}>
           <Text style={text.label}>{t('new.plannedTitle')}</Text>
+          {copied && planned.length > 0 ? (
+            <Text style={text.caption}>{t('publicBlog:plannedFromRoute')}</Text>
+          ) : null}
           <View style={styles.plannedRow}>
             {planned.map((p) => (
               <View key={p.poiId ?? p.name} style={styles.planned}>
