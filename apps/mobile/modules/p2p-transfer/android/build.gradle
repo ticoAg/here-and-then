@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.p2ptransfer'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.p2ptransfer"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Reads and rewrites the EXIF of the photos that are offered (GPS and heading), as media-index does.
+  implementation "androidx.exifinterface:exifinterface:1.4.2"
+  testImplementation "junit:junit:4.13.2"
+}

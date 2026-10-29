@@ -44,6 +44,14 @@ export const mediaFiles: MediaFiles = {
     if (dir.exists) dir.delete();
   },
 
+  list(relDir) {
+    const dir = dirAt(relDir);
+    if (!dir.exists) return [];
+    return dir
+      .list()
+      .map((entry) => ({ name: entry.name, isDirectory: entry instanceof Directory }));
+  },
+
   readText(uri) {
     try {
       return new File(uri).textSync();

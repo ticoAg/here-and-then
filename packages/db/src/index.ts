@@ -9,6 +9,7 @@ export * from './permission-photos';
 export * from './pois';
 export * from './privacy-zones';
 export * from './queries';
+export * from './received-photos';
 export * from './schema';
 export * from './settings';
 export * from './stats';

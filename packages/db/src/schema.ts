@@ -600,8 +600,56 @@ export const blogs = sqliteTable(
   ],
 );
 
+/**
+ * A photo received through a P2P share (M5, docs/tech-stack.md 7.5): an authorised copy kept
+ * inside the app until the receiver deletes it. It is **not** a `photo_records` row: it never
+ * enters the index, so it cannot be put in Cloud, published, or forwarded through another P2P
+ * session. Local only, never synced, hard-deleted: no sync columns and no `deleted_at`.
+ *
+ * `file_path` is relative to the app's document directory (`platform/media-files`), never a
+ * `file://` URI. Position and heading are what the sender chose to send (null when the sender
+ * turned 附带位置与朝向 off, or the photo lies in one of the sender's privacy zones). The pair
+ * (`session_id`, `item_id`) is the sender's manifest entry: a download that is resumed or
+ * repeated inserts each file once.
+ */
+export const receivedPhotos = sqliteTable(
+  'received_photos',
+  {
+    id: text('id').primaryKey(),
+    /** The P2P session id (22 base64url characters) the photo arrived in. */
+    sessionId: text('session_id').notNull(),
+    /** The manifest item id, unique within the session. */
+    itemId: text('item_id').notNull(),
+    /** The sender's display name when the photo was received (a snapshot; shown as 来自 …). */
+    senderName: text('sender_name').notNull(),
+    /** UTC milliseconds the file finished downloading. */
+    receivedAt: integer('received_at').notNull(),
+    /** Path relative to the document directory. */
+    filePath: text('file_path').notNull(),
+    /** The original file name the sender had, for display and for saving to the library. */
+    originalName: text('original_name'),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    bytes: integer('bytes').notNull(),
+    mime: text('mime').notNull(),
+    takenAt: integer('taken_at'),
+    takenOffsetMin: integer('taken_offset_min'),
+    lat: real('lat'),
+    lng: real('lng'),
+    headingDeg: real('heading_deg'),
+    /** When the receiver saved a copy to the system photo library; null = not saved. */
+    savedToLibraryAt: integer('saved_to_library_at'),
+  },
+  (t) => [
+    uniqueIndex('received_photos_item').on(t.sessionId, t.itemId),
+    index('received_photos_received').on(t.receivedAt),
+  ],
+);
+
 export type PrivacyZoneRow = typeof privacyZones.$inferSelect;
 export type NewPrivacyZone = typeof privacyZones.$inferInsert;
+export type ReceivedPhotoRow = typeof receivedPhotos.$inferSelect;
+export type NewReceivedPhoto = typeof receivedPhotos.$inferInsert;
 export type BlogRow = typeof blogs.$inferSelect;
 export type NewBlog = typeof blogs.$inferInsert;
 export type Trip = typeof trips.$inferSelect;

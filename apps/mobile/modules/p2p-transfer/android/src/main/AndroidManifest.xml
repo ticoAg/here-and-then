@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Serving and joining: the local-only hotspot, the network of the sender, NSD discovery. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+  <!-- Binding the receiver's sockets to the sender's hotspot (ConnectivityManager.requestNetwork). -->
+  <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+  <!-- NSD / mDNS needs a multicast lock on some devices. -->
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+  <!-- A transfer holds a CPU wake lock (bounded) and a Wi-Fi lock while a session lives. -->
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <!--
+    Android 13+: startLocalOnlyHotspot and WifiNetworkSpecifier need NEARBY_WIFI_DEVICES. The
+    module never derives a position from Wi-Fi, hence neverForLocation (docs/tech-stack.md 7.5).
+  -->
+  <uses-permission
+    android:name="android.permission.NEARBY_WIFI_DEVICES"
+    android:usesPermissionFlags="neverForLocation" />
+  <!--
+    Android 12 and below: the same calls need the location permission. On Android 12 the user may
+    answer a location request with "approximate" only, so the coarse permission is asked for
+    together with the fine one (a request for the fine one alone is not shown on 12).
+  -->
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" />
+</manifest>

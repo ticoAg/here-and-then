@@ -4,8 +4,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   DEFAULT_PUBLIC_MAP_FILTERS,
   boxAround,
+  boxContains,
+  boxFromViewFractions,
   photoMatchesQuery,
   publicFiltersActive,
+  roundBox,
   routesOf,
   stopsBox,
   summarizeInBox,
@@ -47,6 +50,7 @@ import {
 import { formatNumber } from '@/ui/format';
 import { colors, radii, text } from '@/ui/theme';
 
+import { BOX_BAR_HEIGHT, BOX_MARGIN, BoxBar, BoxFrame } from './BoxSelect';
 import { LayerMenu, type HeadingCounts, type MapLayer } from './LayerMenu';
 import { useLocatedPhotos, type LocatedPhoto } from './located-photos';
 import { STRIP_SIZE, ViewportPanel } from './ViewportPanel';
@@ -122,6 +126,11 @@ export function MapScreen() {
   const [bench, setBench] = useState(false);
   const [synthetic, setSynthetic] = useState(false);
   const [snapIndex, setSnapIndex] = useState<number>(PANEL_SNAPS.length - 1);
+  // 框选: the box tool of the share entry. A dashed frame stays on the screen while the map
+  // moves under it; the map has no way to draw a rectangle, so the frame is a view over it and
+  // its corners are turned into a geographic box (`boxFromViewFractions`).
+  const [selecting, setSelecting] = useState(false);
+  const [mapSize, setMapSize] = useState<{ width: number; height: number } | null>(null);
   const menu = useRef<BottomSheetModal>(null);
   const sheet = useRef<BottomSheet>(null);
 
@@ -133,6 +142,7 @@ export function MapScreen() {
   const changeLayer = (next: MapLayer) => {
     if (next === layer) return;
     setLayer(next);
+    setSelecting(false);
     setQuery('');
     setPickedPlace(null);
   };
@@ -324,6 +334,32 @@ export function MapScreen() {
   // Room below the search box taken by the travel-mode bar (34 px + gap), when it shows.
   const belowBar = travelling ? 42 : 0;
   const panelHeight = PANEL_SNAPS[snapIndex] ?? PANEL_SNAPS[0];
+  const insetBottom = selecting ? BOX_BAR_HEIGHT : panelHeight;
+  const boxTop = topBar + 64;
+  const boxBottom = BOX_BAR_HEIGHT + BOX_MARGIN.bottom;
+  const drawnBox = useMemo(
+    () =>
+      selecting && viewport && mapSize
+        ? roundBox(
+            boxFromViewFractions(viewport.bounds, {
+              left: BOX_MARGIN.left / mapSize.width,
+              right: 1 - BOX_MARGIN.right / mapSize.width,
+              top: boxTop / mapSize.height,
+              bottom: 1 - boxBottom / mapSize.height,
+            }),
+          )
+        : null,
+    [selecting, viewport, mapSize, boxTop, boxBottom],
+  );
+  const boxCount = useMemo(
+    () => (drawnBox ? shown.filter((p) => boxContains(drawnBox, p.lat, p.lng)).length : 0),
+    [drawnBox, shown],
+  );
+  const confirmBox = () => {
+    if (!drawnBox) return;
+    setSelecting(false);
+    router.push(routes.shareNew({ scope: 'area', bbox: drawnBox }));
+  };
   const searchPlaceholder = t(isPublic ? 'search.placeholderPublic' : 'search.placeholder');
   const filterActive = isPublic ? publicFiltersActive(publicFilters) : headingFilter !== 'any';
   const noMatch = !isPublic && search.trim() !== '' && shown.length === 0;
@@ -338,7 +374,7 @@ export function MapScreen() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <BottomSheetModalProvider>
-        <View style={styles.root}>
+        <View style={styles.root} onLayout={(e) => setMapSize(e.nativeEvent.layout)}>
           <PhotoMap
             photos={isPublic && !publicFilters.overlayMine ? NO_MINE_PHOTOS : mapPhotos}
             publicPhotos={publicPhotos}
@@ -348,7 +384,7 @@ export function MapScreen() {
             eventMarkers={routeMarkers}
             onSelectEvent={selectRouteMarker}
             cameraTarget={cameraTarget}
-            bottomInset={panelHeight}
+            bottomInset={insetBottom}
             onReady={() => setLoadMs(Date.now() - startedAt)}
             onViewportChange={setViewport}
             onSelectPhoto={(id) => router.push(routes.photo(id))}
@@ -426,16 +462,28 @@ export function MapScreen() {
             </View>
           ) : null}
 
-          <View style={[styles.side, { top: topBar + 72 }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('side.heading')}
-              onPress={() => router.push(routes.heading(viewport?.bounds))}
-              style={[styles.sideButton, styles.shadow]}
-            >
-              <Ionicons name="compass-outline" size={22} color={colors.ink} />
-            </Pressable>
-          </View>
+          {selecting ? null : (
+            <View style={[styles.side, { top: topBar + 72 }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('side.heading')}
+                onPress={() => router.push(routes.heading(viewport?.bounds))}
+                style={[styles.sideButton, styles.shadow]}
+              >
+                <Ionicons name="compass-outline" size={22} color={colors.ink} />
+              </Pressable>
+              {isPublic ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('side.box')}
+                  onPress={() => setSelecting(true)}
+                  style={[styles.sideButton, styles.shadow]}
+                >
+                  <Ionicons name="crop-outline" size={22} color={colors.ink} />
+                </Pressable>
+              )}
+            </View>
+          )}
 
           {bench ? (
             <View style={[styles.bench, { top: topBar + 72 + belowBar }]}>
@@ -455,41 +503,55 @@ export function MapScreen() {
           ) : null}
 
           {isPublic ? (
-            <PublicLegend bottom={panelHeight + 28} overlayMine={publicFilters.overlayMine} />
+            <PublicLegend bottom={insetBottom + 28} overlayMine={publicFilters.overlayMine} />
           ) : (
-            <Legend bottom={panelHeight + 28} />
+            <Legend bottom={insetBottom + 28} />
           )}
 
-          <BottomSheet
-            ref={sheet}
-            index={PANEL_SNAPS.length - 1}
-            snapPoints={PANEL_SNAPS as unknown as number[]}
-            enableDynamicSizing={false}
-            onChange={setSnapIndex}
-            backgroundStyle={styles.sheet}
-            handleIndicatorStyle={styles.handle}
-          >
-            <BottomSheetView>
-              {isPublic ? (
-                <ExplorePanel
-                  explore={explore}
-                  blogs={blogs}
-                  available={cloud}
-                  onPressPhoto={pressPublicPhoto}
-                  onPressBlog={pressBlog}
-                />
-              ) : (
-                <ViewportPanel
-                  summary={summary}
-                  libraryEmpty={located.length === 0}
-                  filtered={shown.length < source.length}
-                  onOpenPhoto={(id) => router.push(routes.photo(id))}
-                  onOpenAll={() => router.push(routes.gallery())}
-                  onOpenHeading={() => router.push(routes.heading(viewport?.bounds))}
-                />
-              )}
-            </BottomSheetView>
-          </BottomSheet>
+          {selecting ? (
+            <>
+              <BoxFrame top={boxTop} bottom={boxBottom} />
+              <BoxBar
+                count={boxCount}
+                onCancel={() => setSelecting(false)}
+                onConfirm={confirmBox}
+              />
+            </>
+          ) : (
+            <BottomSheet
+              ref={sheet}
+              index={PANEL_SNAPS.length - 1}
+              snapPoints={PANEL_SNAPS as unknown as number[]}
+              enableDynamicSizing={false}
+              onChange={setSnapIndex}
+              backgroundStyle={styles.sheet}
+              handleIndicatorStyle={styles.handle}
+            >
+              <BottomSheetView>
+                {isPublic ? (
+                  <ExplorePanel
+                    explore={explore}
+                    blogs={blogs}
+                    available={cloud}
+                    onPressPhoto={pressPublicPhoto}
+                    onPressBlog={pressBlog}
+                  />
+                ) : (
+                  <ViewportPanel
+                    summary={summary}
+                    libraryEmpty={located.length === 0}
+                    filtered={shown.length < source.length}
+                    onOpenPhoto={(id) => router.push(routes.photo(id))}
+                    onOpenAll={() => router.push(routes.gallery())}
+                    onOpenHeading={() => router.push(routes.heading(viewport?.bounds))}
+                    onShare={() =>
+                      router.push(routes.shareNew({ scope: 'area', bbox: viewport?.bounds }))
+                    }
+                  />
+                )}
+              </BottomSheetView>
+            </BottomSheet>
+          )}
 
           <LayerMenu
             sheetRef={menu}

@@ -105,6 +105,14 @@ function AppShell() {
           <Stack.Screen name="public/photo/[id]/index" />
           <Stack.Screen name="public/photo/[id]/same-spot" />
           <Stack.Screen name="public/user/[id]" />
+          {/* P2P sharing (M5). See src/navigation/routes.ts. */}
+          <Stack.Screen name="share/new" />
+          <Stack.Screen name="share/session" />
+          <Stack.Screen name="share/join" />
+          <Stack.Screen name="share/receive" />
+          <Stack.Screen name="share/received/index" />
+          <Stack.Screen name="share/received/[id]" />
+          <Stack.Screen name="share/received/photo/[id]" />
         </Stack.Protected>
       </Stack>
     </>

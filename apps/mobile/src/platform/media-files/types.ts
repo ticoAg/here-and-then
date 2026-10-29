@@ -22,6 +22,8 @@ export interface MediaFiles {
   remove(relPath: string): void;
   /** Deletes a directory with everything in it; nothing happens if it is not there. */
   removeDir(relDir: string): void;
+  /** The entries directly in a directory (names only); empty when it does not exist. */
+  list(relDir: string): { name: string; isDirectory: boolean }[];
   /** Reads a small text file given by a URI (used for `/proc` readings). Null when unreadable. */
   readText(uri: string): string | null;
   /** The first `length` bytes of a file given by a URI, or fewer if it is shorter. Null when unreadable. */

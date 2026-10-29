@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { db } from '@/db';
 import { tCount } from '@/i18n/count';
 import { requestSignIn, useAccount } from '@/features/account/account-store';
+import { MeShareRows } from '@/features/share';
 import { appConfig } from '@/platform/app-config';
 import { mediaIndex, type PermissionStatus } from '@/platform/media-index';
 import { routes } from '@/navigation/routes';
@@ -179,6 +180,8 @@ export function SourcesScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.faint} />
         </Pressable>
 
+        <MeShareRows />
+
         <Card inset style={styles.handling}>
           <Text style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}>
             {t('me.handling.title')}
@@ -201,6 +204,9 @@ export function SourcesScreen() {
         </Link>
         <Link href={routes.benchmarkS5} style={styles.devLink}>
           {t('me.dev.title')} · {t('me.dev.s5')}
+        </Link>
+        <Link href={routes.benchmarkS6} style={styles.devLink}>
+          {t('me.dev.title')} · {t('me.dev.s6')}
         </Link>
         <Link href={routes.benchmarkS7} style={styles.devLink}>
           {t('me.dev.title')} · {t('me.dev.s7')}
