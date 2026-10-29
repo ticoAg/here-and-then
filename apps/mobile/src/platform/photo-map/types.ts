@@ -79,6 +79,12 @@ export type MapEventMarker = {
   selected?: boolean;
 };
 
+/** A circle on the ground, for example a privacy zone. */
+export type MapCircle = {
+  center: { lat: number; lng: number };
+  radiusM: number;
+};
+
 export type PhotoMapProps = {
   photos: readonly MapPhoto[];
   /** A photo marker was tapped. */
@@ -109,4 +115,6 @@ export type PhotoMapProps = {
   eventMarkers?: readonly MapEventMarker[];
   /** An event dot was tapped. */
   onSelectEvent?: (id: string) => void;
+  /** A translucent circle with an outline, drawn under the photos. Absent: no circle. */
+  circle?: MapCircle;
 };

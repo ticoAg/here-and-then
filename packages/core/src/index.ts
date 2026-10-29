@@ -18,6 +18,7 @@ export * from './privacy';
 export * from './public-api';
 export * from './public-map';
 export * from './public-rules';
+export * from './publish-form';
 export * from './scan-diff';
 export * from './storage-transitions';
 export * from './suggest-location';

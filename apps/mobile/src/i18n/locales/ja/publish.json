@@ -1,0 +1,57 @@
+{
+  "title": "写真を公開",
+  "subtitle": "公開した写真は Cloud に同期され、公開マップで誰でも見られます。",
+  "close": "閉じる",
+  "noCloud": "このビルドは Cloud サービスに接続されていないため、写真を公開できません。",
+  "failed": "公開できませんでした。もう一度お試しください。",
+  "empty": {
+    "title": "公開する写真がありません",
+    "body": "選択が無効になりました。戻って写真を選び直してください。"
+  },
+  "info": {
+    "selected": "{{n}} 枚を選択",
+    "selectedWithLocal": "{{n}} 枚を選択（うち {{local}} 枚はこの端末のみ。先に Cloud へアップロードします）",
+    "zone": "{{n}} 枚がプライバシーゾーン「{{names}}」の近くにあるため、公開されません",
+    "zoneOne": "{{n}} 枚がプライバシーゾーン「{{names}}」の近くにあるため、公開されません",
+    "nameSeparator": "、",
+    "alreadyPublic": "{{n}} 枚はすでに公開済みで、設定はそのままです",
+    "alreadyPublicOne": "{{n}} 枚はすでに公開済みで、設定はそのままです",
+    "noPosition": "{{n}} 枚は位置情報がないため、公開マップには表示されません",
+    "noPositionOne": "{{n}} 枚は位置情報がないため、公開マップには表示されません"
+  },
+  "option": {
+    "location": "位置",
+    "locationExact": "正確",
+    "locationApprox": "約 500 m",
+    "heading": "撮影方向を表示",
+    "time": "撮影時刻",
+    "timeMinute": "分まで",
+    "timeDate": "日付のみ",
+    "device": "機種と撮影設定",
+    "size": "公開表示サイズ",
+    "sizeLong2048": "長辺 2048px",
+    "sizeOriginal": "オリジナル",
+    "sizeCapped": "うち {{n}} 枚の Cloud コピーは長辺 2048px のため、公開時も最大 2048px です。",
+    "sizeCappedOne": "うち {{n}} 枚の Cloud コピーは長辺 2048px のため、公開時も最大 2048px です。"
+  },
+  "footer": {
+    "local": "この端末の元の写真には影響しません。公開を取り下げると Cloud 非公開になり、Cloud のコピーは残ります。",
+    "saved": "公開を取り下げると表示は止まりますが、すでに他の人が保存したコピーは取り戻せません。"
+  },
+  "action": {
+    "publish": "{{n}} 枚を公開",
+    "publishOne": "{{n}} 枚を公開"
+  },
+  "done": {
+    "none": "公開した写真はありません",
+    "uploadAndPublish": "{{n}} 枚をアップロードして公開しました",
+    "uploadAndPublishOne": "{{n}} 枚をアップロードして公開しました",
+    "publish": "{{n}} 枚を公開しました",
+    "publishOne": "{{n}} 枚を公開しました",
+    "partlyUploaded": "{{n}} 枚を公開しました（うち {{m}} 枚をアップロード）",
+    "partlyUploadedOne": "{{n}} 枚を公開しました（うち {{m}} 枚をアップロード）",
+    "skipped": "プライバシーゾーン内の {{n}} 枚をスキップ",
+    "skippedOne": "プライバシーゾーン内の {{n}} 枚をスキップ",
+    "join": "。"
+  }
+}

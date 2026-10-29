@@ -1,3 +1,4 @@
+import { circleRing } from '@hereandthen/core';
 import {
   Camera,
   GeoJSONSource,
@@ -16,6 +17,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import { thumbnailUri } from '../thumbnails';
 import type {
   MapBounds,
+  MapCircle,
   MapEventMarker,
   MapPhoto,
   MapPublicPhoto,
@@ -91,6 +93,23 @@ function routeToFeatureCollection(
   };
 }
 
+function circleToFeatureCollection(circle: MapCircle): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        id: undefined,
+        properties: {},
+        geometry: {
+          type: 'Polygon',
+          coordinates: [circleRing(circle.center, circle.radiusM).map((p) => [p.lng, p.lat])],
+        },
+      },
+    ],
+  };
+}
+
 const EVENT_DOT = 24;
 const EVENT_TONES = { normal: '#131714', current: '#EA580C', muted: '#9AA19B' } as const;
 
@@ -132,9 +151,11 @@ export function PhotoMap({
   route,
   eventMarkers,
   onSelectEvent,
+  circle,
 }: PhotoMapProps) {
   const data = useMemo(() => toFeatureCollection(photos), [photos]);
   const routeData = useMemo(() => (route ? routeToFeatureCollection(route) : null), [route]);
+  const circleData = useMemo(() => (circle ? circleToFeatureCollection(circle) : null), [circle]);
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
   const publicData = useMemo(
     () => (publicPhotos ? toFeatureCollection(publicPhotos) : null),
@@ -288,6 +309,21 @@ export function PhotoMap({
           }}
         />
         <Images images={ICONS} />
+        {circleData ? (
+          // Under the route and the photos.
+          <GeoJSONSource id="circle" data={circleData}>
+            <Layer
+              id="circle-fill"
+              type="fill"
+              paint={{ 'fill-color': '#EA580C', 'fill-opacity': 0.18 }}
+            />
+            <Layer
+              id="circle-line"
+              type="line"
+              paint={{ 'line-color': '#EA580C', 'line-width': 2 }}
+            />
+          </GeoJSONSource>
+        ) : null}
         {routeData && routeData.features.length > 0 ? (
           // Under the photos. `tone` picks color and width: the day in focus stands out.
           <GeoJSONSource id="route" data={routeData}>
