@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The public Web pages (docs/tech-stack.md 7.4): blogs and place pages, rendered on the server
+  // with Hono JSX. They hold no data of their own: everything comes from the API Worker through
+  // the `API` service binding, so the public rules are enforced in one place (apps/api).
+  "name": "hereandthen-web",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-10-01",
+  "observability": { "enabled": true },
+  // No resource IDs here, as in apps/api. `API` is a Worker-to-Worker binding by name: deploy
+  // apps/api to the same env first, or the Web Worker's deploy fails.
+  "env": {
+    "dev": {
+      "name": "hereandthen-web-dev",
+      // PUBLIC_BASE_URL (the Web Worker's own origin, for canonical and Open Graph URLs) is set
+      // once the Worker has a domain, in `vars` here or as a dashboard variable.
+      "vars": { "ENVIRONMENT": "dev" },
+      "services": [{ "binding": "API", "service": "hereandthen-api-dev" }],
+    },
+    "prod": {
+      "name": "hereandthen-web-prod",
+      "vars": { "ENVIRONMENT": "prod" },
+      "services": [{ "binding": "API", "service": "hereandthen-api-prod" }],
+    },
+  },
+}
