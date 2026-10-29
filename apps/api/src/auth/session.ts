@@ -24,20 +24,43 @@ export const requireUser = createMiddleware<{
   Bindings: { DB: D1Database };
   Variables: AuthVariables;
 }>(async (c, next) => {
-  const header = c.req.header('Authorization');
-  const match = header ? BEARER.exec(header) : null;
-  if (!match?.[1]) return c.json({ error: 'unauthorized' }, 401);
+  const found = await findSessionUser(c.env.DB, c.req.header('Authorization'));
+  if (!found) return c.json({ error: 'unauthorized' }, 401);
+  c.set('user', found);
+  await next();
+});
+
+/** The user of a live session for an `Authorization` header value; null when there is none. */
+export async function findSessionUser(
+  d1: D1Database,
+  authorization: string | undefined,
+): Promise<AuthUser | null> {
+  const match = authorization ? BEARER.exec(authorization) : null;
+  if (!match?.[1]) return null;
   const token = match[1].split('.')[0] ?? '';
 
-  const db = createDb(c.env.DB);
-  const row = await db
+  const row = await createDb(d1)
     .select({ id: user.id, name: user.name, email: user.email })
     .from(session)
     .innerJoin(user, eq(user.id, session.userId))
     .where(and(eq(session.token, token), gt(session.expiresAt, new Date())))
     .get();
-  if (!row) return c.json({ error: 'unauthorized' }, 401);
+  return row ?? null;
+}
 
-  c.set('user', row);
+/** Variables `optionalUser` sets. */
+export type ViewerVariables = { viewer: AuthUser | null };
+
+/**
+ * For public routes that show a little more to a signed-in viewer (whether they favorited a
+ * blog, follow an author, may delete a comment). Sets `c.var.viewer` to the user of the bearer
+ * token, or null for no header or an invalid or expired token: it never answers 401, because the
+ * route is public. Routes read it with `c.get('viewer')`.
+ */
+export const optionalUser = createMiddleware<{
+  Bindings: { DB: D1Database };
+  Variables: ViewerVariables;
+}>(async (c, next) => {
+  c.set('viewer', await findSessionUser(c.env.DB, c.req.header('Authorization')));
   await next();
 });

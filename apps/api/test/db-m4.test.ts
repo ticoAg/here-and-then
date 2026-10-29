@@ -102,18 +102,16 @@ describe('M4 tables (migration 0001)', () => {
     expect(stops.map((s) => s.name)).toEqual(['A', 'B']);
     // The same order position cannot be used twice.
     await expect(
-      db
-        .insert(blogStops)
-        .values({
-          blogId: 'b2',
-          ord: 0,
-          day: 1,
-          provider: 'custom',
-          providerId: 'c',
-          name: 'C',
-          lat: 1,
-          lng: 1,
-        }),
+      db.insert(blogStops).values({
+        blogId: 'b2',
+        ord: 0,
+        day: 1,
+        provider: 'custom',
+        providerId: 'c',
+        name: 'C',
+        lat: 1,
+        lng: 1,
+      }),
     ).rejects.toThrow();
     // Routes through a place: the (provider, provider_id) index.
     const through = await db
@@ -131,18 +129,16 @@ describe('M4 tables (migration 0001)', () => {
     const db = createDb(env.DB);
     await expect(db.insert(blogs).values(blog('nobody', 'b3'))).rejects.toThrow();
     await expect(
-      db
-        .insert(blogStops)
-        .values({
-          blogId: 'no-blog',
-          ord: 0,
-          day: 1,
-          provider: 'osm',
-          providerId: 'node/1',
-          name: 'A',
-          lat: 1,
-          lng: 1,
-        }),
+      db.insert(blogStops).values({
+        blogId: 'no-blog',
+        ord: 0,
+        day: 1,
+        provider: 'osm',
+        providerId: 'node/1',
+        name: 'A',
+        lat: 1,
+        lng: 1,
+      }),
     ).rejects.toThrow();
   });
 
@@ -187,15 +183,13 @@ describe('M4 tables (migration 0001)', () => {
     const owner = await createTestUser(env);
     const reader = await createTestUser(env);
     await db.insert(blogs).values(blog(owner.userId, 'b4'));
-    await db
-      .insert(comments)
-      .values({
-        id: 'c1',
-        blogId: 'b4',
-        authorId: reader.userId,
-        body: 'Great trip!',
-        createdAt: 5,
-      });
+    await db.insert(comments).values({
+      id: 'c1',
+      blogId: 'b4',
+      authorId: reader.userId,
+      body: 'Great trip!',
+      createdAt: 5,
+    });
     await db
       .insert(favorites)
       .values({ userId: reader.userId, kind: 'blog', target: 'b4', createdAt: 6 });
@@ -231,16 +225,14 @@ describe('M4 tables (migration 0001)', () => {
       updatedAt: 1,
     });
     await expect(
-      db
-        .insert(places)
-        .values({
-          provider: 'osm',
-          providerId: 'node/123',
-          names: {},
-          lat: 0,
-          lng: 0,
-          updatedAt: 2,
-        }),
+      db.insert(places).values({
+        provider: 'osm',
+        providerId: 'node/123',
+        names: {},
+        lat: 0,
+        lng: 0,
+        updatedAt: 2,
+      }),
     ).rejects.toThrow();
     const row = await db.select().from(places).where(eq(places.providerId, 'node/123')).get();
     expect(row?.names['zh-Hans']).toBe('断桥');

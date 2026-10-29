@@ -2,12 +2,13 @@ import { Hono } from 'hono';
 
 import { account } from './account/routes';
 import { authRoutes } from './auth/routes';
-import type { AuthVariables } from './auth/session';
+import type { AuthVariables, ViewerVariables } from './auth/session';
 import { cloud } from './cloud/routes';
 import { poi, type PoiBindings } from './poi/routes';
 import { publicRoutes } from './public/routes';
+import { social } from './social/routes';
 
-export type { AuthUser, AuthVariables } from './auth/session';
+export type { AuthUser, AuthVariables, ViewerVariables } from './auth/session';
 
 /** Secrets of the Cloud backend. Never in git: `wrangler secret put`, locally `.dev.vars`. */
 export type CloudSecrets = {
@@ -40,8 +41,14 @@ export type Bindings = PoiBindings &
     AUTH_BASE_URL?: string;
   };
 
-/** What Hono routes of this Worker are typed with. */
-export type AppEnv = { Bindings: Bindings; Variables: Partial<AuthVariables> };
+/**
+ * What Hono routes of this Worker are typed with. `user` is set by `requireUser`, `viewer` (the
+ * signed-in user or null) by `optionalUser`; never send a user's e-mail from a public route.
+ */
+export type AppEnv = {
+  Bindings: Bindings;
+  Variables: Partial<AuthVariables> & Partial<ViewerVariables>;
+};
 
 const app = new Hono<AppEnv>();
 
@@ -60,5 +67,8 @@ app.route('/cloud', cloud);
 
 // Public map: photo listing and images, no login (docs/tech-stack.md 7.3).
 app.route('/public', publicRoutes);
+
+// Favorites, follows and comments (docs/tech-stack.md 7.4); every route needs a signed-in user.
+app.route('/social', social);
 
 export default app;
