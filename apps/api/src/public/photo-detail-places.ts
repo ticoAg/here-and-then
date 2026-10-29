@@ -1,8 +1,10 @@
 import {
+  acceptedLanguages,
   haversineMeters,
   isOnSitePhoto,
   isPositionCorrected,
   ON_SITE_RADIUS_M,
+  pickPlaceName,
   privacyZoneBox,
   type GeoBox,
   type PublicPlaceRefDto,
@@ -88,7 +90,7 @@ export async function findOnSitePlaces(
       .from(places)
       .where(and(eq(places.provider, 'osm'), or(...chunk.map(boxCondition))))
       .all();
-    nearby.push(...rows.filter((p) => pickPlaceName(p.names, undefined) !== ''));
+    nearby.push(...rows.filter((p) => pickPlaceName(p.names, []) !== ''));
   }
 
   for (const { dto, row } of candidates) {
@@ -113,50 +115,12 @@ export async function findOnSitePlaces(
 
 // ---- names ---------------------------------------------------------------------------------------
 
-/** The language tags of an `Accept-Language` header, most wanted first. */
-export function acceptedLanguages(header: string | undefined): string[] {
-  if (!header) return [];
-  return header
-    .split(',')
-    .map((part, index) => {
-      const [tag = '', ...params] = part.trim().split(';');
-      const q = params.map((p) => /^\s*q=([\d.]+)\s*$/.exec(p)?.[1]).find((v) => v !== undefined);
-      const weight = q === undefined ? 1 : Number(q);
-      return { tag: tag.trim(), weight: Number.isFinite(weight) ? weight : 0, index };
-    })
-    .filter((x) => x.tag !== '' && x.tag !== '*' && x.weight > 0)
-    .sort((a, b) => b.weight - a.weight || a.index - b.index)
-    .map((x) => x.tag);
-}
-
-/**
- * The best of a place's cached names for the languages the request prefers: an exact tag, then
- * the same language with another script or region (`zh` finds `zh-Hans`), then English, then any.
- * Empty when the place has no name.
- */
-export function pickPlaceName(
-  names: Readonly<Record<string, string>>,
-  acceptLanguage: string | undefined,
-): string {
-  const entries = Object.entries(names).filter(([, v]) => typeof v === 'string' && v.trim() !== '');
-  const lookup = new Map(entries.map(([k, v]) => [k.toLowerCase(), v]));
-  for (const tag of acceptedLanguages(acceptLanguage)) {
-    const lower = tag.toLowerCase();
-    const exact = lookup.get(lower);
-    if (exact) return exact;
-    const language = lower.split('-')[0] ?? lower;
-    const sameLanguage = entries.find(([k]) => k.toLowerCase().split('-')[0] === language);
-    if (sameLanguage) return sameLanguage[1];
-  }
-  return lookup.get('en') ?? entries[0]?.[1] ?? '';
-}
-
 /** A cached place as the DTO of the photo detail; null when it has no usable name. */
 export function toPlaceRef(
   place: PlaceRow,
   acceptLanguage: string | undefined,
 ): PublicPlaceRefDto | null {
-  const name = pickPlaceName(place.names, acceptLanguage);
+  const name = pickPlaceName(place.names, acceptedLanguages(acceptLanguage));
   if (name === '') return null;
   return {
     provider: place.provider,

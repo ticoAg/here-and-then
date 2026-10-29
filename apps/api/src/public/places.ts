@@ -1,4 +1,5 @@
 import {
+  acceptedLanguages,
   decodePageCursor,
   encodePageCursor,
   matchesPlaceFilter,
@@ -8,14 +9,12 @@ import {
   pickPlaceName,
   placeHeadings,
   placeTarget,
-  type Language,
   type PublicPlaceDto,
   type PublicPlaceQuery,
 } from '@hereandthen/core';
 import { and, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 
-import { languageOf } from '../auth/mail';
 import { optionalUser } from '../auth/session';
 import { createDb, favorites, type Db } from '../db';
 import type { AppEnv } from '../index';
@@ -49,7 +48,8 @@ export async function getPlacePage(
     ref: { provider: 'osm'; providerId: string };
     query: PublicPlaceQuery;
     cursor: { t: number; id: string } | null;
-    language: Language;
+    /** A UI language, or the tags of `Accept-Language` best first (`pickPlaceName`). */
+    language: string | readonly string[];
     viewerId: string | null;
     nowMs: number;
   },
@@ -134,7 +134,7 @@ publicPlaceRoutes.get('/:provider/:providerId', optionalUser, async (c) => {
     ref: { provider: 'osm', providerId: ref.providerId },
     query,
     cursor,
-    language: languageOf(c.req.raw.headers),
+    language: acceptedLanguages(c.req.header('Accept-Language')),
     viewerId: viewer?.id ?? null,
     nowMs: Date.now(),
   });

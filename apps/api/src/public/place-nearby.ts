@@ -5,7 +5,6 @@ import {
   PLACE_NEARBY_RADIUS_M,
   pickPlaceName,
   privacyZoneBox,
-  type Language,
   type LatLng,
   type PublicNearbyPlaceDto,
 } from '@hereandthen/core';
@@ -58,7 +57,7 @@ async function countOnSite(db: Db, place: LatLng): Promise<number> {
 export async function nearbyPlaces(
   db: Db,
   self: { providerId: string; lat: number; lng: number },
-  language: Language,
+  language: string | readonly string[],
 ): Promise<PublicNearbyPlaceDto[]> {
   const box = privacyZoneBox({ lat: self.lat, lng: self.lng, radiusM: PLACE_NEARBY_RADIUS_M });
   const rows = await db

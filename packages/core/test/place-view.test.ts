@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  acceptedLanguages,
   appendNewPhotos,
   formatPlaceDistance,
   headingCaption,
@@ -23,6 +24,42 @@ describe('pickPlaceName', () => {
   });
   it('skips blank names', () => {
     expect(pickPlaceName({ ja: '  ', en: 'West Lake' }, 'ja')).toBe('West Lake');
+  });
+  it('follows the accepted languages in order, then en, zh-Hans, ja, then the first tag', () => {
+    const names = { de: 'Westsee', ja: '西湖JA', 'zh-Hans': '西湖', fr: 'Lac' };
+    expect(pickPlaceName(names, ['fr-FR', 'de'])).toBe('Lac');
+    expect(pickPlaceName(names, ['it', 'de-AT', 'fr'])).toBe('Westsee');
+    // No match: English, else zh-Hans, else ja, else the first tag in sorted order.
+    expect(pickPlaceName({ ...names, en: 'West Lake' }, ['it'])).toBe('West Lake');
+    expect(pickPlaceName(names, ['it'])).toBe('西湖');
+    expect(pickPlaceName({ de: 'Westsee', ja: '西湖JA' }, ['it'])).toBe('西湖JA');
+    expect(pickPlaceName({ fr: 'Lac', de: 'Westsee', und: 'X' }, [])).toBe('Westsee');
+    expect(pickPlaceName({ und: 'X' }, ['en'])).toBe('X');
+  });
+  it('gives the same answer whatever the order of the keys', () => {
+    const a = { zh: '甲', 'zh-Hant': '乙', fr: 'Lac', de: 'Westsee' };
+    const b = { de: 'Westsee', 'zh-Hant': '乙', fr: 'Lac', zh: '甲' };
+    for (const preferred of [['zh-Hans'], ['zh-TW'], ['it'], []]) {
+      expect(pickPlaceName(a, preferred)).toBe(pickPlaceName(b, preferred));
+    }
+    // Same language, other script: the first tag in sorted order.
+    expect(pickPlaceName(a, ['zh-Hans'])).toBe('甲');
+    expect(pickPlaceName({ 'zh-Hant': '乙', 'zh-CN': '丙' }, ['zh'])).toBe('丙');
+  });
+  it('compares tags without case', () => {
+    expect(pickPlaceName({ 'ZH-hans': '西湖', en: 'West Lake' }, 'zh-Hans')).toBe('西湖');
+  });
+});
+
+describe('acceptedLanguages', () => {
+  it('orders by quality, then position, and drops * and q=0', () => {
+    expect(acceptedLanguages('fr;q=0.5, ja, en;q=0.8, *;q=0.1, de;q=0')).toEqual([
+      'ja',
+      'en',
+      'fr',
+    ]);
+    expect(acceptedLanguages(undefined)).toEqual([]);
+    expect(acceptedLanguages('')).toEqual([]);
   });
 });
 
