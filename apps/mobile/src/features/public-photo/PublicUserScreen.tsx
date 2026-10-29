@@ -51,21 +51,25 @@ const GAP = 4;
  * the profile carries. The prototype's bio and city are not in the data and are left out.
  */
 export function PublicUserScreen({ id }: { id: string }) {
-  const { state, reload, update } = useContentResource<PublicUserDto>(
+  const { state, reload, update, touch, refresh } = useContentResource<PublicUserDto>(
     id ? `${publicUserPath(id)}?limit=${PHOTO_PAGE_DEFAULT_LIMIT}` : null,
   );
   if (!id) return <StateScreen state={{ status: 'notFound' }} gone="userGone" onRetry={reload} />;
   if (state.status !== 'ready')
     return <StateScreen state={state} gone="userGone" onRetry={reload} />;
-  return <Profile first={state.data} update={update} />;
+  return <Profile first={state.data} update={update} touch={touch} refresh={refresh} />;
 }
 
 function Profile({
   first,
   update,
+  touch,
+  refresh,
 }: {
   first: PublicUserDto;
   update: (change: (d: PublicUserDto) => PublicUserDto) => void;
+  touch: () => void;
+  refresh: () => void;
 }) {
   const { t } = useTranslation('publicPhoto');
   const insets = useSafeAreaInsets();
@@ -122,6 +126,8 @@ function Profile({
   const follow = useFollow({
     userId: user.id,
     following: viewer?.following ?? null,
+    touch,
+    refresh,
     onChange: (following, followerCount) =>
       update((d) => {
         const was = d.viewer?.following ?? false;

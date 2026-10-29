@@ -19,6 +19,10 @@ export function useFollow(args: {
   following: boolean | null;
   /** The new state, and the follower count when the server told it. */
   onChange: (following: boolean, followerCount: number | null) => void;
+  /** The change is about to show (`Resource.touch`): older loads of the page must not undo it. */
+  touch?: () => void;
+  /** The change has settled (`Resource.refresh`): read the page again for the true state. */
+  refresh?: () => void;
 }) {
   const { t } = useTranslation('publicPhoto');
   const [busy, setBusy] = useState(false);
@@ -32,6 +36,7 @@ export function useFollow(args: {
       const { userId, onChange } = args;
       const before = args.following === true;
       const next = wasSignedIn ? !before : true;
+      args.touch?.();
       onChange(next, null);
       try {
         const body: FollowBody = { userId, following: next };
@@ -41,6 +46,7 @@ export function useFollow(args: {
         onChange(wasSignedIn ? before : false, null);
         Alert.alert(t('photo.follow.failedTitle'), t('photo.follow.failed'));
       }
+      args.refresh?.();
     } finally {
       setBusy(false);
     }

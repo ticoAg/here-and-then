@@ -159,6 +159,7 @@ function ReadyView({ id, data, blog }: { id: string; data: PublicBlogDto; blog: 
       if (!(await requestSignIn('account'))) return;
       const before = { viewer, count: summary.favoriteCount };
       const favorited = !viewer.favorited;
+      blog.touch();
       blog.patch((d) => ({
         ...d,
         blog: { ...d.blog, favoriteCount: Math.max(0, before.count + (favorited ? 1 : -1)) },
@@ -179,6 +180,9 @@ function ReadyView({ id, data, blog }: { id: string; data: PublicBlogDto; blog: 
         }));
         Alert.alert(t('bar.favoriteFailed'));
       }
+      // Read the server's state once the change has settled (counts, and the flags of a reload
+      // that was ignored while the toggle was under way).
+      void blog.refresh();
     } finally {
       busy.current.favorite = false;
     }
@@ -191,6 +195,7 @@ function ReadyView({ id, data, blog }: { id: string; data: PublicBlogDto; blog: 
       if (!(await requestSignIn('account'))) return;
       const was = viewer.following;
       const following = !was;
+      blog.touch();
       blog.patch((d) => ({ ...d, viewer: { ...(d.viewer ?? NO_VIEWER), following } }));
       try {
         const answer = await setFollowing(summary.author.id, following);
@@ -202,6 +207,7 @@ function ReadyView({ id, data, blog }: { id: string; data: PublicBlogDto; blog: 
         blog.patch((d) => ({ ...d, viewer: { ...(d.viewer ?? NO_VIEWER), following: was } }));
         Alert.alert(t('followFailed'));
       }
+      void blog.refresh();
     } finally {
       busy.current.follow = false;
     }
