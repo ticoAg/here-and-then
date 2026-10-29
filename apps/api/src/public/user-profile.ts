@@ -107,7 +107,7 @@ export async function loadPublicUser(
   ]);
 
   // Later pages of the photos do not repeat the blogs.
-  const summarized = args.cursor ? null : await summarizeAuthorBlogs(db, author, blogList.rows);
+  const summarized = args.cursor ? null : await summarizeAuthorBlogs(db, blogList.rows);
   return {
     user: { id: author.id, name: author.name },
     counts: {
