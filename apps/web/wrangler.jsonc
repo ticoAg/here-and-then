@@ -7,19 +7,28 @@
   "main": "src/index.tsx",
   "compatibility_date": "2026-10-01",
   "observability": { "enabled": true },
+  // Variables (typed in src/env.ts):
+  //   ENVIRONMENT       dev | prod.
+  //   PUBLIC_BASE_URL   this Worker's own origin, for canonical and Open Graph URLs.
+  //   API_PUBLIC_URL    the API Worker's public origin (https://...). Photos are loaded by the
+  //                     visitor's browser from `<API_PUBLIC_URL>/public/photos/:id/image`, which
+  //                     the service binding cannot do, so it must be reachable from the internet.
+  //                     It is also the one image origin the Content-Security-Policy allows. Empty
+  //                     renders the pages without photos. Set it here once apps/api has a domain (the
+  //                     empty value below would overwrite one set only in the dashboard).
   // No resource IDs here, as in apps/api. `API` is a Worker-to-Worker binding by name: deploy
   // apps/api to the same env first, or the Web Worker's deploy fails.
   "env": {
     "dev": {
       "name": "hereandthen-web-dev",
-      // PUBLIC_BASE_URL (the Web Worker's own origin, for canonical and Open Graph URLs) is set
-      // once the Worker has a domain, in `vars` here or as a dashboard variable.
-      "vars": { "ENVIRONMENT": "dev" },
+      // PUBLIC_BASE_URL is set once the Worker has a domain, in `vars` here or as a dashboard
+      // variable. API_PUBLIC_URL likewise, once apps/api has one (see above).
+      "vars": { "ENVIRONMENT": "dev", "API_PUBLIC_URL": "" },
       "services": [{ "binding": "API", "service": "hereandthen-api-dev" }],
     },
     "prod": {
       "name": "hereandthen-web-prod",
-      "vars": { "ENVIRONMENT": "prod" },
+      "vars": { "ENVIRONMENT": "prod", "API_PUBLIC_URL": "" },
       "services": [{ "binding": "API", "service": "hereandthen-api-prod" }],
     },
   },

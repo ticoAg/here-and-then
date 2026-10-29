@@ -3,6 +3,7 @@ import { html, raw } from 'hono/html';
 import type { PropsWithChildren } from 'hono/jsx';
 
 import { strings, type WebLang } from './lang';
+import { CACHE } from './security';
 import { PAGE_CSS } from './styles';
 
 export type OpenGraph = {
@@ -46,6 +47,7 @@ export function Layout(props: LayoutProps) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="light dark" />
         <title>{fullTitle}</title>
         <meta name="description" content={description} />
         {noindex ? <meta name="robots" content="noindex" /> : null}
@@ -76,11 +78,21 @@ export function Layout(props: LayoutProps) {
   );
 }
 
-/** Sends a page as HTML with the doctype (`c.html` does not add one for JSX). */
+/** The statuses a page is sent with, and how long each may be cached. */
+export type PageStatus = 200 | 404 | 502;
+
+const CACHE_BY_STATUS: Record<PageStatus, string> = {
+  200: CACHE.page,
+  404: CACHE.missing,
+  502: CACHE.error,
+};
+
+/** Sends a page as HTML with the doctype (`c.html` does not add one for JSX) and its cache policy. */
 export function renderPage(
   c: Context,
   page: unknown,
-  status: 200 | 404 = 200,
+  status: PageStatus = 200,
 ): Response | Promise<Response> {
+  c.header('Cache-Control', CACHE_BY_STATUS[status]);
   return c.html(html`<!DOCTYPE html>${page}`, status);
 }
