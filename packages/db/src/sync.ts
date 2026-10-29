@@ -303,9 +303,13 @@ export function applyRemoteZones(
 /**
  * The user's photos waiting for their replica upload, oldest change first. Photos set to local
  * only or deleted meanwhile are left out. Includes `replicaWorkSql` so that the partial index
- * of the queue is used.
+ * of the queue is used. `after` continues behind a photo already looked at (queue order is
+ * `(updated_at, id)`), so a caller that skips photos does not read them again.
  */
-export function replicaJobsQuery(db: SyncSqliteDb, args: { ownerId: string; limit: number }) {
+export function replicaJobsQuery(
+  db: SyncSqliteDb,
+  args: { ownerId: string; limit: number; after?: { updatedAt: number; id: string } },
+) {
   return db
     .select({
       id: c.id,
@@ -330,6 +334,7 @@ export function replicaJobsQuery(db: SyncSqliteDb, args: { ownerId: string; limi
         eq(c.ownerId, args.ownerId),
         ne(c.storageState, 'localOnly'),
         isNull(c.deletedAt),
+        args.after && afterCursor(c.updatedAt, c.id, args.after),
       ),
     )
     .orderBy(asc(c.updatedAt), asc(c.id))

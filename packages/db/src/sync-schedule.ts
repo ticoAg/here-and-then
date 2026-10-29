@@ -14,10 +14,10 @@ export function syncBackoffMs(failures: number, jitter = 0.5): number {
   return Math.round(delay * (0.8 + 0.4 * jitter));
 }
 
-/** A photo whose upload failed this many times in a row gives up (`replica_state = failed`). */
-export const REPLICA_MAX_ATTEMPTS = 5;
-
-/** Waiting time before the next upload attempt of a photo, after `attempts` failures (>= 1). */
+/**
+ * Waiting time before the next upload attempt of a photo, after `attempts` failures (>= 1):
+ * 30 seconds, doubling, at most 30 minutes.
+ */
 export function replicaRetryDelayMs(attempts: number): number {
   const exponent = Math.max(0, Math.min(attempts, 12) - 1);
   return Math.min(30 * 60_000, 30_000 * 2 ** exponent);
@@ -28,19 +28,23 @@ export function replicaRetryDelayMs(attempts: number): number {
  * - `unavailable`: the original cannot be read (missing, access lost, only in the cloud). Waiting
  *   will not help; the photo fails at once.
  * - `rejected`: the server refused the replica for good (too large, wrong type).
- * - `transient`: network, server error, a stale URL. Try again later.
+ * - `transient`: network, server error, a refused or expired storage URL. The photo stays queued
+ *   (`pendingUpload`) and is tried again later, however often it fails: an outage must not turn
+ *   the whole queue into `failed`.
  */
 export type ReplicaFailureKind = 'unavailable' | 'rejected' | 'transient';
 
-/** What to do with a photo after a failed upload attempt: `attempts` counts this failure. */
+/**
+ * What to do with a photo after a failed upload attempt: `attempts` counts this failure. Only
+ * `unavailable` and `rejected` give up (`failed`); a transient failure keeps the photo queued and
+ * the retry delay (`replicaRetryDelayMs`) grows with `attempts`.
+ */
 export function replicaFailureOutcome(
   previousAttempts: number,
   kind: ReplicaFailureKind,
 ): { attempts: number; state: 'pendingUpload' | 'failed' } {
   const attempts = previousAttempts + 1;
-  if (kind !== 'transient' || attempts >= REPLICA_MAX_ATTEMPTS)
-    return { attempts, state: 'failed' };
-  return { attempts, state: 'pendingUpload' };
+  return { attempts, state: kind === 'transient' ? 'pendingUpload' : 'failed' };
 }
 
 /** `waiting` means: do not upload now, and the reason. */

@@ -2,7 +2,6 @@ import { createUuidV7 } from '@hereandthen/core';
 import { describe, expect, it } from 'vitest';
 import {
   createPushProgress,
-  REPLICA_MAX_ATTEMPTS,
   replicaFailureOutcome,
   replicaResizePlan,
   replicaRetryDelayMs,
@@ -32,14 +31,12 @@ describe('replica retries', () => {
     ]);
   });
 
-  it('retries transient failures until the cap and gives up at once for the others', () => {
+  it('keeps a photo queued however often a transient failure repeats, and fails the others at once', () => {
     expect(replicaFailureOutcome(0, 'transient')).toEqual({ attempts: 1, state: 'pendingUpload' });
-    expect(replicaFailureOutcome(REPLICA_MAX_ATTEMPTS - 2, 'transient').state).toBe(
-      'pendingUpload',
-    );
-    expect(replicaFailureOutcome(REPLICA_MAX_ATTEMPTS - 1, 'transient')).toEqual({
-      attempts: REPLICA_MAX_ATTEMPTS,
-      state: 'failed',
+    expect(replicaFailureOutcome(4, 'transient')).toEqual({ attempts: 5, state: 'pendingUpload' });
+    expect(replicaFailureOutcome(500, 'transient')).toEqual({
+      attempts: 501,
+      state: 'pendingUpload',
     });
     expect(replicaFailureOutcome(0, 'unavailable')).toEqual({ attempts: 1, state: 'failed' });
     expect(replicaFailureOutcome(0, 'rejected')).toEqual({ attempts: 1, state: 'failed' });

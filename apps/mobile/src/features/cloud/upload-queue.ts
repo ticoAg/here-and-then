@@ -23,8 +23,10 @@ import {
 
 // The replica upload queue: photos with `replica_state = pendingUpload` are produced, put on the
 // URL the Worker gives, confirmed, and marked `uploaded`. Failures are counted per photo
-// (`replica_attempts`): transient ones are retried later with a growing delay, the others (and
-// the fifth transient one in a row) end in `failed`, which `retryReplica` can queue again.
+// (`replica_attempts`): transient failures (network, server errors, a refused storage URL) keep
+// the photo queued and are retried later with a growing delay (at most 30 minutes), however
+// often they repeat; only an original that cannot be read and a replica the server refuses end
+// in `failed`, which `retryReplica` can queue again.
 
 const BATCH = 20;
 
@@ -48,13 +50,20 @@ export type QueueResult = {
 
 export async function runUploadQueue(ownerId: string, options: QueueOptions): Promise<QueueResult> {
   const result: QueueResult = { uploaded: 0, blocked: null, retryInMs: null };
-  const skipped = new Set<string>();
+  // Photos are looked at in queue order, once per run: `after` is the last one seen, so photos that
+  // wait for a retry or for their push are never read again (no quadratic rescan), and a photo
+  // that was uploaded or failed drops out of the query by itself.
+  let after: { updatedAt: number; id: string } | undefined;
+  const waitFor = (ms: number) => {
+    result.retryInMs = Math.min(result.retryInMs ?? ms, ms);
+  };
   for (;;) {
     if (options.isCancelled()) return result;
     const gate = uploadGate({
       wifiOnly: useSettings.getState().cloudWifiOnly,
       network: await network.getNetworkState(),
     });
+    if (options.isCancelled()) return result;
     setCloudStatus({ offline: gate === 'offline', pausedForWifi: gate === 'waitingForWifi' });
     if (gate !== 'ok') {
       result.blocked = gate;
@@ -64,25 +73,24 @@ export async function runUploadQueue(ownerId: string, options: QueueOptions): Pr
     const now = options.now();
     const pushedAt = useSettings.getState().syncPushedAt;
     let next: ReplicaJob | undefined;
-    for (const job of replicaJobsQuery(db, { ownerId, limit: BATCH + skipped.size }).all()) {
-      if (skipped.has(job.id)) continue;
-      const wait = (retryAt.get(job.id) ?? 0) - now;
-      if (wait > 0) {
-        result.retryInMs = Math.min(result.retryInMs ?? wait, wait);
-        skipped.add(job.id);
-        continue;
+    for (let more = true; more && !next;) {
+      const jobs = replicaJobsQuery(db, { ownerId, limit: BATCH, after }).all();
+      more = jobs.length === BATCH;
+      for (const job of jobs) {
+        after = { updatedAt: job.updatedAt, id: job.id };
+        const wait = (retryAt.get(job.id) ?? 0) - now;
+        if (wait > 0) {
+          waitFor(wait);
+          continue;
+        }
+        // The row has to be on the server before an upload URL can be asked for it.
+        if (job.updatedAt > pushedAt) continue;
+        next = job;
+        break;
       }
-      // The row has to be on the server before an upload URL can be asked for it.
-      if (job.updatedAt > pushedAt) {
-        skipped.add(job.id);
-        continue;
-      }
-      next = job;
-      break;
     }
     if (!next) return result;
 
-    skipped.add(next.id);
     setCloudStatus({ uploading: true });
     try {
       const outcome = await uploadOne(next);
@@ -95,6 +103,9 @@ export async function runUploadQueue(ownerId: string, options: QueueOptions): Pr
         result.blocked = 'offline';
         return result;
       }
+      // A transient failure keeps the photo queued; it was passed, so remember when it is due.
+      const due = (retryAt.get(next.id) ?? 0) - options.now();
+      if (due > 0) waitFor(due);
     } finally {
       setCloudStatus({ uploading: false });
     }
