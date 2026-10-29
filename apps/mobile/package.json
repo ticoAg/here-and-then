@@ -15,6 +15,7 @@
     "@expo/dom-webview": "~58.0.2",
     "@expo/vector-icons": "^15.1.1",
     "@gorhom/bottom-sheet": "5.2.14",
+    "@hereandthen/blog-schema": "workspace:*",
     "@hereandthen/core": "workspace:*",
     "@hereandthen/db": "workspace:*",
     "@maplibre/maplibre-react-native": "^11.5.0",

@@ -8,6 +8,8 @@ export * from './escape';
 export * from './gen-keys';
 export * from './generate';
 export * from './generate-edits';
+export * from './generate-publish';
+export * from './generate-s3';
 export * from './merge';
 export * from './public';
 export * from './render';

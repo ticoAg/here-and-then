@@ -18,6 +18,7 @@ import {
   type ViewPhoto,
 } from '@hereandthen/core';
 import {
+  blogsOfTripQuery,
   tripByIdQuery,
   tripEventsQuery,
   tripNotesQuery,
@@ -131,6 +132,7 @@ function TripDetail({
 }) {
   const { t } = useTranslation('trip');
   const { t: tTimeline } = useTranslation('timeline');
+  const { t: tBlog } = useTranslation('blog');
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const tick = useFocusTick();
@@ -143,6 +145,8 @@ function TripDetail({
   const photos = useLiveQuery(tripPhotosQuery(db, trip.id), [trip.id]).data;
   const notes = useLiveQuery(tripNotesQuery(db, trip.id), [trip.id]).data;
   const eventRows = useLiveQuery(tripEventsQuery(db, trip.id), [trip.id]).data;
+  // 生成游记 opens the trip's blog when it has one, else makes the draft (#28).
+  const blogId = useLiveQuery(blogsOfTripQuery(db, trip.id), [trip.id]).data[0]?.id ?? null;
 
   const startMs = trip.startAt ?? photos.find((p) => p.takenAt != null)?.takenAt ?? now;
   const endOrNow = trip.endAt ?? now;
@@ -523,13 +527,14 @@ function TripDetail({
       />
       <View style={[styles.overlay, { top: insets.top + 8 }]} pointerEvents="box-none">
         <BackButton />
-        <View accessibilityState={{ disabled: true }} style={styles.blog}>
-          <Ionicons name="create-outline" size={18} color={colors.faint} />
-          <Text style={styles.blogText}>{t('blog')}</Text>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{t('blogBadge')}</Text>
-          </View>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push(blogId ? routes.blog(blogId) : routes.newBlog(trip.id))}
+          style={styles.blog}
+        >
+          <Ionicons name="create-outline" size={18} color={colors.ink} />
+          <Text style={styles.blogText}>{blogId ? tBlog('entry.open') : t('blog')}</Text>
+        </Pressable>
       </View>
 
       <BottomSheet
@@ -754,7 +759,7 @@ const styles = StyleSheet.create({
   blog: {
     height: 44,
     paddingLeft: 12,
-    paddingRight: 10,
+    paddingRight: 16,
     borderRadius: radii.pill,
     backgroundColor: colors.card,
     flexDirection: 'row',
@@ -762,15 +767,7 @@ const styles = StyleSheet.create({
     gap: 6,
     elevation: 3,
   },
-  blogText: { fontSize: 14, fontWeight: '500', color: colors.faint },
-  badge: {
-    height: 16,
-    paddingHorizontal: 5,
-    borderRadius: 8,
-    backgroundColor: colors.surface2,
-    justifyContent: 'center',
-  },
-  badgeText: { fontSize: 10, color: colors.inkSoft },
+  blogText: { fontSize: 14, fontWeight: '500', color: colors.ink },
   sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: colors.card },
   handle: { width: 36, backgroundColor: colors.border },
   sheetBody: { flex: 1, paddingHorizontal: spacing.gutter, gap: 10 },
