@@ -25,6 +25,15 @@ export const SYNC_PULL_MAX_LIMIT = 500;
 /** The Worker rejects a row whose `updatedAt` is further ahead of its own clock than this. */
 export const SYNC_MAX_CLOCK_SKEW_MS = 5 * 60_000;
 
+/**
+ * The `publishedAt` a blog is stored with: never further ahead of the Worker's clock than the
+ * allowed skew. Lists order blogs by it, so a publish time in the future would pin a blog to the
+ * top of every list until then.
+ */
+export function clampPublishedAt(publishedAt: number | null, serverNowMs: number): number | null {
+  return publishedAt === null ? null : Math.min(publishedAt, serverNowMs + SYNC_MAX_CLOCK_SKEW_MS);
+}
+
 export const PRIVACY_ZONE_KINDS = ['home', 'work', 'other'] as const;
 export type PrivacyZoneKind = (typeof PRIVACY_ZONE_KINDS)[number];
 

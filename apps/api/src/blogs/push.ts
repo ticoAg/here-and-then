@@ -1,4 +1,5 @@
 import {
+  clampPublishedAt,
   lwwWinner,
   parseSyncBlogRow,
   SYNC_MAX_CLOCK_SKEW_MS,
@@ -100,7 +101,8 @@ export async function pushBlogRows(
     ) {
       rejected.push({ id: row.id, reason: 'clockSkew' });
     } else {
-      rows.push(row);
+      // The publish time orders the public lists: a time in the future must not pin the blog.
+      rows.push({ ...row, publishedAt: clampPublishedAt(row.publishedAt, ctx.now) });
     }
   }
   const stored = await loadBlogs(

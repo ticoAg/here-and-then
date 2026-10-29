@@ -355,6 +355,29 @@ describe('the public route of a blog', () => {
     expect(row!.pubMaxLng).toBeCloseTo(Math.max(...stops.map((s) => s.lng)), 6);
   });
 
+  it('clamps a publish time in the future so it cannot pin the blog to the top', async () => {
+    const { token } = await createTestUser(env);
+    const before = Date.now();
+    const future = blog(id('b-future'), publishedWith({ publishedAt: Date.UTC(2099, 0, 1) }));
+    const honest = blog(id('b-honest'), publishedWith({ publishedAt: before - 60_000 }));
+    const result = await pushWithBlogs(token, { blogs: [future, honest] });
+    expect(result.accepted.blogs).toEqual([future.id, honest.id]);
+    const after = Date.now();
+
+    const clamped = await storedBlog(future.id);
+    expect(clamped!.publishedAt).toBeGreaterThanOrEqual(before + SYNC_MAX_CLOCK_SKEW_MS);
+    expect(clamped!.publishedAt).toBeLessThanOrEqual(after + SYNC_MAX_CLOCK_SKEW_MS);
+    expect(clamped!.pubPublishedAt).toBe(clamped!.publishedAt);
+    // An honest time is stored as sent.
+    expect(await storedBlog(honest.id)).toMatchObject({
+      publishedAt: before - 60_000,
+      pubPublishedAt: before - 60_000,
+    });
+    // The device gets the clamped time back, not the one it sent.
+    const pulled = await pullAll(token);
+    expect(pulled.blogs?.find((b) => b.id === future.id)?.publishedAt).toBe(clamped!.publishedAt);
+  });
+
   it('snaps custom places always and points when the blog chose ~500 m', async () => {
     const { token } = await createTestUser(env);
     const exact = blog(id('b-exact'), publishedWith({ publicLocation: 'exact' }));

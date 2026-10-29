@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampPublishedAt,
   lwwWinner,
+  SYNC_MAX_CLOCK_SKEW_MS,
   parseSyncBlogRow,
   parseSyncPhotoRow,
   parseSyncPrivacyZoneRow,
@@ -230,5 +232,20 @@ describe('parseSyncBlogRow', () => {
       content: [{ type: 'x', text: 'a'.repeat(SYNC_BLOG_DOC_MAX_BYTES) }],
     };
     expect(parseSyncBlogRow({ ...blog(), doc: huge })).toBeNull();
+  });
+});
+
+describe('clampPublishedAt', () => {
+  const now = 1_760_000_000_000;
+  it('keeps a publish time that is not ahead of the allowed skew', () => {
+    expect(clampPublishedAt(null, now)).toBeNull();
+    expect(clampPublishedAt(now - 86_400_000, now)).toBe(now - 86_400_000);
+    expect(clampPublishedAt(now + SYNC_MAX_CLOCK_SKEW_MS, now)).toBe(now + SYNC_MAX_CLOCK_SKEW_MS);
+  });
+  it('cuts a time further ahead down to now plus the skew', () => {
+    expect(clampPublishedAt(now + SYNC_MAX_CLOCK_SKEW_MS + 1, now)).toBe(
+      now + SYNC_MAX_CLOCK_SKEW_MS,
+    );
+    expect(clampPublishedAt(Date.UTC(2099, 0, 1), now)).toBe(now + SYNC_MAX_CLOCK_SKEW_MS);
   });
 });
