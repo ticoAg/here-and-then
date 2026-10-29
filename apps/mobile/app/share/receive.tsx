@@ -1,13 +1,9 @@
-import { useLocalSearchParams } from 'expo-router';
-
-import { Placeholder } from '@/features/Placeholder';
-import { parseShareReceiveParams } from '@/navigation/routes';
+import { ReceiveScreen } from '@/features/share';
 
 /**
- * The receiver's progress (#33): connecting, waiting for approval, downloading. Param:
- * `sessionId`. Placeholder until `src/features/share` replaces the body.
+ * The receiver's progress (#33): downloading, retry, cancel, and the ending. The joined session
+ * is held by the share feature's store, so the `sessionId` param is only informative.
  */
 export default function ShareReceiveRoute() {
-  const { sessionId } = parseShareReceiveParams(useLocalSearchParams());
-  return <Placeholder title={`接收中 ${sessionId}`} />;
+  return <ReceiveScreen />;
 }

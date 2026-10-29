@@ -1,13 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { Placeholder } from '@/features/Placeholder';
+import { ReceivedShareScreen } from '@/features/share';
 import { parseReceivedShareParams } from '@/navigation/routes';
 
-/**
- * One received share (#33). Param: `id`, the P2P session id. Placeholder until
- * `src/features/share` replaces the body.
- */
+/** One received share (#33). Param: `id`, the P2P session id. */
 export default function ReceivedShareRoute() {
   const { sessionId } = parseReceivedShareParams(useLocalSearchParams());
-  return <Placeholder title={`收到的共享 ${sessionId}`} />;
+  return <ReceivedShareScreen sessionId={sessionId} />;
 }
