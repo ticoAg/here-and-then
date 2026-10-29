@@ -14,24 +14,7 @@ describe('GET /health', () => {
   });
 });
 
-describe('placeholder pages', () => {
-  it('serves a blog page as HTML with a language and a title', async () => {
-    const res = await get('/b/0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b');
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toContain('text/html');
-    const html = await res.text();
-    expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
-    expect(html).toContain('<html lang="en">');
-    expect(html).toContain('<title>Coming soon · HereAndThen</title>');
-    expect(html).toContain('<meta name="robots" content="noindex"/>');
-  });
-
-  it('serves a place page, with the provider id as one encoded segment', async () => {
-    const res = await get('/p/osm/node%2F123');
-    expect(res.status).toBe(200);
-    expect(await res.text()).toContain('Photos of this place');
-  });
-
+describe('routing and not-found pages', () => {
   it('answers 404 for ids that are not valid, and for unknown routes', async () => {
     expect((await get('/b/has.dots')).status).toBe(404);
     expect((await get('/p/osm/node-123')).status).toBe(404);
@@ -39,33 +22,39 @@ describe('placeholder pages', () => {
     expect((await get('/p/google/x')).status).toBe(404);
     const missing = await get('/nope');
     expect(missing.status).toBe(404);
+    expect(missing.headers.get('content-type')).toContain('text/html');
     expect(await missing.text()).toContain('Page not found');
   });
 
-  it("follows the visitor's language", async () => {
-    const zh = await (await get('/b/b1', { 'accept-language': 'zh-CN,zh;q=0.9,en;q=0.5' })).text();
+  it('has a small home page', async () => {
+    const res = await get('/');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<h1>HereAndThen</h1>');
+  });
+
+  it("follows the visitor's language on the not-found page", async () => {
+    const zh = await (await get('/nope', { 'accept-language': 'zh-CN,zh;q=0.9,en;q=0.5' })).text();
     expect(zh).toContain('<html lang="zh-Hans">');
-    expect(zh).toContain('即将上线');
-    const ja = await (await get('/p/osm/node%2F1', { 'accept-language': 'ja' })).text();
+    expect(zh).toContain('找不到这个页面');
+    const ja = await (await get('/nope', { 'accept-language': 'ja' })).text();
     expect(ja).toContain('<html lang="ja">');
-    expect(ja).toContain('近日公開');
+    expect(ja).toContain('ページが見つかりません');
   });
 });
 
 describe('Open Graph and canonical tags', () => {
   it('are added when the site has an origin, and the path is escaped', async () => {
     const res = await app.request(
-      '/p/osm/node%2F42',
+      '/p/osm/node%2F123?range=season',
       {},
       { ...env, PUBLIC_BASE_URL: 'https://hat.example/' },
     );
     const html = await res.text();
-    expect(html).toContain('<link rel="canonical" href="https://hat.example/p/osm/node%2F42"/>');
+    expect(html).toContain('<link rel="canonical" href="https://hat.example/p/osm/node%2F123"/>');
     expect(html).toContain(
-      '<meta property="og:url" content="https://hat.example/p/osm/node%2F42"/>',
+      '<meta property="og:url" content="https://hat.example/p/osm/node%2F123"/>',
     );
     expect(html).toContain('<meta property="og:type" content="website"/>');
-    expect(html).toContain('<meta name="twitter:card" content="summary"/>');
     expect(html).toContain('<meta property="og:site_name" content="HereAndThen"/>');
   });
 

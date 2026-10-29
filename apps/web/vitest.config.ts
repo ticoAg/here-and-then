@@ -10,6 +10,8 @@ export default defineConfig({
       miniflare: {
         // The API Worker is not running in tests: `API` answers from test/mock-api.ts.
         serviceBindings: { API: mockApi },
+        // Where the browser would load photos from (the wrangler value is empty until the API has a domain).
+        bindings: { API_PUBLIC_URL: 'https://api.test' },
       },
     }),
   ],
