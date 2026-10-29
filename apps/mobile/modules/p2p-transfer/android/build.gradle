@@ -18,5 +18,7 @@ android {
 }
 
 dependencies {
+  // Reads and rewrites the EXIF of the photos that are offered (GPS and heading), as media-index does.
+  implementation "androidx.exifinterface:exifinterface:1.4.2"
   testImplementation "junit:junit:4.13.2"
 }
