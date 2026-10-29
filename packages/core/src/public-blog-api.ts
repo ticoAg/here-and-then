@@ -378,8 +378,16 @@ export type PublicUserDto = {
   counts: { photos: number; blogs: number; followers: number };
   photos: PublicPhotoDto[];
   nextCursor: string | null;
-  /** Their latest public blogs, at most `PAGE_DEFAULT_LIMIT`; more with `GET /public/blogs?authorId=`. */
+  /**
+   * Their latest public blogs, at most `PAGE_DEFAULT_LIMIT`; more with `GET /public/blogs?authorId=`.
+   * Only the first page (no `cursor`) has them; later pages answer `[]`.
+   */
   blogs: PublicBlogSummaryDto[];
+  /**
+   * The ids among `photos` that are on-site photos (实地, decision 7) of a cached place: the pill
+   * of the photo grid. Added by #32; absent from an older server.
+   */
+  onSitePhotoIds?: string[];
   /** Null without a login. */
   viewer: { following: boolean; isSelf: boolean } | null;
 };
@@ -393,6 +401,10 @@ export type PublicPhotoDetailDto = {
   sameSpot: { comparable: boolean; count: number };
   /** Public blogs that show the photo, newest first, at most `PAGE_DEFAULT_LIMIT`. */
   blogs: { id: string; title: string }[];
+  /** Public photos of the photographer: the 拍摄者 row. Added by #32; absent from an older server. */
+  photographerPhotoCount?: number;
+  /** Null without a login. Added by #32 for the 关注 button; absent from an older server. */
+  viewer?: { following: boolean; isSelf: boolean } | null;
 };
 
 /** `GET /public/photos/:id/same-spot?limit=&cursor=` */

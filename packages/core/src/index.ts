@@ -19,6 +19,7 @@ export * from './privacy';
 export * from './public-api';
 export * from './public-blog-api';
 export * from './public-map';
+export * from './public-photo';
 export * from './public-rules';
 export * from './publish-form';
 export * from './same-spot';
