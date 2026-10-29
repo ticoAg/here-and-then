@@ -396,6 +396,8 @@ M3 分地基阶段和功能阶段。地基阶段（本节）定下共享契约�
 
 **地基阶段留给功能阶段的事。** 邀请码的创建界面（M3 用手工 SQL）；副本上传和删除的具体接口（预签名 URL 的请求形状）；`syncPushedAt` 的推进时机和重试策略；Better Auth 邮件模板；公开图片的 `Cache-Control`。这些由所属功能决定，需要改共享契约时先改本文。
 
+**公开地图（#27）。** 公开层是地图页（`features/map/MapScreen.tsx`）的第二个图层，不是新页面：在「图层与筛选」里选「公开照片」后，搜索框变成「搜索公开照片」，菜单显示「只看近一年」「只看有朝向」「叠加我的照片」三个开关（`PublicMapFilters`，叠加默认开，和原型一致；任何开关偏离默认值时菜单按钮显示提示点），底部面板换成 `features/explore/ExplorePanel`。纯逻辑都在 `packages/core/src/public-map.ts`（有测试）：`publicQueryFor` 把视野和开关变成 `PublicPhotosQuery`（视野按 API 的要求规整，经度折回 ±180，跨度达 360° 就取整个经度范围；`since` 取 365 天前的 UTC 日零点，一天内不变，所以缓存键稳定），`publicQueryKey`（框取四位小数）、`viewportMoved`、`formatPublicTaken`、`sortPublicPhotos`、`ResponseCache` 和面板状态的 `exploreReducer`。数据只在三种时机请求：进入公开层、切换开关、点「在此区域搜索」；平移和缩放只设置 `moved`，当前视野有不到 75% 落在上次搜索的范围内，或上次结果被截断（`truncated`）而视野缩到不足原范围的一半时，才显示「在此区域搜索」。`features/explore/public-api-client.ts` 不带登录调用 `GET /public/photos`（10 秒超时，新请求中止旧请求，错误类型 `notConfigured`、`offline`、`timeout`、`server`、`badResponse`），`useExplore` 缓存最近 20 个查询的结果，5 分钟后过期，所以撤回的照片最迟几分钟后消失，「重试」绕过缓存；没有服务器配置时不发任何请求，面板只显示说明。标记由 `PhotoMap` 的 `publicPhotos`、`selectedPublicId`、`onSelectPublicPhoto` 画出：独立的 GeoJSON 数据源（原生聚合，方形图标和带方形色块的胶囊，由 `generate-icons.py` 生成），视野内未聚合的前 60 张叠加 `expo-image` 缩略图（`thumb`，经 `publicImagePath`），选中的那张始终画在最上面并带橙色边框；朝向扇形和虚线圈与「我的」相同，我的照片图层画在公开层之上；约 500 m 的位置（`approx`）按格子中心原样绘制，卡片上有「约 500 m」小标签。搜索任意地点复用 `poiProvider.search`（Worker 的 POI 代理），结果只用来移动相机，不写入 `pois`。底部面板的照片卡片（`takenAt` 与 `takenOffsetMin` 同时有时显示照片当地时间，否则显示 `takenDate`；朝向是 8 方位名加度数，没有则「方向未知」）与地图双向联动，卡片角上的按钮打开最简的全屏大图（`display`）；路线和游记两个标签在 M4 之前是空状态。公开请求的视野包含被底部面板盖住的部分，所以数量按整个视野计算。
+
 ## 8. 依赖准入标准
 
 新增依赖必须满足以下全部条件，并在本文第 3 节登记。不满足时，要写明理由和退出方案。
