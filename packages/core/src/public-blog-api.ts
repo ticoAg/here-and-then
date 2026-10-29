@@ -131,6 +131,8 @@ export type PageQuery = {
 
 export const PAGE_DEFAULT_LIMIT = 20;
 export const PAGE_MAX_LIMIT = 50;
+/** Blog lists build each blog from its stored document, so a page holds fewer than other lists. */
+export const BLOGS_PAGE_MAX_LIMIT = 20;
 export const PHOTO_PAGE_DEFAULT_LIMIT = 60;
 export const PHOTO_PAGE_MAX_LIMIT = 200;
 export const CURSOR_MAX_LENGTH = 200;
@@ -211,6 +213,12 @@ export type PublicBlogSummaryDto = {
 
 export const BLOG_EXCERPT_MAX = 140;
 export const PUBLIC_STOPS_MAX = 100;
+/**
+ * Most distinct photos the Worker looks up to serve one blog (its cover and the photos of its
+ * document, in order). The editor's `validateDoc` allows no more; this bounds an anonymous
+ * request on a stored document that has more.
+ */
+export const PUBLIC_BLOG_PHOTOS_MAX = 300;
 
 export type PublicBlogsQuery = PageQuery & {
   /** Blogs whose route (the box around its public stops) meets this area. */
@@ -221,7 +229,7 @@ export type PublicBlogsQuery = PageQuery & {
 
 /** `GET /public/blogs?bbox=west,south,east,north&authorId=&limit=&cursor=`: bbox or authorId is required. */
 export function parsePublicBlogsQuery(params: Params): PublicBlogsQuery | null {
-  const page = parsePageQuery(params);
+  const page = parsePageQuery(params, BLOGS_PAGE_MAX_LIMIT);
   if (!page) return null;
   const query: PublicBlogsQuery = { ...page };
   const bbox = params.get('bbox');

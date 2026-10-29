@@ -1,4 +1,4 @@
-import type { PrivacyZone, SyncBlogRow } from '@hereandthen/core';
+import { parsePlaceRef, type PrivacyZone, type SyncBlogRow } from '@hereandthen/core';
 import type { BlogStop } from '@hereandthen/blog-schema';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { and, eq, getTableColumns, inArray, isNull, or, sql } from 'drizzle-orm';
@@ -55,63 +55,46 @@ const stopValues = (blogId: string, s: BlogStop) => ({
 /** The `und` (undetermined) language tag names a place whose language the author's blog does not say. */
 const UNDETERMINED = 'und';
 
-const onlyUndetermined = (names: Record<string, string>): boolean => {
-  const keys = Object.keys(names);
-  return keys.length === 0 || (keys.length === 1 && keys[0] === UNDETERMINED);
-};
+/** Rows per `places` insert: 8 columns each, and D1 allows 100 bound parameters. */
+const PLACES_PER_STATEMENT = 10;
+
+/** Longest `kind` a blog card may put in the cache (OSM values are short words). */
+const KIND_MAX = 64;
 
 /**
- * The `places` rows the public stops of a blog call for. A place the server does not know yet is
- * added with the name and position of the card; a row made by an earlier blog (names only in
- * `und`) is refreshed; a row that has real names (the POI proxy filled it) is left alone.
+ * The `places` rows the public stops of a blog may add. A blog is only a HINT about a place: it
+ * adds a row for an OSM id that the cache does not have yet (and only for a well-formed id with a
+ * real position), with the name and position of the card, and never changes a row that exists.
+ * The POI proxy (`poi/places-cache.ts`) is the source that writes real names, positions and kinds
+ * and replaces such a hint; a blog cannot poison what another user's place page shows. Needs no
+ * lookup: the insert does nothing when the row exists.
  */
-export async function placeStatements(
-  db: Db,
-  stops: readonly BlogStop[],
-  now: number,
-): Promise<Statement[]> {
+export function placeStatements(db: Db, stops: readonly BlogStop[], now: number): Statement[] {
   const byId = new Map<string, BlogStop>();
-  for (const s of stops)
-    if (s.provider === 'osm' && !byId.has(s.providerId)) byId.set(s.providerId, s);
-  if (byId.size === 0) return [];
-  const existing = new Map<string, Record<string, string>>();
-  for (const part of chunks([...byId.keys()], LOOKUP_CHUNK)) {
-    const rows = await db
-      .select({ providerId: places.providerId, names: places.names })
-      .from(places)
-      .where(and(eq(places.provider, 'osm'), inArray(places.providerId, part)));
-    for (const r of rows) existing.set(r.providerId, r.names);
+  for (const s of stops) {
+    if (s.provider !== 'osm' || byId.has(s.providerId)) continue;
+    if (!parsePlaceRef('osm', s.providerId)) continue;
+    if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) continue;
+    if (Math.abs(s.lat) > 90 || Math.abs(s.lng) > 180) continue;
+    byId.set(s.providerId, s);
   }
-  const out: Statement[] = [];
-  for (const [providerId, s] of byId) {
-    const names = { [UNDETERMINED]: s.name };
-    const known = existing.get(providerId);
-    if (known === undefined) {
-      out.push(
-        db
-          .insert(places)
-          .values({
-            provider: 'osm',
-            providerId,
-            names,
-            lat: s.lat,
-            lng: s.lng,
-            kind: s.kind,
-            subtitle: null,
-            updatedAt: now,
-          })
-          .onConflictDoNothing(),
-      );
-    } else if (onlyUndetermined(known)) {
-      out.push(
-        db
-          .update(places)
-          .set({ names, lat: s.lat, lng: s.lng, kind: s.kind, updatedAt: now })
-          .where(and(eq(places.provider, 'osm'), eq(places.providerId, providerId))),
-      );
-    }
-  }
-  return out;
+  return chunks([...byId.values()], PLACES_PER_STATEMENT).map((part) =>
+    db
+      .insert(places)
+      .values(
+        part.map((s) => ({
+          provider: 'osm' as const,
+          providerId: s.providerId,
+          names: { [UNDETERMINED]: s.name },
+          lat: s.lat,
+          lng: s.lng,
+          kind: s.kind === null ? null : s.kind.slice(0, KIND_MAX),
+          subtitle: null,
+          updatedAt: now,
+        })),
+      )
+      .onConflictDoNothing(),
+  );
 }
 
 /**

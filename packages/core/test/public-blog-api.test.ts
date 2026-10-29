@@ -107,6 +107,8 @@ describe('parsePublicBlogsQuery', () => {
       authorId: 'u1',
       limit: 10,
     });
+    // A blog list builds every blog from its document: the page is cut shorter than other lists.
+    expect(parsePublicBlogsQuery(params('authorId=u1&limit=500'))?.limit).toBe(20);
   });
 
   it('rejects an invalid bbox, author or cursor', () => {

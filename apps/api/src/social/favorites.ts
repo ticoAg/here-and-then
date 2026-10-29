@@ -1,13 +1,13 @@
 import {
+  acceptedLanguages,
   parsePlaceTarget,
-  poiDisplayName,
-  resolveLanguage,
+  pickPlaceName,
   type FavoriteBody,
   type FavoriteResponse,
   type FavoritesResponse,
   type PublicPlaceRefDto,
 } from '@hereandthen/core';
-import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { blogs, favorites, places, user, type Db } from '../db';
 import { findPublicBlog, summarizeBlogs } from '../public/blogs';
@@ -18,7 +18,22 @@ import { findPublicBlog, summarizeBlogs } from '../public/blogs';
 /** How many favorites of each kind `GET /social/favorites` returns, newest first. */
 export const FAVORITES_LIST_MAX = 100;
 
-type Result<T> = { status: 200; body: T } | { status: 400 | 404; body: { error: string } };
+/**
+ * Most favorites (places and blogs together) one user can hold. A place favorite needs no cached
+ * place, so without a bound one account could fill the table with garbage ids.
+ */
+export const FAVORITES_PER_USER_MAX = 1000;
+
+/** Ids per `IN (...)` lookup; D1 allows 100 bound parameters per statement, and `provider` is one. */
+const IN_CHUNK = 90;
+
+type Result<T> = { status: 200; body: T } | { status: 400 | 404 | 409; body: { error: string } };
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
 
 async function countFor(db: Db, kind: 'place' | 'blog', target: string): Promise<number> {
   const row = await db
@@ -46,10 +61,26 @@ export async function setFavorite(
   const isPublicBlog = body.kind === 'blog' && (await findPublicBlog(db, body.target)) !== null;
   if (body.favorited) {
     if (body.kind === 'blog' && !isPublicBlog) return { status: 404, body: { error: 'not_found' } };
-    await db
-      .insert(favorites)
-      .values({ userId, kind: body.kind, target: body.target, createdAt: now })
-      .onConflictDoNothing();
+    // One statement checks the cap and inserts, so parallel requests cannot pass it together.
+    // (`WHERE` is required by SQLite to tell `ON CONFLICT` from a join clause.)
+    await db.run(sql`
+      INSERT INTO favorites (user_id, kind, target, created_at)
+      SELECT ${userId}, ${body.kind}, ${body.target}, ${now}
+      WHERE (SELECT count(*) FROM favorites WHERE user_id = ${userId}) < ${FAVORITES_PER_USER_MAX}
+      ON CONFLICT DO NOTHING`);
+    const stored = await db
+      .select({ n: count() })
+      .from(favorites)
+      .where(
+        and(
+          eq(favorites.userId, userId),
+          eq(favorites.kind, body.kind),
+          eq(favorites.target, body.target),
+        ),
+      )
+      .get();
+    // Repeating a favorite that is already there stays a success at the cap.
+    if ((stored?.n ?? 0) === 0) return { status: 409, body: { error: 'too_many_favorites' } };
   } else {
     await db
       .delete(favorites)
@@ -98,24 +129,20 @@ export async function listFavorites(
     })
     .slice(0, FAVORITES_LIST_MAX);
 
-  const language = resolveLanguage(
-    (acceptLanguage ?? '').split(',').map((tag) => tag.split(';')[0] ?? ''),
-  );
-  const cached = placeRefs.length
-    ? await db
+  const language = acceptedLanguages(acceptLanguage);
+  const cached: (typeof places.$inferSelect)[] = [];
+  for (const part of chunks(
+    placeRefs.map((r) => r.providerId),
+    IN_CHUNK,
+  )) {
+    cached.push(
+      ...(await db
         .select()
         .from(places)
-        .where(
-          and(
-            eq(places.provider, 'osm'),
-            inArray(
-              places.providerId,
-              placeRefs.map((r) => r.providerId),
-            ),
-          ),
-        )
-        .all()
-    : [];
+        .where(and(eq(places.provider, 'osm'), inArray(places.providerId, part)))
+        .all()),
+    );
+  }
   const byId = new Map(cached.map((p) => [p.providerId, p]));
   // A place the server has never cached has no name or position to show yet; it stays in the
   // table and appears here as soon as a blog or a lookup caches it.
@@ -126,7 +153,7 @@ export async function listFavorites(
       {
         provider: row.provider,
         providerId: row.providerId,
-        name: poiDisplayName(row.names, language),
+        name: pickPlaceName(row.names, language),
         names: row.names,
         kind: row.kind,
         lat: row.lat,
@@ -135,14 +162,17 @@ export async function listFavorites(
     ];
   });
 
-  const blogRows = blogIds.length
-    ? await db
+  const blogRows: { blog: typeof blogs.$inferSelect; authorName: string }[] = [];
+  for (const part of chunks(blogIds, IN_CHUNK)) {
+    blogRows.push(
+      ...(await db
         .select({ blog: blogs, authorName: user.name })
         .from(blogs)
         .innerJoin(user, eq(user.id, blogs.ownerId))
-        .where(inArray(blogs.id, blogIds))
-        .all()
-    : [];
+        .where(inArray(blogs.id, part))
+        .all()),
+    );
+  }
   const order = new Map(blogIds.map((id, i) => [id, i]));
   const ordered = blogRows
     .map((r) => ({ ...r.blog, authorName: r.authorName }))

@@ -1,5 +1,5 @@
 import type { CommentBody, PublicCommentDto } from '@hereandthen/core';
-import { and, count, eq, gte, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { blogs, comments, type Db } from '../db';
 import { findPublicBlog, toCommentDto } from '../public/blogs';
@@ -24,21 +24,16 @@ export async function addComment(
   const blog = await findPublicBlog(db, body.blogId);
   if (!blog) return { status: 404, body: { error: 'not_found' } };
 
-  const recent = await db
-    .select({ n: count() })
-    .from(comments)
-    .where(
-      and(eq(comments.authorId, author.id), gte(comments.createdAt, now - COMMENT_RATE_WINDOW_MS)),
-    )
-    .get();
-  if ((recent?.n ?? 0) >= COMMENT_RATE_LIMIT) {
-    return { status: 429, body: { error: 'rate_limited' } };
-  }
-
+  // The limit and the insert are one statement, so parallel requests cannot all pass the check.
+  // A deleted comment still counts (soft delete).
   const id = crypto.randomUUID();
-  await db
-    .insert(comments)
-    .values({ id, blogId: blog.id, authorId: author.id, body: body.body, createdAt: now });
+  const inserted = await db.run(sql`
+    INSERT INTO comments (id, blog_id, author_id, body, created_at)
+    SELECT ${id}, ${blog.id}, ${author.id}, ${body.body}, ${now}
+    WHERE (
+      SELECT count(*) FROM comments WHERE author_id = ${author.id} AND created_at >= ${now - COMMENT_RATE_WINDOW_MS}
+    ) < ${COMMENT_RATE_LIMIT}`);
+  if (inserted.meta.changes === 0) return { status: 429, body: { error: 'rate_limited' } };
   return {
     status: 201,
     body: toCommentDto(

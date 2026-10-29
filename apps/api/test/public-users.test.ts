@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:workers';
+import { blogDoc, daySection, poiCard } from '@hereandthen/blog-schema';
 import {
   approximateLocation,
   PAGE_DEFAULT_LIMIT,
+  type PublicBlogsResponse,
   type PublicPhotoDto,
   type PublicUserDto,
 } from '@hereandthen/core';
@@ -270,8 +272,9 @@ describe('GET /public/users/:id', () => {
         endDate: '2026-10-05',
         dayCount: 1,
         distanceM: 12_500,
-        originName: 'Hangzhou',
-        destinationName: 'West Lake',
+        // From the public route (the one stop), not from the trip summary ('Hangzhou' to 'West Lake').
+        originName: 'Broken Bridge',
+        destinationName: 'Broken Bridge',
         photoCount: 1,
         excerpt: 'A walk around the lake.',
         favoriteCount: 1,
@@ -286,6 +289,46 @@ describe('GET /public/users/:id', () => {
           hasPlacePage: true,
         }),
       ]);
+    });
+
+    it('says the same about a blog as the blog list does, and never the names of a private trip summary', async () => {
+      const { userId } = await createTestUser(env, { name: 'Lin' });
+      // The trip summary starts at home (inside the zone) and ends at a secret cabin.
+      await addZone(env, userId, { lat: 35.0, lng: 139.0, radiusM: 300 });
+      const doc = blogDoc([
+        daySection(1, 'Day 1', [
+          poiCard({ name: 'My Flat', lat: 35.0, lng: 139.0, providerId: 'node/1' }),
+          poiCard({ name: 'Cafe', lat: 35.05, lng: 139.05, providerId: 'node/2' }),
+          poiCard({ name: 'Park', lat: 35.06, lng: 139.06, providerId: 'node/3' }),
+        ]),
+      ]);
+      await addPhoto(env, userId, 'p1');
+      await addPhoto(env, userId, 'p2', { storageState: 'cloudPrivate' });
+      await addBlog(env, userId, 'zoned', {
+        doc,
+        coverPhotoId: 'p2',
+        publishedAt: 500,
+        tripSummary: {
+          startAt: null,
+          endAt: null,
+          offsetMin: null,
+          distanceM: null,
+          originName: 'My Flat',
+          destinationName: 'Secret cabin',
+        },
+      });
+      await addBlog(env, userId, 'twin-a', { photoIds: ['p1'], publishedAt: 400 });
+      await addBlog(env, userId, 'twin-b', { photoIds: ['p1'], publishedAt: 400 });
+
+      const { body, text } = await profile(userId);
+      const list = await getJson<PublicBlogsResponse>(`/public/blogs?authorId=${userId}`);
+      expect(body.blogs.map((b) => b.id)).toEqual(['zoned', 'twin-b', 'twin-a']);
+      expect(body.blogs).toEqual(list.body.blogs);
+      const zoned = body.blogs[0]!;
+      expect(zoned.originName).toBe('Cafe');
+      expect(zoned.destinationName).toBe('Park');
+      expect(zoned.stops.map((s) => s.name)).toEqual(['Cafe', 'Park']);
+      for (const secret of ['My Flat', 'Secret cabin']) expect(text).not.toContain(secret);
     });
 
     it('leaves out private, deleted and unconfirmed blogs, and blogs whose document is invalid', async () => {

@@ -99,12 +99,15 @@ app.get('/p/:provider/:providerId', async (c) => {
   const place = parsePlaceRef(c.req.param('provider'), c.req.param('providerId'));
   if (!place) return errorResponse(c, 'notFound');
   const lang = langOf(c);
-  // `range`, `slot`, the hint and the page cursor go on to the API; an invalid query is ignored
-  // rather than turned into an error page, so a mistyped link still shows the place.
-  const query: PublicPlaceQuery = parsePublicPlaceQuery(new URL(c.req.url).searchParams) ?? {
-    range: 'all',
-    slot: null,
-  };
+  // `range`, `slot` and the page cursor go on to the API; an invalid query is ignored rather than
+  // turned into an error page, so a mistyped link still shows the place. The `lat` / `lng` /
+  // `name` hint of the link is NOT forwarded: it is anyone's text, and this page would print it
+  // as the title and the Open Graph card of a place the API does not know. A place that is not
+  // in the API's cache is the 404 page.
+  const parsed = parsePublicPlaceQuery(new URL(c.req.url).searchParams);
+  const query: PublicPlaceQuery = { range: parsed?.range ?? 'all', slot: parsed?.slot ?? null };
+  if (parsed?.limit !== undefined) query.limit = parsed.limit;
+  if (parsed?.cursor !== undefined) query.cursor = parsed.cursor;
   let dto: PublicPlaceDto;
   try {
     dto = await apiGet<PublicPlaceDto>(

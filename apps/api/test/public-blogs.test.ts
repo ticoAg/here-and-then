@@ -1,6 +1,8 @@
 import { env, exports } from 'cloudflare:workers';
 import {
   approximateLocation,
+  BLOGS_PAGE_MAX_LIMIT,
+  PUBLIC_BLOG_PHOTOS_MAX,
   type PublicBlogDto,
   type PublicBlogsResponse,
 } from '@hereandthen/core';
@@ -359,6 +361,46 @@ describe('GET /public/blogs/:id', () => {
     ]) {
       expect(text).not.toContain(hidden);
     }
+  });
+
+  it('looks up at most PUBLIC_BLOG_PHOTOS_MAX distinct photos for one blog', async () => {
+    const u = await createTestUser(env);
+    await addPhoto(env, u.userId, 'first');
+    await addPhoto(env, u.userId, 'late');
+    // The cited ids repeat, and 'late' is the 301st distinct one (the cover comes first).
+    const filler = Array.from({ length: PUBLIC_BLOG_PHOTOS_MAX }, (_, i) => `x${i}`);
+    const big = oneDay(
+      photo('first'),
+      ...filler.map((id) => photo(id)),
+      photo('late'),
+      photo('first'),
+    );
+    await addBlog(env, u.userId, 'big', big, { coverPhotoId: 'first' });
+
+    const { json } = await get('/public/blogs/big');
+    const body = json<PublicBlogDto>();
+    expect(body.photos.map((p) => p.id)).toEqual(['first']);
+    expect(body.blog.photoCount).toBe(1);
+    // Lifting `late` into the first 300 shows it: the cap, not the photo, kept it out.
+    await addBlog(env, u.userId, 'under', oneDay(photo('first'), photo('late')));
+    const under = (await get('/public/blogs/under')).json<PublicBlogDto>();
+    expect(under.photos.map((p) => p.id)).toEqual(['first', 'late']);
+  });
+
+  it('cuts a blog list to BLOGS_PAGE_MAX_LIMIT blogs whatever limit is asked', async () => {
+    const u = await createTestUser(env);
+    for (let i = 0; i < BLOGS_PAGE_MAX_LIMIT + 3; i++) {
+      await addBlog(
+        env,
+        u.userId,
+        `l${String(i).padStart(2, '0')}`,
+        oneDay(poi('A', 30.25, 120.15, i + 1)),
+      );
+    }
+    const { json } = await get(`/public/blogs?${WORLD}&limit=50`);
+    const body = json<PublicBlogsResponse>();
+    expect(body.blogs).toHaveLength(BLOGS_PAGE_MAX_LIMIT);
+    expect(body.nextCursor).not.toBeNull();
   });
 
   it('takes a photo out of the blog as soon as it is withdrawn', async () => {

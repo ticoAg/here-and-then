@@ -503,6 +503,43 @@ describe('getPlacePage: ranges', () => {
     expect(await run('all')).toHaveLength(7);
   });
 
+  it('does not let recent30d or season reveal the minute of a date-only photo', async () => {
+    await addPlace();
+    const { userId } = await createTestUser(env);
+    // Taken 2026-10-01 14:37:12 local (+0) with date precision: only the day is public.
+    await addPhoto(env, userId, 'dated', {
+      takenAt: Date.UTC(2026, 9, 1, 14, 37, 12),
+      takenOffsetMin: 0,
+    });
+    const run = async (range: 'recent30d' | 'season', nowMs: number) =>
+      ids(
+        await getPlacePage(createDbFor(), {
+          ref: { provider: 'osm', providerId: ID },
+          query: { range, slot: null },
+          cursor: null,
+          language: 'en',
+          viewerId: null,
+          nowMs,
+        }),
+      );
+    // Around 14:37:12 and at the ends of 2026-10-31 and of 2026-11-01 the answer is one per day,
+    // not one that flips at 14:37:12 + 30 days.
+    for (const [day, expected] of [
+      [31, ['dated']],
+      [32, []],
+    ] as const) {
+      for (const minute of [0, 9 * 60 + 13, 14 * 60 + 36, 14 * 60 + 38, 24 * 60 - 1]) {
+        const nowMs = Date.UTC(2026, 9, day, 0, minute);
+        expect(await run('recent30d', nowMs), new Date(nowMs).toISOString()).toEqual(expected);
+      }
+    }
+    // The season is the month of the published day, at any minute of the last day of a season.
+    for (const nowMs of [Date.UTC(2026, 10, 30, 0, 0), Date.UTC(2026, 10, 30, 23, 59)]) {
+      expect(await run('season', nowMs)).toEqual(['dated']);
+    }
+    expect(await run('season', Date.UTC(2026, 11, 1, 0, 0))).toEqual([]);
+  });
+
   it('counts seasons by the hemisphere of the place', async () => {
     // Sydney: October is spring there, so an April photo is not in season but a September one is.
     const sydney = { lat: -33.8568, lng: 151.2153 };
@@ -610,11 +647,11 @@ describe('GET /public/places/:provider/:providerId: nearby places', () => {
     const { userId } = await createTestUser(env);
     const spot = (id: string, dLat: number, patch: Partial<typeof places.$inferInsert> = {}) =>
       addPlace(id, { lat: LAT + dLat, names: { en: id }, ...patch });
-    await spot('node/near', 0.005); // ~555 m
-    await spot('node/nearer', 0.002); // ~222 m
-    await spot('node/empty', 0.0035); // no photos
-    await spot('node/far', 0.02); // ~2.2 km
-    await spot('node/hidden-photo', -0.004); // only an approximate photo
+    await spot('node/11', 0.005); // ~555 m
+    await spot('node/12', 0.002); // ~222 m
+    await spot('node/13', 0.0035); // no photos
+    await spot('node/14', 0.02); // ~2.2 km
+    await spot('node/15', -0.004); // only an approximate photo
     // A custom place has no page, so it is never listed even with photos around it.
     await createDb(env.DB)
       .insert(places)
@@ -637,17 +674,41 @@ describe('GET /public/places/:provider/:providerId: nearby places', () => {
 
     const { body } = await page();
     expect(body?.nearby.map((n) => [n.providerId, n.photoCount])).toEqual([
-      ['node/nearer', 1],
-      ['node/near', 2],
+      ['node/12', 1],
+      ['node/11', 2],
     ]);
     expect(body?.nearby[0]).toMatchObject({
       provider: 'osm',
-      name: 'node/nearer',
+      name: 'node/12',
       lat: LAT + 0.002,
       lng: LNG,
     });
     expect(body?.nearby[0]?.distanceM).toBeGreaterThan(215);
     expect(body?.nearby[0]?.distanceM).toBeLessThan(230);
+  });
+
+  it('reads the nearest places of a dense box, and never lists a bad id', async () => {
+    await addPlace();
+    const { userId } = await createTestUser(env);
+    // 350 places south of the page, ~550 m away (more than the 300 rows that are read), added
+    // before the one 33 m north of it that has a photo: the nearest must not be cut off.
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 350)
+       INSERT INTO places (provider, provider_id, names, lat, lng, kind, subtitle, updated_at)
+       SELECT 'osm', 'node/' || (1000 + i), '{"en":"Crowd"}', ?1 - 0.005 - i * 0.000001, ?2, NULL, NULL, 1 FROM n`,
+    )
+      .bind(LAT, LNG)
+      .run();
+    await addPlace('node/5', { lat: LAT + 0.0003, names: { en: 'Close' } });
+    await addPhoto(env, userId, 'close', { lat: LAT + 0.0003 });
+    // A row with a bad id (nothing writes one now) is not listed even with a photo on it.
+    await addPlace('garbage id', { lat: LAT + 0.0004, names: { en: 'Garbage' } });
+    await addPlace('node/007', { lat: LAT + 0.0005, names: { en: 'Leading zero' } });
+    await addPhoto(env, userId, 'junk1', { lat: LAT + 0.0004 });
+    await addPhoto(env, userId, 'junk2', { lat: LAT + 0.0005 });
+
+    const { body } = await page();
+    expect(body?.nearby.map((n) => n.providerId)).toEqual(['node/5']);
   });
 
   it('does not count photos that are corrected, undated or private', async () => {

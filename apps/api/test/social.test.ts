@@ -13,8 +13,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { eq } from 'drizzle-orm';
 
-import { blogs, comments, createDb, places } from '../src/db';
+import { blogs, comments, createDb, favorites, places } from '../src/db';
 import { COMMENT_RATE_LIMIT } from '../src/social/comments';
+import { FAVORITES_PER_USER_MAX } from '../src/social/favorites';
 import { bearer, createTestUser } from './helpers';
 import { addBlog, clearBlogs, oneDay } from './public-blogs-fixtures';
 
@@ -154,6 +155,66 @@ describe('favorites', () => {
     ]);
     expect(list.res.headers.get('Cache-Control')).toBe('private, no-store');
     expect((await place(a, 'osm:node/123', false)).json<FavoriteResponse>().count).toBe(1);
+  });
+
+  it('lists 100 favorite places and 100 favorite blogs (D1 binds 100 parameters at most)', async () => {
+    const owner = await createTestUser(env);
+    const a = await createTestUser(env);
+    const db = createDb(env.DB);
+    for (let i = 0; i < 100; i++) {
+      await db.insert(places).values({
+        provider: 'osm',
+        providerId: `node/${i + 1}`,
+        names: { en: `P${i}` },
+        lat: 1,
+        lng: 1,
+        kind: null,
+        subtitle: null,
+        updatedAt: 1,
+      });
+      await addBlog(env, owner.userId, `b${i}`, oneDay(paragraph(`Blog ${i}`)));
+    }
+    await env.DB.prepare(
+      `INSERT INTO favorites (user_id, kind, target, created_at)
+       SELECT ?1, 'place', 'osm:' || provider_id, 1 FROM places
+       UNION ALL SELECT ?1, 'blog', id, 2 FROM blogs`,
+    )
+      .bind(a.userId)
+      .run();
+
+    const res = await call('GET', '/social/favorites', a);
+    expect(res.res.status).toBe(200);
+    const body = res.json<FavoritesResponse>();
+    expect(body.places).toHaveLength(100);
+    expect(body.blogs).toHaveLength(100);
+  });
+
+  it('holds at most FAVORITES_PER_USER_MAX favorites per user, and repeating one still works', async () => {
+    const a = await createTestUser(env);
+    const b = await createTestUser(env);
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?2)
+       INSERT INTO favorites (user_id, kind, target, created_at)
+       SELECT ?1, 'place', 'osm:node/' || i, i FROM n`,
+    )
+      .bind(a.userId, FAVORITES_PER_USER_MAX)
+      .run();
+    const place = (who: Auth, target: string, favorited: boolean) =>
+      call('POST', '/social/favorites', who, { kind: 'place', target, favorited });
+
+    const over = await place(a, 'osm:node/99999', true);
+    expect(over.res.status).toBe(409);
+    expect(over.json<{ error: string }>().error).toBe('too_many_favorites');
+    // A favorite that is already there stays a success; removing one makes room; others are free.
+    expect((await place(a, 'osm:node/1', true)).res.status).toBe(200);
+    expect((await place(a, 'osm:node/2', false)).res.status).toBe(200);
+    expect((await place(a, 'osm:node/99999', true)).res.status).toBe(200);
+    expect((await place(b, 'osm:node/99999', true)).res.status).toBe(200);
+    const mine = await createDb(env.DB)
+      .select()
+      .from(favorites)
+      .where(eq(favorites.userId, a.userId));
+    expect(mine).toHaveLength(FAVORITES_PER_USER_MAX);
   });
 
   it('lists favorite blogs newest favorite first, only those still public', async () => {
@@ -315,6 +376,21 @@ describe('comments', () => {
     expect(
       (await call('POST', '/social/comments', lee, { blogId: 'b1', body: 'hi' })).res.status,
     ).toBe(201);
+  });
+
+  it('cannot be passed by parallel requests', async () => {
+    const owner = await createTestUser(env);
+    const kai = await createTestUser(env);
+    await addBlog(env, owner.userId, 'b1', oneDay(paragraph('Hi')));
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        call('POST', '/social/comments', kai, { blogId: 'b1', body: `parallel ${i}` }),
+      ),
+    );
+    const statuses = results.map((r) => r.res.status).sort();
+    expect(statuses.filter((x) => x === 201)).toHaveLength(COMMENT_RATE_LIMIT);
+    expect(statuses.filter((x) => x === 429)).toHaveLength(12 - COMMENT_RATE_LIMIT);
+    expect(await createDb(env.DB).select().from(comments).all()).toHaveLength(COMMENT_RATE_LIMIT);
   });
 
   it('counts deleted comments against the rate limit', async () => {

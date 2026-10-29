@@ -1,9 +1,14 @@
 import { env } from 'cloudflare:workers';
-import { approximateLocation, type PublicPhotoDetailDto } from '@hereandthen/core';
+import {
+  approximateLocation,
+  type FavoritesResponse,
+  type PublicPhotoDetailDto,
+  type PublicPlaceDto,
+} from '@hereandthen/core';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { blogs, createDb } from '../src/db';
+import { blogs, createDb, favorites } from '../src/db';
 
 import { bearer, createTestUser } from './helpers';
 import {
@@ -209,6 +214,40 @@ describe('GET /public/photos/:id', () => {
       expect(zh?.names).toEqual({ en: 'Broken Bridge', 'zh-Hans': '断桥' });
       const ja = (await detail('p1', { 'Accept-Language': 'ja' })).body.place;
       expect(ja?.name).toBe('Broken Bridge');
+    });
+
+    it('names a place the same way as the place page and the favorites list', async () => {
+      const { userId, token } = await createTestUser(env);
+      await addPhoto(env, userId, 'p1');
+      await addPlace(env, {
+        providerId: 'node/777',
+        ...poiEast(40),
+        names: { und: 'Hint', fr: 'Lac', de: 'Westsee', ja: '西湖JA', 'zh-Hans': '西湖' },
+      });
+      await createDb(env.DB)
+        .insert(favorites)
+        .values({ userId, kind: 'place', target: 'osm:node/777', createdAt: 1 });
+      // Accept-Language matches first (in the order asked), then en, zh-Hans, ja, then the
+      // first tag: the same answer from the three endpoints.
+      const expected: [string, string][] = [
+        ['de', 'Westsee'],
+        ['it, fr;q=0.5, de;q=0.9', 'Westsee'],
+        ['zh-TW', '西湖'],
+        ['ja-JP,en', '西湖JA'],
+        ['it', '西湖'],
+        ['', '西湖'],
+      ];
+      for (const [header, name] of expected) {
+        const headers: Record<string, string> = header ? { 'Accept-Language': header } : {};
+        expect((await detail('p1', headers)).body.place?.name, `photo ${header}`).toBe(name);
+        const page = await getJson<PublicPlaceDto>('/public/places/osm/node%2F777', headers);
+        expect(page.body.place.name, `place ${header}`).toBe(name);
+        const list = await getJson<FavoritesResponse>('/social/favorites', {
+          ...headers,
+          ...bearer(token),
+        });
+        expect(list.body.places[0]?.name, `favorites ${header}`).toBe(name);
+      }
     });
 
     it('is null when no cached place is that close, or only custom and unnamed ones are', async () => {

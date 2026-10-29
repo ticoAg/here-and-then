@@ -66,21 +66,45 @@ describe('GET /p/:provider/:providerId', () => {
     expect(html).not.toContain('<form');
   });
 
-  it('forwards range, slot, the hint and the cursor to the API, and offers the next page', async () => {
+  it('forwards range, slot and the cursor to the API, and offers the next page', async () => {
     const html = await (
-      await get(
-        '/p/osm/node%2F123?range=season&slot=dawn&lat=30.25&lng=120.1&name=Bridge&limit=20&cursor=abc',
-      )
+      await get('/p/osm/node%2F123?range=season&slot=dawn&limit=20&cursor=abc')
     ).text();
     // the mock echoes what it received in the subtitle: id decoded, the query, the language
+    expect(html).toContain('node/123?range=season&amp;slot=dawn&amp;limit=20&amp;cursor=abc lang=');
     expect(html).toContain(
-      'node/123?range=season&amp;slot=dawn&amp;lat=30.25&amp;lng=120.1&amp;name=Bridge&amp;limit=20&amp;cursor=abc lang=',
-    );
-    expect(html).toContain(
-      'rel="next" href="/p/osm/node%2F123?range=season&amp;slot=dawn&amp;lat=30.25&amp;lng=120.1&amp;name=Bridge&amp;limit=20&amp;cursor=cursor-2"',
+      'rel="next" href="/p/osm/node%2F123?range=season&amp;slot=dawn&amp;limit=20&amp;cursor=cursor-2"',
     );
     // a later page is not for search engines
     expect(html).toContain('<meta name="robots" content="noindex"/>');
+  });
+
+  it('never forwards the lat / lng / name hint of the link, nor links to it', async () => {
+    const html = await (
+      await get('/p/osm/node%2F123?range=season&lat=30.25&lng=120.1&name=Free%20Bitcoin')
+    ).text();
+    expect(html).toContain('node/123?range=season lang=');
+    expect(html).not.toContain('Free Bitcoin');
+    expect(html).not.toContain('lat=');
+    expect(html).not.toContain('&amp;name=');
+    expect(html).not.toContain('lng=120');
+  });
+
+  it('answers 404 for a place the API has not cached, whatever name the link carries', async () => {
+    const plain = await get('/p/osm/node%2F777');
+    expect(plain.status).toBe(404);
+    const spoof = await get('/p/osm/node%2F777?lat=30.25&lng=120.1&name=Official%20Giveaway');
+    expect(spoof.status).toBe(404);
+    const html = await spoof.text();
+    expect(html).not.toContain('Official Giveaway');
+    expect(html).not.toContain('og:title" content="Official');
+    expect(html).toContain('Page not found');
+  });
+
+  it('shows a neutral title for a cached place that has no name', async () => {
+    const html = await (await get('/p/osm/node%2F778')).text();
+    expect(html).toContain('<h1>Unnamed place</h1>');
+    expect(html).toContain('<meta property="og:title" content="Unnamed place"/>');
   });
 
   it('puts the place id in the API path as one encoded segment, default query when none', async () => {

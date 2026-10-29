@@ -1,5 +1,5 @@
 import { HEADING_BUCKET_COUNT, HEADING_SECTORS, type HeadingSector } from './heading';
-import { relativeTime, type Language, type RelativeTime } from './locale';
+import { relativeTime, type RelativeTime } from './locale';
 import type { PublicPhotoDto } from './public-api';
 
 // What the place page (prototype 21, docs/tech-stack.md 7.4) derives from a `PublicPlaceDto` to
@@ -7,35 +7,55 @@ import type { PublicPhotoDto } from './public-api';
 
 // ---- names ---------------------------------------------------------------------------------------
 
-/** Tags tried for a UI language, best first, before falling back to English and then any name. */
-const NAME_TAGS: Record<Language, readonly string[]> = {
-  'zh-Hans': ['zh-Hans', 'zh', 'zh-CN'],
-  ja: ['ja'],
-  en: ['en'],
-};
+/** Tried after the languages the viewer asked for, in this order (docs/tech-stack.md 7.4). */
+const FALLBACK_TAGS = ['en', 'zh-Hans', 'ja'] as const;
+
+/** The language tags of an `Accept-Language` header, most wanted first (`q=0` and `*` dropped). */
+export function acceptedLanguages(header: string | null | undefined): string[] {
+  if (!header) return [];
+  return header
+    .split(',')
+    .map((part, index) => {
+      const [tag = '', ...params] = part.trim().split(';');
+      const q = params.map((p) => /^\s*q=([\d.]+)\s*$/.exec(p)?.[1]).find((v) => v !== undefined);
+      const weight = q === undefined ? 1 : Number(q);
+      return { tag: tag.trim(), weight: Number.isFinite(weight) ? weight : 0, index };
+    })
+    .filter((x) => x.tag !== '' && x.tag !== '*' && x.weight > 0)
+    .sort((a, b) => b.weight - a.weight || a.index - b.index)
+    .map((x) => x.tag);
+}
+
+const primaryOf = (tag: string): string => tag.toLowerCase().split(/[-_]/)[0] ?? '';
 
 /**
- * The display name of a place for a UI language: the cached name in that language, else the
- * English one, else the first name by tag (stable), else `fallback`. Blank names are skipped.
+ * The display name of a place, the one rule every place name in the app and the Worker follows:
+ * for each preferred language tag (a UI language, or the tags of `Accept-Language` best first) the
+ * name with that exact tag, then one in the same language with another script or region (`zh`
+ * finds `zh-Hans`; the first such tag in sorted order); then English, `zh-Hans`, `ja`; then the
+ * name with the lexicographically first tag; else `fallback`. Blank names are skipped, tags are
+ * compared without case, and the same names always give the same answer.
  */
 export function pickPlaceName(
   names: Record<string, string> | null | undefined,
-  language: Language,
+  preferred: string | readonly string[],
   fallback = '',
 ): string {
-  const usable = (tag: string): string | null => {
-    const value = names?.[tag];
-    return typeof value === 'string' && value.trim() !== '' ? value : null;
-  };
-  for (const tag of [...NAME_TAGS[language], 'en']) {
-    const name = usable(tag);
-    if (name) return name;
+  const entries = Object.entries(names ?? {})
+    .filter(([, value]) => typeof value === 'string' && value.trim() !== '')
+    .map(([tag, value]) => ({ tag: tag.toLowerCase(), language: primaryOf(tag), value }))
+    .sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
+  const exact = (tag: string) => entries.find((e) => e.tag === tag.toLowerCase())?.value;
+  for (const tag of typeof preferred === 'string' ? [preferred] : preferred) {
+    const language = primaryOf(tag);
+    const found = exact(tag) ?? entries.find((e) => e.language === language)?.value;
+    if (found !== undefined) return found;
   }
-  for (const tag of Object.keys(names ?? {}).sort()) {
-    const name = usable(tag);
-    if (name) return name;
+  for (const tag of FALLBACK_TAGS) {
+    const found = exact(tag);
+    if (found !== undefined) return found;
   }
-  return fallback;
+  return entries[0]?.value ?? fallback;
 }
 
 // ---- the heading figure --------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import {
   BLOG_EXCERPT_MAX,
+  PUBLIC_BLOG_PHOTOS_MAX,
   PUBLIC_STOPS_MAX,
   type PrivacyZone,
   type PublicBlogSummaryDto,
@@ -16,6 +17,7 @@ import {
   type BlogDoc,
 } from '@hereandthen/blog-schema';
 import { and, count, eq, inArray, isNull } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 
 import { blogs, cloudPhotos, comments, favorites, type CloudPhotoRow, type Db } from '../db';
 import { displaySize, utcDay } from './photos';
@@ -103,6 +105,22 @@ function tripDate(at: number | null, offsetMin: number | null): string | null {
 }
 
 /**
+ * The photo ids a blog is served with: its cover, then the photos of its document in order,
+ * distinct, at most `PUBLIC_BLOG_PHOTOS_MAX`. A valid document cites no more (`validateDoc`); the
+ * cap bounds the work for one anonymous request on a document stored before that limit existed:
+ * photos past it count as not public.
+ */
+export function servedPhotoIds(doc: BlogDoc, coverPhotoId: string | null): string[] {
+  const ids = new Set<string>();
+  if (coverPhotoId) ids.add(coverPhotoId);
+  for (const id of collectPhotoIds(doc)) {
+    if (ids.size >= PUBLIC_BLOG_PHOTOS_MAX) break;
+    ids.add(id);
+  }
+  return [...ids];
+}
+
+/**
  * Builds the public version of one blog from its stored row, its owner's current zones and the
  * stored rows of the photos it cites. Null when the blog is not public or its document is not a
  * valid one (a row from before a schema change, say): the caller answers "not found".
@@ -121,9 +139,7 @@ export function buildPublicBlog(
   if (!checked.ok) return null;
 
   const visible = new Map<string, PublicPhotoDto>();
-  const candidates = new Set(collectPhotoIds(checked.doc));
-  if (row.coverPhotoId) candidates.add(row.coverPhotoId);
-  for (const id of candidates) {
+  for (const id of servedPhotoIds(checked.doc, row.coverPhotoId)) {
     const photo = photoRows.get(id);
     if (!photo || photo.ownerId !== row.ownerId) continue;
     const dto = publicPhotoDto(photo, zones, row.authorName);
@@ -176,31 +192,37 @@ export function buildPublicBlog(
   };
 }
 
-/** The stored rows of photos by id (any owner; `buildPublicBlog` checks the owner). */
+/**
+ * The stored rows of photos by id (any owner; `buildPublicBlog` checks the owner). All the
+ * `IN (...)` chunks go to D1 in one batch: one round trip, however many photos a page cites.
+ */
 export async function loadPhotoRows(
   db: Db,
   ids: Iterable<string>,
 ): Promise<Map<string, CloudPhotoRow>> {
   const unique = [...new Set(ids)];
   const out = new Map<string, CloudPhotoRow>();
+  const queries: BatchItem<'sqlite'>[] = [];
   for (let i = 0; i < unique.length; i += IN_CHUNK) {
-    const rows = await db
-      .select()
-      .from(cloudPhotos)
-      .where(inArray(cloudPhotos.id, unique.slice(i, i + IN_CHUNK)))
-      .all();
-    for (const row of rows) out.set(row.id, row);
+    queries.push(
+      db
+        .select()
+        .from(cloudPhotos)
+        .where(inArray(cloudPhotos.id, unique.slice(i, i + IN_CHUNK))),
+    );
   }
+  if (queries.length === 0) return out;
+  const results = (await db.batch(
+    queries as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]],
+  )) as CloudPhotoRow[][];
+  for (const rows of results) for (const row of rows) out.set(row.id, row);
   return out;
 }
 
 /** The ids of the photos a stored blog may cite (what `buildPublicBlog` looks up). */
 export function citedPhotoIds(row: BlogRow): string[] {
   const checked = validateDoc(row.doc);
-  if (!checked.ok) return [];
-  const ids = collectPhotoIds(checked.doc);
-  if (row.coverPhotoId) ids.push(row.coverPhotoId);
-  return ids;
+  return checked.ok ? servedPhotoIds(checked.doc, row.coverPhotoId) : [];
 }
 
 /** Favorites per blog id (blogs without any are absent). */

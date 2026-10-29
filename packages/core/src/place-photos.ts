@@ -59,27 +59,42 @@ export const DEFAULT_PLACE_FILTER: PlacePhotoFilter = { range: 'all', slot: null
 /**
  * The time-of-day slot is derived from the full capture time, which an owner who chose date
  * precision did not publish. To keep that choice, photos with date precision never match a slot
- * filter (they still match "any time"). Set to false to filter by slot on the stored time
- * regardless of the precision.
+ * filter (they still match "any time"). The filter reads only what the photo shows in public
+ * (`FilterablePhoto`), so there is no way to filter by a hidden time of day.
  */
 export const SLOT_FILTER_NEEDS_MINUTE_TIME = true;
 
-/** What the filter reads of a photo (stored values, not the public ones). */
+/** What the filter reads of a photo: its PUBLIC time, never the stored one. */
 export type FilterablePhoto = {
   lat: number;
   lng: number;
+  /** The published capture time (UTC ms, already cut to the minute); null for date precision. */
   takenAt: number | null;
   takenOffsetMin: number | null;
-  /** The owner published the time to the minute (`publicTime === 'minute'`). */
-  timeIsMinute: boolean;
+  /** The published local day, `YYYY-MM-DD`; null when the photo has no public capture time. */
+  takenDate: string | null;
 };
 
+const DAY_MS = 86_400_000;
+const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** UTC midnight of a `YYYY-MM-DD` day; null when it is not one. */
+function dayStartMs(date: string | null): number | null {
+  const m = date ? DATE_PATTERN.exec(date) : null;
+  if (!m) return null;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isFinite(ms) ? ms : null;
+}
+
 /**
- * Whether a photo passes the place page's filter at `nowMs`. `recent30d`: taken within 30 days
- * before now; `season`: taken in the same meteorological season as now at the place, in any
- * year (the place's hemisphere decides which months those are); `all`: any. The slot comes from
- * the sun at the photo's own position and time (`timeOfDaySlot`). A photo without a capture time
- * passes only `all` with no slot.
+ * Whether a photo passes the place page's filter at `nowMs`. The filter sees what the public
+ * sees. With a published minute time: `recent30d` is taken within 30 days before now, `season`
+ * is the month of the photo's own local time, and the slot comes from the sun at the photo's
+ * position and time (`timeOfDaySlot`). With date precision only the local day counts, at day
+ * granularity: `recent30d` is a day from 30 days before the current UTC day up to that day,
+ * `season` is the month of that day, and a slot never
+ * matches. So the answer changes at midnight, whatever time of day the photo was taken. `all`
+ * passes any photo; a photo without a public capture time passes only `all` with no slot.
  */
 export function matchesPlaceFilter(
   photo: FilterablePhoto,
@@ -87,23 +102,32 @@ export function matchesPlaceFilter(
   filter: PlacePhotoFilter,
   nowMs: number,
 ): boolean {
-  if (photo.takenAt == null) return filter.range === 'all' && filter.slot === null;
-  if (
-    filter.range === 'recent30d' &&
-    (photo.takenAt > nowMs || photo.takenAt < nowMs - RECENT_RANGE_MS)
-  ) {
-    return false;
+  const dayMs = photo.takenAt == null ? dayStartMs(photo.takenDate) : null;
+  if (photo.takenAt == null && dayMs === null) {
+    return filter.range === 'all' && filter.slot === null;
   }
-  if (
-    filter.range === 'season' &&
-    seasonOf(place.lat, photo.takenAt, photo.takenOffsetMin) !== seasonOf(place.lat, nowMs)
-  ) {
-    return false;
+
+  if (filter.range === 'recent30d') {
+    if (photo.takenAt != null) {
+      if (photo.takenAt > nowMs || photo.takenAt < nowMs - RECENT_RANGE_MS) return false;
+    } else if (dayMs !== null) {
+      const today = Math.floor(nowMs / DAY_MS) * DAY_MS;
+      if (dayMs > today || dayMs < today - RECENT_RANGE_MS) return false;
+    }
+  }
+  if (filter.range === 'season') {
+    const season =
+      photo.takenAt != null
+        ? seasonOf(place.lat, photo.takenAt, photo.takenOffsetMin)
+        : // Noon of the local day: the month is the photo's local one.
+          seasonOf(place.lat, (dayMs ?? 0) + DAY_MS / 2);
+    if (season !== seasonOf(place.lat, nowMs)) return false;
   }
   if (filter.slot !== null) {
-    if (SLOT_FILTER_NEEDS_MINUTE_TIME && !photo.timeIsMinute) return false;
-    if (timeOfDaySlot({ lat: photo.lat, lng: photo.lng }, photo.takenAt) !== filter.slot)
+    if (photo.takenAt == null) return false;
+    if (timeOfDaySlot({ lat: photo.lat, lng: photo.lng }, photo.takenAt) !== filter.slot) {
       return false;
+    }
   }
   return true;
 }
