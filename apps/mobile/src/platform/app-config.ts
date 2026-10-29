@@ -38,6 +38,12 @@ export interface AppConfig {
      * `LocationManager` only. Off: the default chain tries Play services, then the framework.
      */
     locationFrameworkOnly: boolean;
+    /**
+     * Use the in-memory fake P2P transport (`platform/p2p/fake.ts`) instead of the native module,
+     * so the share flows can be developed and demonstrated without two phones. Off by default;
+     * set `EXPO_PUBLIC_P2P_FAKE=1` and restart Metro.
+     */
+    p2pFake: boolean;
   };
 }
 
@@ -65,7 +71,8 @@ const webBaseUrl = (process.env.EXPO_PUBLIC_WEB_BASE_URL ?? '').replace(/\/+$/, 
  * Values come from the build: `EXPO_PUBLIC_APP_ENV` (`dev` | `prod`, default by `__DEV__`) and
  * `EXPO_PUBLIC_API_BASE_URL` (the deployed Worker; set it in the EAS build profile, because the
  * Workers hostnames only exist once the Cloudflare account has deployed them), and
- * `EXPO_PUBLIC_MODEL_BASE_URL` (the R2 location of the speech models; none until the bucket exists).
+ * `EXPO_PUBLIC_MODEL_BASE_URL` (the R2 location of the speech models; none until the bucket exists),
+ * and `EXPO_PUBLIC_P2P_FAKE` (`1` swaps the P2P transport for the in-memory fake).
  */
 export const appConfig: AppConfig = {
   environment,
@@ -78,6 +85,7 @@ export const appConfig: AppConfig = {
     trackRecording: true,
     transcription: true,
     locationFrameworkOnly: false,
+    p2pFake: process.env.EXPO_PUBLIC_P2P_FAKE === '1',
   },
 };
 

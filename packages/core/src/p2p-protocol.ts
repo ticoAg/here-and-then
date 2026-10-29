@@ -646,6 +646,10 @@ export type P2pManifestPage = {
 };
 
 const ITEM_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** A manifest item id: 1 to 64 of `A-Z a-z 0-9 _ -`, so it is safe as a file name. */
+export const isP2pItemId = (id: unknown): id is string =>
+  typeof id === 'string' && ITEM_ID.test(id);
 const MIME = /^image\/[a-z0-9][a-z0-9.+-]{0,40}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const MAX_DIMENSION = 100_000;
@@ -662,7 +666,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 export function parseManifestItem(value: unknown, metadata: boolean): P2pManifestItem | null {
   if (!isRecord(value)) return null;
   const v = value;
-  if (typeof v.id !== 'string' || !ITEM_ID.test(v.id)) return null;
+  if (!isP2pItemId(v.id)) return null;
   if (typeof v.name !== 'string' || v.name.length === 0 || v.name.length > 255) return null;
   if (!isInt(v.bytes, 0, P2P_MAX_ITEM_BYTES)) return null;
   if (typeof v.mime !== 'string' || !MIME.test(v.mime)) return null;

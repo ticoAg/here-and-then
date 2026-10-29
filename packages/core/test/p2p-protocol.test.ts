@@ -17,6 +17,7 @@ import {
   hexToBytes,
   hkdfSha256,
   hmacSha256,
+  isP2pItemId,
   isPrivateIPv4,
   isSessionId,
   isSessionKey,
@@ -493,6 +494,12 @@ describe('manifest', () => {
     expect(bad({ items: [item, item], ready: 2 })).toBeNull(); // duplicate id
     expect(bad({ items: 'no' })).toBeNull();
     expect(bad({ items: [{ ...item, bytes: -1 }] })).toBeNull();
+  });
+
+  it('accepts only path-safe item ids', () => {
+    expect(isP2pItemId('p1_-Z')).toBe(true);
+    for (const bad of ['', 'a/b', '..', 'a b', 'é', 'a'.repeat(65), 5])
+      expect(isP2pItemId(bad)).toBe(false);
   });
 
   it('names a received file by its id', () => {
