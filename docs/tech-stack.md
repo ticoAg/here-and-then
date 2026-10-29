@@ -73,6 +73,7 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 同步准备 | 每张表都有 `updated_at`、`deleted_at`（软删除）和 `owner_id` | M3 的同步按第 7.3 节：自写增量同步，推送按 `updated_at`，拉取按服务端 `server_seq` 游标，同一行以 `updated_at` 较晚者为准（`lwwWinner`），删除用软删除标记传播。M3 只同步照片和隐私区域 |
 | Cloud 数据（M3） | `photo_records` 增加副本状态 `replica_state`（`none`/`pendingUpload`/`uploaded`/`pendingDelete`/`failed`）、`replica_quality`、`replica_bytes`、`replica_error`、`replica_attempts`，以及公开确认页的选择 `public_location`/`public_heading`/`public_time`/`public_device`/`public_size`/`published_at`（从未公开则为空）；新表 `privacy_zones`（`name`、`kind`、`lat`、`lng`、`radius_m` 加同步列）；`app_settings` 增加 Cloud 开关和同步游标。迁移 `0004_m3_cloud` | `storage_state` 是用户想要的状态，`replica_state` 是云端副本的实际状态；改 `storage_state` 只能通过 `applyStorageChange`（第 7.3 节）。详细规则、索引和设置键见第 7.3 节 |
 | 游记数据（M4） | `blogs`：`trip_id`（必填）、`title`、`cover_photo_id`、`trip_summary`（JSON：起止时间、距离、起终点名称）、`doc`（JSON 文本，`packages/blog-schema` 的 `BlogDoc`）、`generated_at`、`storage_state`、公开选项 `public_*` 和 `published_at`（与照片同一套）、`cloud_synced_at`（服务器收到过这篇游记）和同步列。迁移 `0005_m4_blogs`，查询在 `packages/db` 的 `blogs.ts` | 游记行本身就是 Cloud 副本，没有 `replica_state`；`cloud_synced_at` 让「设回仅本地」的游记再推送一次，服务器据此删除副本。一个旅程可以有多篇游记。详细规则见第 7.4 节 |
+| 收到的共享（M5） | `received_photos`：`session_id` 加 `item_id`（唯一）、`sender_name`、`received_at`、`file_path`（相对文档目录）、尺寸、字节、MIME、拍摄时间、`lat`/`lng`/`heading_deg`（发送方没发则为空）、`saved_to_library_at`；设置 `p2pNickname`。迁移 `0006_m5_received_photos`，查询在 `packages/db` 的 `received-photos.ts` | 收到的副本不是 `photo_records` 行：不进索引，不能进 Cloud、公开或再转发；只存本机，没有同步列，硬删除。新表不影响上面扫描写入的绑定值数量（见第 7.5 节） |
 | 旅程数据（M2） | `trips`：状态 `created → active → ended`（`ended → active` 即「继续旅行」）、创建选项 `auto_add_photos`/`auto_poi`/`record_track`、`default_visibility`、`planned_places`（JSON）。`trip_suggestions` 只保存用户已处理的「从相册识别」建议（`dismissed`/`accepted`，主键是由建议的时间范围和地点生成的确定性键）。`events` 增加 `order_index`、`day`（从 1 开始，按行程起点的当地日历天计算）、`manual`（用户改过的事件，重新生成时保留）；事件是派生数据，重新生成时先清掉 `photo_records.event_id` 和 `notes.event_id` | 一张照片或一条记录最多属于一个主题（见下一行） |
 | 主题归属 | `photo_records` 和 `notes` 各有 `trip_id`、`trip_source`（`auto`/`manual`，`trip_id` 为空时也为空）、`excluded_trip_id`。移出主题：`trip_id` 置空，把原主题记入 `excluded_trip_id`；自动归入只处理 `trip_id IS NULL` 且 `excluded_trip_id` 为空或不是该主题的记录；手动加入会清除对该主题的排除，也可以从别的主题拿走 | 决定：一条记录只属于一个主题。两个主题覆盖同一天时，路线和事件的归属会有歧义；以后确实需要共享时再加关联表。这是 M2 的待定问题之一 |
 | 行程轨迹 | `track_points`：`(trip_id, t)` 为主键（同时是路线查询用的索引，重复送达的点用 `onConflictDoNothing` 去重），`lat`、`lng`、`accuracy`、`altitude`、`speed`。只存本机，没有同步列 | M3 决定：轨迹和自定义地点仍只存本机，不同步，也不公开 |
@@ -88,14 +89,14 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 相册只读索引 | **自写模块 `media-index`**。Android 用 MediaStore、`ContentResolver.loadThumbnail`、`androidx.exifinterface`；iOS 以后用 PhotoKit 和 ImageIO | 没有成熟组件能高效地批量读取 GPS 和 GPSImgDirection。只依赖 AOSP |
 | 相册授权 | 在 `media-index` 中处理 | 归一化为 `full`、`limited`、`denied`、`notDetermined`；Android 14+ 的部分授权对应 `limited` |
 | 本地文件夹 | 自写模块（同属 `media-index`）。Android 用 SAF：`ACTION_OPEN_DOCUMENT_TREE` 选目录，`takePersistableUriPermission` 只申请读权限并跨重启保留；用 `DocumentsContract` 遍历目录，用 ExifInterface 从文档流读取 EXIF（SAF 不对 GPS 做脱敏）；iOS 以后用 security-scoped bookmark | 文件夹照片的 `sourceId` 是 `<provider authority>/<document id>`，不是 URI；每次全量遍历，用 `size:lastModified` 指纹跳过未变化文件的 EXIF 读取 |
-| 拍照与扫码 | expo-camera 58.0.13 | 同时负责扫描 P2P 二维码。M2 用它拍视频（`platform/video/`：`VideoCaptureView`，全屏拍摄界面在 `features/notes`），需要相机和麦克风权限，权限在进入拍摄界面时才询问 |
+| 拍照与扫码 | expo-camera 58.0.13 | 同时负责扫描 P2P 二维码（`CameraView` 的 `onBarcodeScanned`，Android 上是随包的 ML Kit，不依赖 Google Play 服务；不用依赖 Play 服务的 `launchScanner`）。M2 用它拍视频（`platform/video/`：`VideoCaptureView`，全屏拍摄界面在 `features/notes`），需要相机和麦克风权限，权限在进入拍摄界面时才询问 |
 | 选择照片和视频 | expo-image-picker 58.0.10 | 用于随手记的图文和视频（`platform/media-picker/`）。Android 用系统照片选择器，不需要存储权限；返回的 `assetId` 是 MediaStore 的 `_ID`，用来对上索引中的照片 |
 | 录音 | expo-audio 58.0.10 | `platform/audio/`。录音不用 `AudioRecorder`：Android 的 MediaRecorder 不能输出 PCM，而 whisper.cpp 只读 PCM WAV。改用 expo-audio 的 `AudioStream`（`AudioRecord` 采集 16 kHz 单声道 16 位 PCM）并把它写成 WAV：同一路采样也给出电平条和时长。继续录音是向同一个 WAV 文件追加。播放用 `useAudioPlayer` |
 | 视频 | expo-video 58.0.12（播放和取帧）；拍摄用 expo-camera | `platform/video/`。`VideoPlayer.generateThumbnailsAsync` 返回内存中的图片引用，不是文件 |
 | 视频缩略图落盘 | expo-image-manipulator 58.0.15 | 不在原先的选型里：把 expo-video 的缩略图引用写成 JPEG 文件，存入 `notes.media_thumb_ref`。Expo 官方，MIT，随 SDK 发布，Android 和 iOS 通用。取舍：不引入它，缩略图就只能在显示时现取，事件卡片等列表不能用文件 |
 | 应用文件 | expo-file-system 58.0.12 | 不在原先的选型里：媒体放进文档目录（`platform/media-files/`，路径相对于文档目录），模型下载带进度，读取 `/proc/self/status`。Expo 官方，MIT |
 | 语音转写 | whisper.rn 0.7.4（在本机运行 whisper.cpp），多语言模型按需从 R2 下载 | 不依赖云服务，离线可用；以后也直接支持 iOS。见下面「语音转写」 |
-| 二维码显示 | react-native-qrcode-svg | — |
+| 二维码显示 | 自写编码器（`packages/core/src/qr.ts`）加 react-native-svg 绘制（`src/ui/QrCode.tsx`） | 没有采用 react-native-qrcode-svg：它依赖已停止维护的 `text-encoding` 和一年没有更新的 `qrcode`，不满足第 8 节第 4 条，需求也不需要它（理由和验证见第 7.5 节）。编码器只做字节模式、版本 1 到 20、纠错 L/M/Q |
 
 **随手记与打卡（M2，issue #21）的决定。**
 
@@ -169,9 +170,10 @@ Android 读取照片的要求：
 
 | 领域 | 选型 | 说明 |
 |---|---|---|
-| 抽象 | 自写模块 `p2p-transfer`，按传输方式分层 | 二维码和会话码只包含会话 ID、一次性公钥和传输参数，与具体传输方式无关 |
-| 主传输方式 | 发起方用 `WifiManager.startLocalOnlyHotspot()` 创建临时热点，二维码中包含热点名称、密码、地址、端口和密钥；接收方连接热点后通过 HTTP 拉取文件，内容用会话密钥加密 | 不依赖 Google Play 服务；不需要共同的 Wi-Fi，适合户外。iOS 以后可以用 `NEHotspotConfiguration` 加入 Android 发起的热点 |
-| 辅助传输方式 | 双方已经在同一 Wi-Fi 时，用 NSD/Bonjour 发现设备，直接通过局域网 HTTP 传输 | iOS 和 iOS 之间也用这种方式 |
+| 抽象 | 自写模块 `p2p-transfer`，按传输方式分层；App 一侧是 `platform/p2p` 的 `P2PTransport` | 二维码里有协议版本、会话 ID、会话密钥和传输参数；会话码只是集合点。协议、密钥、分块加密、清单、错误码和限制见第 7.5 节，纯规则在 `packages/core/src/p2p-protocol.ts` |
+| 主传输方式 | 发起方用 `WifiManager.startLocalOnlyHotspot()` 创建临时热点，二维码中包含热点名称、密码、地址、端口和密钥；接收方用 `WifiNetworkSpecifier` 加入热点（连接只绑在这个网络上），通过 HTTP 拉取文件，内容用会话密钥按 64 KiB 分块做 AES-256-GCM | 不依赖 Google Play 服务；不需要共同的 Wi-Fi，适合户外。iOS 以后可以用 `NEHotspotConfiguration` 加入 Android 发起的热点 |
+| 辅助传输方式 | 双方已经在同一 Wi-Fi 时，用 NSD/Bonjour 发现设备，直接通过局域网 HTTP 传输；可以扫码，也可以输入 8 位会话码：临时 ECDH（P-256）加发送方批准加双方显示的验证码，批准后才发会话密钥 | iOS 和 iOS 之间也用这种方式 |
+| HTTP | 原生模块用 `java.net` 的 socket 自写 HTTP/1.1 服务端和客户端，不引入 NanoHTTPD 或 OkHttp | Android 默认禁止明文 HTTP，不想为此打开全局的 `usesCleartextTraffic`；协议只有几个接口 |
 | 不采用 | Google Nearby Connections | 依赖 Google Play 服务；与 iOS 的互通能力也没有验证 |
 
 ### 3.8 后端（Cloudflare）
@@ -237,7 +239,8 @@ M2 的能力接口已经建好，各占 `src/platform/` 下的一个目录，目
 | `Transcriber` | `platform/transcriber/` | whisper.rn（见 3.3） |
 | `AuthProvider` | `platform/auth/` | Better Auth 客户端（`emailOTPClient` 加 `expoClient`），会话存 expo-secure-store；无 API 地址时 `isSupported()` 为假；契约和实现细节见第 7.3 节 |
 | `NetworkMonitor` | `platform/network/` | expo-network：`getNetworkState()`、`subscribe()`，状态为 `{ connected, wifi }` |
-| `AppConfig` | `platform/app-config.ts` | `appConfig`：环境（`EXPO_PUBLIC_APP_ENV`，默认由 `__DEV__` 决定）、`apiBaseUrl`（`EXPO_PUBLIC_API_BASE_URL`；开发环境默认 `http://10.0.2.2:8787`，即模拟器访问本机 `wrangler dev`；正式环境没有默认值，要在 EAS 构建配置里设置，因为 Workers 的域名在 Cloudflare 账号部署之后才存在）、`modelBaseUrl`（`EXPO_PUBLIC_MODEL_BASE_URL`，语音模型在 R2 上的位置，没有默认值）、功能开关 `remotePoi` 和 `cloud`（都在无 API 地址时关闭）、`trackRecording`、`transcription`、`locationFrameworkOnly`；`apiUrl(path)` 拼接地址 |
+| `P2PTransport` | `platform/p2p/` | `p2p-transfer` 模块的适配器加内存假传输（见 3.7 和 7.5）；没有原生实现时 `isSupported()` 为假；`EXPO_PUBLIC_P2P_FAKE=1` 换成假传输 |
+| `AppConfig` | `platform/app-config.ts` | `appConfig`：环境（`EXPO_PUBLIC_APP_ENV`，默认由 `__DEV__` 决定）、`apiBaseUrl`（`EXPO_PUBLIC_API_BASE_URL`；开发环境默认 `http://10.0.2.2:8787`，即模拟器访问本机 `wrangler dev`；正式环境没有默认值，要在 EAS 构建配置里设置，因为 Workers 的域名在 Cloudflare 账号部署之后才存在）、`modelBaseUrl`（`EXPO_PUBLIC_MODEL_BASE_URL`，语音模型在 R2 上的位置，没有默认值）、功能开关 `remotePoi` 和 `cloud`（都在无 API 地址时关闭）、`trackRecording`、`transcription`、`locationFrameworkOnly`、`p2pFake`（`EXPO_PUBLIC_P2P_FAKE`）；`apiUrl(path)` 拼接地址 |
 
 功能层只依赖接口，并在用前调用 `isSupported()`；换实现只改对应的 `adapter.ts`。
 
@@ -588,6 +591,76 @@ M4 分地基阶段和功能阶段。地基阶段（本节）定下共享契约�
 - *同步（服务器一侧）*：`apps/api/src/cloud/sync.ts` 的 `pushRows` 在隐私区域和照片之后处理 `blogs`（可选字段，M3 的客户端不发也收不到；最多 `SYNC_PUSH_MAX_BLOGS` 篇，超出 `413`，不是数组 `400`），逻辑在 `apps/api/src/blogs/`：`push.ts` 每行 `parseSyncBlogRow`、`updatedAt` 不超前于服务器时钟、`validateDoc`（不合格 `invalid`；仅本地和已删除的行不检查文档），已存在的行 `owner_id` 必须是本人（别人的 id 以 `invalid` 拒绝，写入带 `ON CONFLICT … WHERE owner_id`），与已存相同就接受不写，`lwwWinner` 输了则 `stale` 并带回服务器的行，但收窄公开范围（公开变为不公开、删除、变为仅本地）的行在时钟偏差内照样接受并以 `max(推送值, 库中值 + 1)` 存储（和照片同一规则）。仅本地或已删除的游记：服务器从没见过的不建行；见过的留一行「墓碑」（`id`、状态和时间，标题、封面、行程信息、文档、路线站全清空，`pub_visible` 为假），这样作者的别的设备能通过拉取知道，内容不留在服务器上（决定 13 里的「删除副本」就是这个意思）。`derive.ts`：游记公开 = `cloudPublic`、未删除、公开选项齐全（`isPublicBlog`），此时 `deriveBlog` 对文档做 `toPublicDoc`（不带照片，位置和时间取游记自己的选项，隐私区域取作者当前的）再 `extractStops`，得到公开路线（最多 300 站）和它的外接框，写进 `pub_*` 和 `blog_stops`；`store.ts`：一篇游记的写入是一个 `db.batch`（`server_seq` 加一、游记行、重写 `blog_stops`、`places`），`osm` 站在 `places` 里没有行、且 id 通过 `parsePlaceRef`、位置有效时才加一行提示（名称放在 `und` 语言下，位置和类型取自卡片；`INSERT … ON CONFLICT DO NOTHING`，不查已有行），已有的行永远不被游记改写（缓存是所有人共用的，作者不能改别人看到的地点名和位置），隐私区域内的站和私人游记不写 `places`；`push.ts` 把 `publishedAt` 截到 `min(publishedAt, 服务器时间 + SYNC_MAX_CLOCK_SKEW_MS)`（发布时间决定公开列表的顺序，未来的时间会把游记钉在最上面；拉回的是截过的值）；作者的隐私区域变化后 `recomputeBlogColumns` 重算该作者所有公开游记的 `pub_*` 和 `blog_stops`，每一篇的写入都带 `server_seq` 乐观保护（路线站用 `INSERT … SELECT … WHERE server_seq = 读到的值`，输掉的重读重算，最多 3 轮），不占 `server_seq`，所以不会让作者的设备重新拉取。照片可见性变化不影响路线和外接框，所以不需要重算：公开接口在提供时仍用 `toPublicDoc` 加此刻公开的照片重新构建。`pullRows` 现在合并三张表：每页最多 5 篇游记（文档大），某张表在这一页有放不下的行时页面停在那一行之前（`cutoff`），游标不会越过没发出去的行；`blogs` 字段总是返回。测试在 `apps/api/test/cloud-blog.test.ts`（30 项：往返与游标、归属、最后写入为准、时钟、墓碑、公开路线与外接框、位置取整、隐私区域内的站、随隐私区域重算、`places` 提示规则、发布时间截断、分页不丢行）。
 - *未在设备上验证*：WebView 里的输入法（中文、日文、英文）、软键盘与插入栏和光标的关系、安卓边到边下的窗口调整、`data:` 图片在真机 WebView 里的体积与耗时、`File.base64()` 读缓存缩略图、`@expo/dom-webview` 的 `flush` 经 `injectJavaScript` 的实际往返时间（S3 工具就是测这个）、`BackHandler` 与 `useFocusEffect` 的交互、iOS 滑动返回时卸载冲洗能否送达、拉取重载编辑器时的体验。
 
+### 7.5 应用层约定（M5）
+
+M5（P2P 共享，#33，加 S6 工具 #7）分地基阶段和功能阶段。地基阶段（本节）定下契约：协议、`packages/core` 的纯规则、本地迁移 `0006`、`p2p-transfer` 模块的 TypeScript 契约与一个能编译的 Kotlin 骨架、`platform/p2p` 的接口与假传输、路由与占位页。之后原生实现和 App 界面两条线并行，只改各自的文件（见本节最后的「各功能改哪些文件」）；要改共享契约先改本文。
+
+**M5 待定问题的决定。**
+
+| # | 问题 | 决定 |
+|---|---|---|
+| 1 | 收到的副本 | 保存在 App 内的「收到的共享」，直到接收方删除，标注发送方名字和接收日期。接收方可以**明确地**把一张存到系统相册。它们不进照片索引（`photo_records`），所以不能放进 Cloud、不能公开、不能再通过 P2P 转发。存到系统相册之后，相册里是一张普通照片，下次扫描会像别的照片一样被索引：这是接收方自己的决定，保存前的确认框要说明 |
+| 2 | 位置与朝向 | 「附带位置与朝向」关闭：传出的文件没有 GPS 和朝向（发送方改写 EXIF），清单里也没有。打开：位置和朝向取**有效值**（用户修正优先，写进传出文件的 EXIF）；落在发送方隐私区域内的照片仍然发送，但**去掉位置和朝向**（文件和清单都不带），创建页显示有几张 |
+| 3 | 要不要账号 | 不要。发送方显示名：已登录账号的名字，否则「我的」里的昵称（设置 `p2pNickname`，默认设备型号 `Build.MODEL`），再否则「Phone」（`resolveSenderName`） |
+| 4 | 两种加入方式 | 都端到端加密，每个会话一把新的会话密钥。**二维码（主要）**：二维码里有协议版本、会话 ID、热点名称和密码（热点路径）、主机和端口、会话密钥；任何地方都能用（热点），在同一 Wi-Fi 上也能用。**会话码（8 位数字，只限同一 Wi-Fi）**：接收方输入码，用 NSD 发现发送方，双方做一次临时 ECDH（P-256，API 30 自带，不需要额外库），发送方**必须批准**加入的设备（两个屏幕都显示对方名字和同一个 6 位验证码），然后才把会话密钥用 ECDH 派生的密钥加密发过去。8 位码本身从不派生任何密钥 |
+| 5 | 传输 | 发送方运行一个小的 HTTP 服务，接收方拉清单，再按 ID 逐个拉文件，可续传、有哈希校验；内容用 AES-256-GCM 按 64 KiB 分块加密。发送方按需读取原图（不预先复制整个相册），要求长边 2048px 时在原生侧缩放。M5 一个会话同时只有一个接收方，以后再支持多个 |
+| 6 | 会话生命周期 | 发送方点「结束会话」、离开发送页，或 30 分钟没有动静，会话结束：热点关闭、密钥忘记、准备好的临时文件删除。中断的传输在会话存活期间可以续传。M5 不做前台服务：App 退到后台不会主动结束会话，但系统可能停掉服务，传输会中断，回到前台后接收方可续传（待定问题见第 12 节） |
+| 7 | 权限 | `NEARBY_WIFI_DEVICES`（Android 13+，声明 `neverForLocation`）/ Android 12 及以下用 `ACCESS_FINE_LOCATION`，用于 `startLocalOnlyHotspot` 和加入热点；扫码用 `CAMERA`（expo-camera，已有）；接收方用 `WifiNetworkSpecifier` 加 `ConnectivityManager.requestNetwork` 加入热点，并把自己的连接绑在这个网络上，所以 App 的其他流量不受影响 |
+
+**协议（版本 1）。** 纯规则和测试向量在 `packages/core/src/p2p-protocol.ts`（模块的单元测试必须和它给出同样的结果）；常量名在括号里。
+
+- *两条路径。* `hotspot`：发送方 `startLocalOnlyHotspot`，在热点网关地址上监听；接收方扫码后加入热点再连接。`lan`：双方在同一 Wi-Fi，发送方在 Wi-Fi 地址上监听并用 NSD 广播；接收方扫码直接连，或输入会话码发现。会话码只在 `lan` 模式可用（`P2pSessionInfo.codeUsable`）。`startSession({ mode: 'auto' })` 先试热点，失败退到 `lan` 并在 `fallbackReason` 里说明原因。
+- *二维码。* 文本是应用自己协议的链接：`hereandthen://share/join?v=1&s=<会话 ID>&k=<会话密钥>&m=h|l&h=<IPv4>&p=<端口>`，热点再加 `&i=<SSID>&w=<密码>`（SSID 和密码用 `encodeURIComponent`）。会话 ID 是 16 个随机字节的 base64url（22 个字符），密钥是 32 个随机字节（43 个字符），都不带填充。选择链接而不是 base64url 的 JSON：(1) 手机的相机应用扫到它会打开本 App，落在 `/share/join`，参数就是上面的 `v s k m h p i w`，所以应用内扫描和系统相机走同一条路；(2) 可读、可调试；(3) 版本放在 `v=`，将来 `v=2` 可以让旧版本明确答「版本不支持」而不是解析失败。典型热点载荷约 160 字节，QR 版本 9（53×53 模块，纠错级别 M）。解码（`decodeQrPayload`）拒绝：不是这个前缀（`not_p2p`）、`v` 不是 1（`unsupported_version`）、重复参数、会话 ID 或密钥长度不对、主机不是私有 IPv4（10/8、172.16/12、192.168/16、169.254/16，防止二维码把 App 指向公网）、端口越界、热点缺 SSID 或密码、`lan` 模式带了热点参数。
+- *会话码。* 8 位均匀随机数字（`generateSessionCode`，无取模偏差），显示为 `4827 1935`（`formatSessionCode`），输入时空格、短横线、全角数字都可以（`normalizeSessionCode`）。它只是「集合点」：`lan` 会话在 NSD 里登记服务类型 `_hereandthen._tcp`、实例名 `hat-` 加码的 SHA-256 前 4 字节十六进制（`sessionCodeServiceName`，TXT：`v=1`、`sid=<会话 ID>`），接收方按这个名字找。约 26 位的码能被局域网里的人暴力找出，所以安全不靠它：靠发送方的批准和验证码。
+- *配对（会话码路径，明文 JSON，无需认证）。* ① `POST /pair` `{ v, sid, name, clientId, commit }`，`commit` 是接收方临时公钥（P-256，65 字节未压缩点，base64url 87 字符）的 SHA-256（`publicKeyCommitment`）→ `{ requestId, senderPublicKey, senderName }`。② `POST /pair/:requestId/key` `{ receiverPublicKey }`：发送方核对 `commit`，通过后两边算出验证码并**此时才**在发送方弹出请求（`joinRequest` 事件：设备名加验证码）→ `{ state: 'pending' }`。③ `GET /pair/:requestId?wait=1` 长轮询（最多 `P2P_LONG_POLL_MS`）→ `{ state: 'pending' | 'denied' | 'expired' }` 或 `{ state: 'approved', sealed }`。先承诺、后公开，是为了让居中的设备无法反复生成密钥去凑出两边相同的验证码。验证码（`verificationCode`）= SHA-256(`hereandthen/p2p/v1/sas` ‖ 0x00 ‖ 会话 ID ‖ 0x00 ‖ 发送方公钥字节 ‖ 接收方公钥字节) 的前 4 字节按大端取模 10⁶，补零到 6 位，显示为 `483 291`（`formatVerificationCode`）。`sealed` 是 base64url(随机 12 字节 nonce ‖ AES-256-GCM(密钥 = HKDF-SHA256(ECDH 共享 x 坐标, salt = 会话 ID 文本, info = `hereandthen/p2p/v1/pair`, 32 字节), 明文 = 32 字节会话密钥, 附加数据 = `pair|<会话 ID>|<requestId>`))。批准超时 `P2P_JOIN_APPROVAL_TIMEOUT_MS`（120 秒）后答 `expired`；每分钟最多 `P2P_PAIR_RATE_PER_MINUTE`（5）个配对请求、每个会话最多 `P2P_PAIR_MAX_PER_SESSION`（20）个，超出答 `busy`。拿到会话密钥后，接收方像扫码一样 `POST /join`。
+- *接口（认证 = `Authorization: Bearer <令牌>`，下表「密」= 请求或响应体是密封 JSON）。*
+
+  | 接口 | 认证 | 说明 |
+  |---|---|---|
+  | `POST /pair`、`POST /pair/:id/key`、`GET /pair/:id` | 无 | 配对，见上，明文 JSON |
+  | `POST /join` | 是，密 | 请求 `{ v, clientId, name }`，响应 `{ senderName, quality, metadata, total, ready }`。已有另一个 `clientId` 的接收方在 `P2P_PEER_STALE_MS`（60 秒）内活动过：`409 busy`；同一个 `clientId` 可以重复加入（重连）。发送方此时发 `peer` 事件。清单还没设置：`425 not_ready`，接收方重试 |
+  | `GET /status` | 是，密 | `{ state: 'waiting' \| 'active' \| 'done', total, ready, settled }`，也是心跳 |
+  | `GET /manifest?from=N&wait=1` | 是，密 | 清单页，见下；`wait=1` 在 `ready` 没有超过 `N` 且没有准备完时长轮询 |
+  | `GET /files/:id` | 是 | 文件的密文，`Range: bytes=a-` 或 `a-b` 续传；`200` 或 `206`，`Content-Length`，`Accept-Ranges: bytes` |
+  | `POST /ack` | 是，密 | `{ ids, failed }`：已存好并校验过的、和放弃的；发送方据此删临时文件，全部 `settled` 后状态变 `done` |
+
+  HTTP/1.1，明文（局域网内的热点本身有 WPA2，局域网路径上内容靠 AES-GCM 保密），每个响应带 `Content-Length`，不用分块编码，请求头不超过 16 KiB、请求体不超过一个线上分块（65552 字节）。错误是不密封的 `{ "error": "<错误码>" }`，状态码见 `p2pHttpStatus`。`Authorization` 令牌 = HKDF-SHA256(会话密钥, salt = 会话 ID 文本, info = `hereandthen/p2p/v1/auth`, 16 字节) 的 base64url（`deriveAuthToken`）；令牌在明文 HTTP 里出现，被嗅探到的人只能下载他解不开的密文（也能让「一次一个接收方」的占位失效，M5 接受这个风险）。
+- *加密与分块。* 所有密钥都由会话密钥经 HKDF-SHA256 派生，salt 一律是会话 ID 的 UTF-8 文本、IKM 是解码后的 32 字节密钥：**元数据密钥**（info = `hereandthen/p2p/v1/meta`）加密密封 JSON，**文件密钥**（info = `hereandthen/p2p/v1/file` ‖ 0x00 ‖ 条目 ID）每个文件一把。明文按 `P2P_CHUNK_BYTES`（65536）分块，每块独立 AES-256-GCM，线上是密文 ‖ 16 字节标签，所以除最后一块外每块 65552 字节（`P2P_WIRE_CHUNK_BYTES`），文件的线上长度 = 字节数 + 16 × 块数，空文件也有一块（`p2pWireBytes`）。nonce 是 12 字节：「nonce 基」的最后 8 个字节与块序号（大端）异或（`p2pChunkNonce`）。文件的 nonce 基是清单里该条目的 `nonce`（准备文件时随机生成，同一条目不变，所以续传的密文逐字节相同）；密封 JSON 的 nonce 基是发送方的响应头 / 接收方的请求头 `X-HAT-Nonce`（每个消息随机的 12 字节，base64url 16 字符），密封 JSON 恰好一块（不超过 64 KiB，清单页为此限制为 `P2P_MANIFEST_PAGE_ITEMS`=50 条、名字不超过 `P2P_ITEM_NAME_MAX`=128 个字符）。附加数据：文件块 `file|<条目 ID>|<最后一块为 1，否则 0>`（防截断和重排），密封 JSON `meta|<s2r 或 r2s>|<GET 或 POST> <路径，不含查询>`（防止把一个响应当成另一个）。条目 ID 在会话内从不复用（同一把文件密钥加同一个 nonce 基绝不加密两种内容）。
+- *续传与校验。* `Range` 的起点必须是 65552 的整数倍且小于线上长度，否则 `416 range_invalid`。接收方把明文写进 `<id>.<ext>.part`，已完整解密的块数 × 65536 就是续传点（半块丢弃）；续传前重新读已有的部分算 SHA-256。每块标签失败 = `decrypt_failed`（删 `.part` 从头来）；写完后字节数和 SHA-256 必须与清单一致，否则 `hash_mismatch`（删 `.part` 从头来）；每个文件最多 `P2P_FILE_ATTEMPTS`（3）次，间隔 `P2P_RETRY_BACKOFF_MS`（1、2、4 秒）；成功后改名为 `<id>.<ext>`（`receivedFileName`，不使用对方给的文件名，条目 ID 限定为 `[A-Za-z0-9_-]{1,64}`，所以不会有路径穿越）。接收方一次只拉一个文件。
+- *清单。* `GET /manifest?from=N` 的响应（密封）是 `P2pManifestPage`：`{ v: 1, sid, sender, quality, metadata, total, from, ready, items }`。条目只追加：发送方按顺序在后台准备（缩放、改 EXIF、算 SHA-256），`ready` 之前的条目是定稿的（`bytes` 和 `sha256` 是**实际要传的文件**的，缩放或去 EXIF 之后）；接收方一页页读到 `ready == total`。发送方最多提前准备 `P2P_PREPARE_AHEAD`（32）个尚未被 `ack` 的条目，临时文件放在缓存目录，`ack` 后删除、会话结束全删，所以磁盘占用有上限；不需要改写的原图（要求原图、附带位置、不在隐私区域、EXIF 已是有效值）不复制，直接读原图算哈希、传输时再读一遍。条目：`{ id, name, bytes, mime, width, height, takenAt, offsetMin, lat?, lng?, heading?, sha256, nonce }`；`lat` 和 `lng` 同时出现；「附带位置与朝向」关闭时三者都没有（`metadata: false` 的页面里出现就是无效）；`width` 和 `height` 是传出文件应用 EXIF 方向之后的像素。校验函数是 `parseManifestPage` / `parseManifestItem`，接收方原生侧和 JS 在写库前各校验一次。
+- *图片处理（发送方原生侧）。* `quality = long2048`：长边大于 2048 的缩到 2048（`P2P_LONG_EDGE_PX`，不放大），应用 EXIF 方向，重新编码为 JPEG（质量 `P2P_RESIZE_JPEG_QUALITY`=90），MIME 和扩展名随之改成 `image/jpeg`；重新编码的文件只写回拍摄时间、`OffsetTimeOriginal`、厂商和型号，再按下一条处理位置。`metadata = 'strip'`：去掉所有 GPS 标签和 GPSImgDirection（JPEG 里的 XMP 段也去掉，那里可能有位置）；`'write'`：把 GPS 和 GPSImgDirection（`GPSImgDirectionRef = T`）写成 `lat`/`lng`/`heading`，值为 null 的标签删除，文件里已经是同样的值可以不重写。ExifInterface 不能写的格式（HEIC、AVIF）在需要改 EXIF 时重新编码为 JPEG（质量 95）并更新 MIME。不再预先复制整个相册。
+- *限制与超时（`p2p-protocol.ts` 里的常量）。* 每个会话最多 `P2P_MAX_ITEMS`（2000）张，超出 `too_many_items`（创建页的 `exceedsLimit`）；单个文件最多 `P2P_MAX_ITEM_BYTES`（200 MiB）；空闲 `P2P_IDLE_TIMEOUT_MS`（30 分钟）；请求 `P2P_REQUEST_TIMEOUT_MS`（30 秒）；热点启动 `P2P_HOTSPOT_START_TIMEOUT_MS`（20 秒）；加入热点 `P2P_WIFI_JOIN_TIMEOUT_MS`（45 秒）；NSD 发现 `P2P_DISCOVERY_TIMEOUT_MS`（15 秒）。会话期间原生侧保持屏幕常亮（窗口标志）、持有 Wi-Fi 锁，传输时持有 CPU 唤醒锁，会话结束全部释放。
+- *错误码（`P2P_ERROR_CODES`）。* 模块的拒绝是 `ERR_P2P_<大写蛇形>`，HTTP 错误是 `{ error }`，同一套：`unsupported`、`not_implemented`、`permission_denied`、`hotspot_unavailable`、`hotspot_failed`、`wifi_join_failed`、`wifi_join_denied`、`lan_unavailable`、`peer_not_found`、`invalid_payload`、`version_unsupported`、`unauthorized`、`join_denied`、`join_timeout`、`busy`、`session_ended`、`session_expired`、`too_many_items`、`not_found`、`not_ready`、`range_invalid`、`decrypt_failed`、`hash_mismatch`、`source_unavailable`、`disk_full`、`network_lost`、`timeout`、`cancelled`、`internal`。App 一侧统一成 `P2pError`（`code` 是上面的值）。
+- *测试向量（会话 ID `AAECAwQFBgcICQoLDA0ODw` = 字节 0 到 15，密钥 `__79_Pv6-fj39vX08_Lx8O_u7ezr6uno5-bl5OPi4eA` = 字节 255 递减到 224，由 `node:crypto` 算出，`packages/core/test/p2p-protocol.test.ts` 固定了前几项）。* 令牌 `LZOyqkPPUOwaLOaQDeq38w`；元数据密钥 `d349cffc5cc45adbdf6c01105eb09a92d10982fd06c54c4e5575fef19707854b`；条目 `p1` 的文件密钥 `7fd1b4e6bf3091a1cc9f81658185bc2bbf978fb950202f836979dc0863338ef4`；nonce 基 `AAMGCQwPEhUYGx4h`（字节 0、3、6……33）的块 0 nonce `000306090c0f1215181b1e21`、块 5 `000306090c0f1215181b1e24`；用上面的文件密钥、块 0 的 nonce、附加数据 `file|p1|1` 加密明文 `hello photo`，输出（密文 ‖ 标签）`ec081acbf111529845012c5c06132f9498123210880a92606a1260`。配对：发送方私钥 32 个 0x07、接收方私钥 32 个 0x09（P-256）→ 公钥 `BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM` 和 `BHE1-k_ZOgnc6Yu_aBtL_PUOfA1jVOYq-wv_KjQpYXhl7UwfAt25Aj7lalV-UV1qncZsEfIglg3llDNN9Yh3ZyQ`，ECDH 共享 x 坐标 `69d220c6ab7e6194927a8ca5da112e573c08dfccb743d3f7f76900484511feb5`，配对密钥 `eaea433a94db76492e5f51cfe7743149f9cbab7f20e9f45f602072787b85ebbe`，验证码 `692754`，接收方公钥的承诺 `2MawxwRPq7v-bDBSn96iYvNaZrtFTNMjU1Px3TtaSTE`；会话码 `48271935` 的服务名 `hat-fb33595c`。
+
+**原生实现的要求（给 `p2p-transfer` 的 Kotlin）。**
+
+- HTTP 服务端和客户端直接用 `java.net.ServerSocket` / `Socket` 写（协议只有上面几个接口，约 300 行），不引入 NanoHTTPD、OkHttp 等依赖。原因：Android 默认禁止明文 HTTP（`HttpURLConnection` 和 OkHttp 都遵守网络安全策略，发布版会拒绝 `http://192.168.43.1`），而不想为此在整个 App 打开 `usesCleartextTraffic`；自己写还能完全控制流式、`Range` 和背压。接收方的 socket 用 `network.socketFactory` 创建，绑在热点网络上。
+- 热点：`WifiManager.startLocalOnlyHotspot`，API 30 起从 `LocalOnlyHotspotReservation.softApConfiguration` 取 SSID 和密码；主机地址取热点接口的 IPv4（取不到时用 `192.168.43.1`）；监听 `ServerSocket(0)`（系统分配端口）。失败原因映射到 `hotspot_unavailable`（Wi-Fi 关、定位服务关（Android 12 及以下）、设备不支持）或 `hotspot_failed`（`ERROR_NO_CHANNEL`、`ERROR_TETHERING_DISALLOWED`、`ERROR_INCOMPATIBLE_MODE`、`ERROR_GENERIC`）。有些手机启动热点会断开已连的 Wi-Fi：S6 要记录这一点。
+- 加入热点：`WifiNetworkSpecifier`（`setSsid`、`setWpa2Passphrase`）加 `NetworkRequest`，`ConnectivityManager.requestNetwork(request, callback, P2P_WIFI_JOIN_TIMEOUT_MS)`；系统会弹出「连接到……」对话框，用户拒绝是 `wifi_join_denied`，超时或失败是 `wifi_join_failed`；不调用 `bindProcessToNetwork`。会话结束或取消时 `unregisterNetworkCallback`。
+- NSD：`NsdManager.registerService` / `discoverServices` / 解析；持有 `WifiManager.MulticastLock`。
+- 保存到系统相册（`saveToLibrary`）：`MediaStore.Images` 插入到 `Pictures/HereAndThen`（Android 10+ 的分区存储不需要权限）。
+- 骨架的 `isImplemented()` 返回 false；实现完成后必须改成 true，否则 App 一直把模块当作不存在（`P2PTransport.isSupported()` 为假）。
+- 清单里的数字（SHA-256、AES-GCM、HKDF、ECDH）都用 `java.security` / `javax.crypto`（API 30 都有）；用上面的测试向量写单元测试，放在 `android/src/test/java/expo/modules/p2ptransfer/`，并把 `:p2p-transfer:testDebugUnitTest` 加进 `.github/workflows/android.yml` 的 Gradle 命令。
+
+**模块契约。** `apps/mobile/modules/p2p-transfer/src/P2pTransfer.types.ts` 的 `P2pTransferNativeModule`（Kotlin 模块名 `P2pTransfer`，类 `expo.modules.p2ptransfer.P2pTransferModule`）：`isImplemented()`；`getCapabilities()`（`hotspot`、`lan`、`wifiEnabled`、`wifiConnected`、`locationEnabled`、`apiLevel`、`deviceName`）、`getPermissionStatus(role)`、`requestPermissions(role)`（`nearbyWifiDevices` / `fineLocation`）；发送方 `startSession({ senderName, mode, idleTimeoutMs? }) → { sessionId, mode, qrPayload, code, codeUsable, host, port, ssid?, passphrase?, fallbackReason?, idleDeadline }`、`setManifest({ quality, items })`（条目是 `P2pSourceItem`：`id`、`content://` `uri`、`name`、`mime`、尺寸和时间提示、`metadata: 'strip' \| 'write'`、`lat`/`lng`/`heading`；第一个文件被取走之前可以重复调用，之后 `busy`）、`approveJoin(requestId, allow)`、`endSession()`；接收方 `joinWithQr(payload)`、`joinWithCode(code)`（都返回 `P2pJoinResult`）、`download(destDir, { skipItemIds })`（返回 `{ received, failed, bytes }`）、`cancel()`、`saveToLibrary(uri, displayName, mime)`。所有事件走一个事件名 `onEvent`，载荷是 `P2pEvent`：`state`、`joinRequest`（发送方：`requestId`、`deviceName`、`verificationCode`）、`joinPhase`（接收方：`connectingWifi`、`discovering`、`pairing`、`awaitingApproval`、`joining`，配对开始后带 `verificationCode`）、`peer`、`progress`（整个会话的进度加当前文件，每秒最多 4 次）、`fileReceived`（`item` 加 `file://` `uri`）、`fileFailed`、`error`（`fatal` 的后面跟 `ended`）、`ended`（原因 `ended`/`idle`/`cancelled`/`completed`/`sender_ended`/`error`）。进度里的 `itemsDone` 包括之前续传时已存好的。
+
+**平台接口与假传输。** `src/platform/p2p/`：`types.ts` 的 `P2PTransport`（`isSupported`、`capabilities`、`hotspotSupported`、`permissionStatus`、`requestPermissions`、`startSession`、`setManifest`、`approveJoin`、`endSession`、`joinWithQr`、`joinWithCode`、`download`、`cancel`、`saveToLibrary`、`onEvent(listener) → 取消订阅`），数据类型从模块重新导出；`adapter.ts` 的 `p2pAdapter` 包装模块（`requireOptionalNativeModule`，模块不在或 `isImplemented()` 为假时 `isSupported()` 为假，其余调用拒绝 `unsupported`），进入原生前先校验（二维码、会话码、条目数和 ID），所有拒绝统一成 `errors.ts` 的 `P2pError`；`fake.ts` 的 `createFakeP2PTransport(options)` 是内存里的假传输，两个角色都能演：发送方开会话后 `joinDelayMs`（默认 3 秒）有个「Demo Receiver」加入（热点模式走二维码，`lan` 模式走会话码并给出 `joinRequest`，等 `approveJoin`），拿到清单后模拟传输；接收方 `joinWithQr` / `joinWithCode` 接受任何合法输入、找到「Demo Sender」，`download` 把生成的小图片（BMP）写进 `destDir`；会话码 `00000000` / `11111111` / `22222222` 分别触发 `peer_not_found` / `join_denied` / `join_timeout`，二维码 SSID 含 `DENY` 触发 `wifi_join_denied`。`index.ts` 导出 `p2p`：`appConfig.features.p2pFake`（环境变量 `EXPO_PUBLIC_P2P_FAKE=1`，改后重启 Metro）为真时是假传输，否则是 `p2pAdapter`；某个界面不管开关都想要假传输（S6 的演示模式）就自己调 `createFakeP2PTransport()`。
+
+**纯规则（`packages/core`）。** `p2p-protocol.ts`：常量、`P2pErrorCode`、会话 ID / 密钥 / 码的生成与校验、`encodeQrPayload` / `decodeQrPayload` / `decodeQrParams`、`verificationCode`、`publicKeyCommitment`、`sessionCodeServiceName`、密钥派生（`deriveAuthToken`、`deriveMetaKey`、`deriveFileKey`）、分块与 nonce 算术（`p2pWireBytes`、`p2pChunkNonce`、`p2pFileAad`、`p2pMetaAad`、`parseP2pRange`）、消息类型、清单类型与校验、`resolveSenderName`、`sanitizeP2pName`。`p2p-selection.ts`：`resolveP2pSelection(candidates, scope, options, zones)`，范围是 `area`（地图框，含跨 180° 经线的框）、`time`（起止都含）、`manual`（所选 ID，不论有没有位置），选项 `includeUnknownHeading`（对三种范围一视同仁：关闭就去掉没有朝向的照片，手选的也一样，创建页显示去掉几张）、`includeMetadata`；位置和朝向用有效值（候选里已经是修正优先的值），隐私区域内的照片去掉位置和朝向；原图不可读的照片不发送（`unavailable`）；按拍摄时间从旧到新排序，没有时间的在后；返回 `items`（`P2pSelectedItem`：`id`、`location`、`headingDeg`、`metadata`）、`counts`（`inScope`、`notFound`、`unavailable`、`unknownHeadingExcluded`、`selected`、`withLocation`、`withHeading`、`zoneStripped`、`unknownHeadingSelected`、`noLocation`）、`exceedsLimit`。`qr.ts`：`encodeQr(text, ecc)` / `qrSvgPath(qr)`，见下面的依赖说明。
+
+**本地数据。** 迁移 `0006_m5_received_photos`：`received_photos`（`id`、`session_id`、`item_id`、`sender_name`、`received_at`、`file_path`（相对文档目录，如 `p2p/<会话 ID>/<条目 ID>.jpg`）、`original_name`、`width`、`height`、`bytes`、`mime`、`taken_at`、`taken_offset_min`、`lat`、`lng`、`heading_deg`（发送方没发就为空）、`saved_to_library_at`），`(session_id, item_id)` 唯一，所以续传或重复下载只存一次；只存本机，没有同步列，删除是硬删除（接收方删掉就是删掉）。查询在 `packages/db/src/received-photos.ts`：`insertReceivedPhotos`（每条语句 16 个绑定值，每批 `RECEIVED_PHOTO_CHUNK_SIZE`=50 行）、`receivedPhotosQuery`、`receivedPhotosOfSessionQuery`、`receivedPhotoQuery`、`receivedSessionsQuery`（收到的共享列表：每个会话一行，发送方名、最后接收时间、张数、字节数）、`receivedItemIdsQuery`（续传用）、`markSavedToLibraryQuery`、`deleteReceivedPhotos` / `deleteReceivedSession`（返回要从磁盘删的路径）。设置 `p2pNickname`（`AppSettings`，可空字符串）是 `app_settings` 里的一行。接收的目录是 `mediaFiles.uriOf('p2p/<会话 ID>')`。写库的是 JS（在 `fileReceived` 事件里校验清单条目后逐个写入），原生模块不碰数据库。
+
+**路由。** 见 `src/navigation/routes.ts` 的表和「M5 params」：`/share/new`（原型 10 创建共享：`scope` 为 `area`/`time`/`manual`，`bbox`、`from`、`to`，手选的照片走 `putSelection` 的 `requestId`；`parseShareNewParams`）、`/share/session`（发送方的活动会话，状态在功能自己的 store 里）、`/share/join`（扫码或输入会话码；系统相机打开的二维码链接也落在这里，`parseShareJoinParams` 给出解码后的 `link`）、`/share/receive`（`sessionId?`）、`/share/received`（收到的共享）、`/share/received/[id]`（一个会话）、`/share/received/photo/[id]`（一张，`received_photos.id`）、`/me/s6`。页面文件现在是占位，由 `src/features/share` 替换。入口：地图底部面板的「共享这片区域」和右侧框选按钮（`area`）、照片详情的「加入共享」和图库多选（`manual`）、时间线（`time`）、「我的」里的「收到的共享」「加入共享」「昵称」和 S6 入口。
+
+**二维码依赖。** 二维码显示不用 `react-native-qrcode-svg`：它不满足第 8 节。最近一次发布（2026-10-28）满足第 4 条，但这个包在 2026-09 到 10 月发了 25 个版本，最近的 20 个都是近两周内发的；它依赖已标记「no longer maintained」的 `text-encoding`（最后更新 2022-06）和 2025-11 之后没有更新的 `qrcode`（第 4 条要求 6 个月内有发布）；而需求（一段 200 字节以内的文本）用 `packages/core/src/qr.ts` 的约 300 行自写编码器就能满足（第 6 条：现有依赖和标准库能做到就不加依赖）。编码器是 Project Nayuki 公有领域参考实现的 TypeScript 写法：字节模式，版本 1 到 20，纠错 L/M/Q，自动选掩码；验证方式：343 个随机文本（覆盖三个纠错级别的 56 种版本组合）与 `qrcode` 在相同版本和掩码下逐模块比较全部相同，并用 jsQR 解码全部成功（这些比较在仓库外做，`qr.test.ts` 固定了几个矩阵的指纹）。渲染是 `src/ui/QrCode.tsx`（react-native-svg，已有依赖）：黑底白码，四个模块的白边，深色主题下也不变。扫码用 expo-camera 的 `CameraView`（`onBarcodeScanned`、`barcodeScannerSettings={{ barcodeTypes: ['qr'] }}`，Android 上是随包的 ML Kit，不依赖 Google Play 服务）；不要用 `launchScanner`（那个依赖 Play 服务）。
+
+**未在设备上验证。** 整个原生传输（热点启动、`WifiNetworkSpecifier` 加入、NSD、ECDH 配对、AES-GCM 流、续传）、二维码在真机屏幕上被另一台手机扫到、`CameraView` 的 QR 识别、系统相机打开 `hereandthen://share/join` 链接、不同品牌手机上的热点行为（包括启动热点是否断开 Wi-Fi）。S6 的软件环境完成了契约、假传输和占位页；真机数据由 `/me/s6` 在两台手机上取得，结果记入第 9 节。
+
+**各功能改哪些文件。** 共享文件（上面各项）已经建好；两条线只改自己的：
+- *原生线*：`apps/mobile/modules/p2p-transfer/android/**`（Kotlin 实现、`src/test/java/expo/modules/p2ptransfer/` 下的单元测试、模块的 `AndroidManifest.xml` 和 `build.gradle`）、`.github/workflows/android.yml` 里加 `:p2p-transfer:testDebugUnitTest`。TypeScript 契约（`src/P2pTransfer.types.ts`）和协议（`packages/core/src/p2p-protocol.ts`）已定；要改先改本文和那两个文件，并通知界面线。
+- *界面线*：`apps/mobile/src/features/share/**`（创建页、发送方会话页、加入页、接收页、收到的共享、S6 工具、会话 store、「我的」里的昵称和入口）、`apps/mobile/app/share/**`、`apps/mobile/app/(tabs)/me/s6.tsx`、地图（底部面板和框选按钮）和照片详情里的入口、「我的」页的入口、i18n 命名空间 `share`（三个文件，见第 7.1 节）。界面线用 `p2p`（`@/platform/p2p`）开发，设 `EXPO_PUBLIC_P2P_FAKE=1` 就不需要原生实现。
+
 ## 8. 依赖准入标准
 
 新增依赖必须满足以下全部条件，并在本文第 3 节登记。不满足时，要写明理由和退出方案。
@@ -607,6 +680,9 @@ M4 分地基阶段和功能阶段。地基阶段（本节）定下共享契约�
 | `LocationManager`（含 `FUSED_PROVIDER`） | Android | 行程轨迹 | Core Location |
 | `WifiManager.startLocalOnlyHotspot` | Android | P2P 临时热点 | 用 `NEHotspotConfiguration` 加入热点，以及局域网传输 |
 | Storage Access Framework（`DocumentsContract`、`takePersistableUriPermission`） | Android | 本地文件夹来源 | security-scoped bookmark 和 `UIDocumentPickerViewController` |
+| `WifiNetworkSpecifier` 加 `ConnectivityManager.requestNetwork` | Android | P2P 接收方加入发送方的热点 | `NEHotspotConfiguration` |
+| `NsdManager` | Android | P2P 局域网路径的服务发现 | Bonjour（`NWBrowser` / `NetService`） |
+| `MediaStore.Images` 插入 | Android | 把收到的照片明确地存进系统相册 | PhotoKit（`PHPhotoLibrary.performChanges`） |
 
 ## 9. 开工前的技术验证
 
@@ -627,6 +703,8 @@ M0 进度（2026-10-28）：S1 和 S2 的测试工具已实现，尚未在真机
 M4 地基阶段（2026-10-29）：S3 的软件环境已验证，真机测量没有做。`apps/mobile` 装了 TipTap 3.32.0、react-dom 和 `@expo/dom-webview`，一个临时 `'use dom'` 组件通过了类型检查、`expo export --platform android` 和 `expo prebuild`（详情见第 3.6 节）。输入法、软键盘遮挡、5000 字文档和往返耗时的测试工具是 #28 的 `/me/s3` 页，结果由人在真机上跑完后记在这里。
 
 M4 #28（2026-10-29）：S3 工具 `/me/s3`（「我的」里与 S4、S5、S7 并排）已实现，真机数据还没有，阈值不变，#4 保持打开。它在页面上放一个和游记编辑器同一套的 TipTap（同样的 Schema、节点视图、保存路径），上面是控制区，下面是编辑器：(1) 按中文、日文、English 各加 5000 字（`s3Paragraphs`，每段 240 字，正好 5000 字符），页面显示字数、JSON 长度和块数；(2) 逐个插入自定义块（文字、照片、照片组、地点、路线、随手记，照片用生成的色块代替），点中块后用 ↑ ↓ × 移动或删除；(3) 保存往返：「App→WebView→App」由 App 调 DOM 组件的 `requestSave(token)`，DOM 把整篇文档 JSON 交回，App 用 `performance.now()` 计时，连续 20 次，显示次数、中位数、p95 和最大值（`summarizeTimings`，p95 取最近秩）；「WebView→App→WebView」由 DOM 一侧计时（自动保存的每一次也计入），两者都显示；通过标准是中位数和 p95 都不超过 200 ms（`meetsRoundTripLimit`），页面给出「达标 / 超过」；(4) 键盘与光标：App 一侧的键盘高度（`Keyboard` 事件）、DOM 一侧的页面可视高度、文档区底边、光标底边和「光标在文档区内」；(5) 一份人工测试步骤（中文、日文、English 输入法，光标在中间和末尾，旋转与收起键盘，每种块，5000 字后滚动和输入），可以在页面上展开。输入法的「无丢字」只能由人看：工具不判断。没有真机的这一轮另做了一件事：把 `expo export --platform android` 导出的 DOM 包放进无头 Chromium，用一个模拟的 Expo 桥（`ReactNativeWebView`、`$$native_action` 与结果）跑游记编辑器，共 39 项检查（渲染、折叠、图片占位、块之间的间距、输入、通过 CDP 的输入法组合事件、插入、移动与删除、重新生成、`flush`），S3 页的 DOM 包另有 9 项（加 5000 字、每种块、`requestSave`、计时、光标状态），全部通过；这不代替真机，WebView 的输入法、软键盘与系统字体仍要在手机上看。
+
+M5 地基阶段（2026-10-29）：S6 的契约和软件环境完成，真机测量没有做。协议、`p2p-transfer` 模块的 TypeScript 契约和 Kotlin 骨架、`platform/p2p`（含假传输）、本地表和路由占位页都已建好（第 7.5 节）；原生传输的实现和 `/me/s6` 工具页是后续两条线的工作。S6 的阈值不变：两台 Android 手机之间用临时热点传 100 张长边 2048px 的照片，成功率 100%，记录耗时；工具页应报告每张照片的耗时、总耗时、成功数、失败的错误码，并记录手机型号、Android 版本和启动热点是否断开了原来的 Wi-Fi。#7 保持打开。
 
 ## 10. 阶段划分
 
@@ -657,6 +735,8 @@ M4 #28（2026-10-29）：S3 工具 `/me/s3`（「我的」里与 S4、S5、S7 �
 4. M3 之后仍待定：公开照片的举报和审核（决定推迟）、Cloud 存储额度与计费（M3 不设额度，只记录 `replica_bytes`）、显示别的设备上的照片（需要没有本地原图的索引行）、轨迹点和自定义地点是否同步。
 5. ~~**M4 的产品问题**（游记发布确认、公开内容排序、作者排除自己的照片、首版互动、轨迹能否公开）。~~ 已在 M4 地基阶段决定，见第 7.4 节。
 6. M4 之后仍待定：评论和公开游记的举报与审核（前期只有朋友，推迟）、公开路线上自定义地点能否被他人看到（M4 以近似位置出现，没有地点页）、带斜杠的地点 id 在真机上经 expo-router 往返、S3 真机结果。
+7. ~~**M5 的产品问题**（收到的副本能保留多久、能否转发、要不要账号、位置和朝向怎么处理、两种加入方式的安全性）。~~ 已在 M5 地基阶段决定，见第 7.5 节。
+8. M5 之后仍待定：长传输要不要前台服务（M5 不做，退到后台系统可能停掉服务）、一个会话支持多个接收方、热点路径能否同时保持原来的 Wi-Fi（取决于手机，S6 记录）、会话码路径的 NSD 在客户端隔离的公共 Wi-Fi 上不可用时怎么提示、收到的照片是否要在 Cloud 同步。
 
 ## 参考来源（2026-10 核对）
 
