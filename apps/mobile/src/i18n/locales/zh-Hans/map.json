@@ -25,7 +25,8 @@
     "unknown": "方向未知"
   },
   "side": {
-    "heading": "按朝向查看"
+    "heading": "按朝向查看",
+    "box": "框选区域共享"
   },
   "panel": {
     "label": "当前视野的照片",
@@ -38,7 +39,6 @@
     "noMatch": "没有符合当前搜索或筛选的照片",
     "viewByHeading": "按朝向查看",
     "share": "共享这片区域",
-    "shareBadge": "M5",
     "photoKnown": "照片，朝向 {{deg}}°",
     "photoUnknown": "照片，方向未知",
     "unknownShort": "未知"
@@ -48,5 +48,13 @@
     "points": "{{n}} 个点",
     "pointsIndexed": "{{n}} 个点（已索引，有位置）",
     "loaded": "样式加载 {{ms}} ms · JS {{fps}} fps"
+  },
+  "box": {
+    "title": "共享一片区域",
+    "hint": "移动并缩放地图，让虚线框住要共享的区域。",
+    "count": "框内 {{n}} 张",
+    "countOne": "框内 {{n}} 张",
+    "cancel": "取消",
+    "confirm": "共享这片区域"
   }
 }

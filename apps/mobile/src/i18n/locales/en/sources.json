@@ -118,7 +118,8 @@
       "s3": "S3: blog editor benchmark",
       "s4": "S4: voice transcription benchmark",
       "s5": "S5: track recording benchmark",
-      "s7": "S7: POI service benchmark"
+      "s7": "S7: POI service benchmark",
+      "s6": "S6: P2P hotspot transfer"
     },
     "ago": {
       "now": "Just now",
