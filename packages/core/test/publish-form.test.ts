@@ -93,6 +93,7 @@ describe('previewPublish', () => {
     const preview = previewPublish({ photos, zones: [home], newReplicaQuality: 'original' });
     const { summary } = planStorageChange({ photos, target: 'cloudPublic', zones: [home] });
     expect(preview.publishable).toBe(summary.publish + summary.uploadAndPublish);
+    expect(preview.uploads).toBe(summary.upload + summary.uploadAndPublish);
     expect(preview.skipped).toBe(summary.skippedPrivacyZone);
     expect(preview.selected).toBe(summary.total);
   });
