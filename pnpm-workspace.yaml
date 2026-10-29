@@ -22,3 +22,9 @@ allowBuilds:
   esbuild: true
   workerd: true
   unrs-resolver: true
+
+# One copy of drizzle-orm for the whole workspace. Its optional peers (expo-sqlite, kysely,
+# @cloudflare/workers-types) otherwise give each project a different instance, and TypeScript then
+# refuses to pass a database from packages/db to the app or the Worker ("separate declarations of
+# a private property"). better-auth brings kysely in, which is what split the instances in M3.
+dedupePeers: true

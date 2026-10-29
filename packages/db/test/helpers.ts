@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { drizzle as drizzleExpo } from 'drizzle-orm/expo-sqlite/driver';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import type { SyncSqliteDb } from '../src/db-types';
 
@@ -24,6 +25,38 @@ export function openMigrated() {
     }
   }
   return db;
+}
+
+/**
+ * A real synchronous drizzle database over node:sqlite, shaped like the expo-sqlite driver the app
+ * uses: `.run()`, `.all()`, `.get()` and `transaction` work and return at once. Use it for the
+ * functions that execute statements themselves; use `builder` + `run`/`rows` for query builders.
+ */
+export function syncDb(db: DatabaseSync): SyncSqliteDb {
+  const client = {
+    prepareSync(sql: string) {
+      const stmt = db.prepare(sql);
+      return {
+        executeSync(params: SQLInputValue[]) {
+          const info = stmt.run(...params);
+          return {
+            changes: Number(info.changes),
+            lastInsertRowId: Number(info.lastInsertRowid),
+            getAllSync: () => {
+              stmt.setReturnArrays(false);
+              return stmt.all(...params);
+            },
+            getFirstSync: () => stmt.get(...params),
+          };
+        },
+        executeForRawResultSync(params: SQLInputValue[]) {
+          stmt.setReturnArrays(true);
+          return { getAllSync: () => stmt.all(...params) };
+        },
+      };
+    },
+  };
+  return drizzleExpo(client as never) as unknown as SyncSqliteDb;
 }
 
 export const all = (db: DatabaseSync, q: Buildable) => {

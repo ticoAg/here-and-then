@@ -2,19 +2,23 @@
   "search": {
     "placeholder": "自分の写真を検索",
     "clear": "検索をクリア",
-    "noResults": "一致する写真がありません"
+    "noResults": "一致する写真がありません",
+    "placeholderPublic": "公開写真を検索"
   },
   "menu": {
     "button": "レイヤーと絞り込み",
     "layers": "レイヤー",
     "mine": "自分の写真",
     "public": "公開写真",
-    "publicBadge": "M3",
     "heading": "向き",
     "all": "すべて",
     "known": "向きあり",
     "unknown": "向き不明",
-    "close": "閉じる"
+    "close": "閉じる",
+    "filters": "絞り込み",
+    "recent": "直近1年のみ",
+    "headingOnly": "向きありのみ",
+    "overlayMine": "自分の写真を重ねる"
   },
   "legend": {
     "known": "向きあり",

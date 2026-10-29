@@ -23,9 +23,10 @@ export type IngestPhoto = {
 };
 
 /**
- * Rows per INSERT. Each row binds 20 values (the scanned fields plus the column defaults) and
- * older SQLite builds allow 999 variables per statement, so 40 rows (800 variables) is safe
- * everywhere. Check the test "stays under the SQLite variable limit" when adding columns.
+ * Rows per INSERT. Each row binds 22 values (the scanned fields plus the NOT NULL columns with a
+ * default, which drizzle binds too) and older SQLite builds allow 999 variables per statement, so
+ * 40 rows (880 variables, plus 2 in the conflict clause) is safe everywhere. Check the test
+ * "stays under the SQLite variable limit" when adding columns that are NOT NULL with a default.
  */
 export const INGEST_CHUNK_SIZE = 40;
 

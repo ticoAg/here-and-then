@@ -1,0 +1,55 @@
+{
+  "search": {
+    "loading": "場所を検索しています…",
+    "none": "場所が見つかりません",
+    "failed": "いまは場所を検索できません",
+    "off": "サーバーが設定されていないため、場所を検索できません"
+  },
+  "searchHere": "このエリアを検索",
+  "panel": {
+    "label": "このエリアの公開写真",
+    "photos": "公開写真 {{n}} 枚",
+    "photosOne": "公開写真 {{n}} 枚",
+    "photographers": "撮影者 {{n}} 人",
+    "photographersOne": "撮影者 {{n}} 人",
+    "truncated": "先頭の {{n}} 枚を表示中。拡大するとさらに表示されます",
+    "loading": "公開写真を読み込んでいます…"
+  },
+  "tabs": {
+    "label": "コンテンツの種類",
+    "photos": "写真",
+    "routes": "ルート",
+    "blogs": "旅行記"
+  },
+  "later": {
+    "routes": "公開ルートは旅行記と一緒に追加されます（M4）。",
+    "blogs": "公開旅行記は旅行記の機能と一緒に追加されます（M4）。"
+  },
+  "empty": "このエリアにはまだ公開写真がありません",
+  "state": {
+    "notConfigured": "サーバーが設定されていないため、公開マップは使えません。",
+    "offline": "サーバーに接続できません。ネットワークを確認してください。",
+    "timeout": "リクエストがタイムアウトしました。",
+    "server": "公開マップはいま利用できません。",
+    "badResponse": "サーバーの応答を読み取れませんでした。",
+    "retry": "再試行"
+  },
+  "card": {
+    "unknownHeading": "向き不明",
+    "unknownDate": "日付なし",
+    "approx": "約 500 m",
+    "approxLabel": "位置は約 500 m のおおよその位置です",
+    "label": "{{name}} さんの公開写真、{{date}}、{{heading}}",
+    "open": "拡大して見る"
+  },
+  "viewer": {
+    "close": "閉じる",
+    "failed": "写真を読み込めませんでした"
+  },
+  "legend": {
+    "mine": "自分",
+    "public": "公開",
+    "heading": "向き",
+    "unknown": "不明"
+  }
+}

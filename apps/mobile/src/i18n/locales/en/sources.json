@@ -93,10 +93,15 @@
     "limitedHint": "Only the selected photos go into the index",
     "noLocation": "No photo location permission, so GPS cannot be read",
     "addSource": "Add a source",
+    "account": {
+      "title": "Account",
+      "subtitleSignedOut": "Sign in to use Cloud. Local mode needs no account.",
+      "subtitleSignedIn": "{{name}} · {{email}}",
+      "subtitleUnavailable": "Cloud is not available in this build"
+    },
     "permissions": {
       "title": "Photo permissions",
-      "subtitle": "Cloud and public settings, coming in a later version",
-      "badge": "M3"
+      "subtitle": "Cloud storage, public photos and privacy zones"
     },
     "handling": {
       "title": "How photos are handled",

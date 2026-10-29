@@ -3,21 +3,44 @@
   "name": "hereandthen-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
+  // Better Auth keeps the request it is serving in AsyncLocalStorage (its hooks read the endpoint
+  // context there); without the flag the invite check of a sign-up cannot see the request.
+  "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  // Real resource IDs must come from the Cloudflare account, never from this file in git. The KV
-  // namespaces below have no `id`: Wrangler creates them on the first deploy of each env (automatic
-  // provisioning) and `wrangler dev` / the tests use a local one. D1 and R2 bindings follow in M3.
+  // Real resource IDs must come from the Cloudflare account, never from this file in git. The KV,
+  // D1 and R2 bindings below have no `id`: Wrangler creates the resources on the first deploy of
+  // each env (automatic provisioning, supported for all three by the installed Wrangler) and
+  // `wrangler dev` / the tests use local ones. After the first deploy of an env, apply the D1
+  // migrations: `wrangler d1 migrations apply DB --env <dev|prod> --remote`.
+  //
+  // Secrets (never in this file): BETTER_AUTH_SECRET, RESEND_API_KEY, MAIL_FROM, R2_ACCESS_KEY_ID,
+  // R2_SECRET_ACCESS_KEY, R2_ACCOUNT_ID, R2_BUCKET. See .dev.vars.example.
   "env": {
     "dev": {
       "name": "hereandthen-api-dev",
+      // PUBLIC_BASE_URL / AUTH_BASE_URL are set once the Worker has a domain (in `vars` here, or as
+      // dashboard variables); nothing needs them for local development.
       "vars": { "ENVIRONMENT": "dev", "PHOTON_URL": "https://photon.komoot.io" },
       // POI_CACHE: Photon answers (nearby 7 days, search 1 day).
       "kv_namespaces": [{ "binding": "POI_CACHE" }],
+      // DB: accounts, invite codes, Cloud photos and privacy zones. Migrations are generated into
+      // ./migrations (pnpm --filter @hereandthen/api generate).
+      "d1_databases": [
+        { "binding": "DB", "database_name": "hereandthen-dev", "migrations_dir": "migrations" },
+      ],
+      // PHOTOS: photo replicas. Only the Worker reads them; public images go through IMAGES.
+      "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "hereandthen-photos-dev" }],
+      "images": { "binding": "IMAGES" },
     },
     "prod": {
       "name": "hereandthen-api-prod",
       "vars": { "ENVIRONMENT": "prod", "PHOTON_URL": "https://photon.komoot.io" },
       "kv_namespaces": [{ "binding": "POI_CACHE" }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "hereandthen-prod", "migrations_dir": "migrations" },
+      ],
+      "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "hereandthen-photos-prod" }],
+      "images": { "binding": "IMAGES" },
     },
   },
 }

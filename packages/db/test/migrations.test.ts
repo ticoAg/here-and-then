@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { photoRecords, replicaWorkSql } from '../src';
+import { builder } from './helpers';
 
 // Applies the generated migrations to a real SQLite engine, in journal order.
 function openMigrated() {
@@ -140,5 +143,82 @@ describe('db migrations', () => {
     add('b', null);
     add('c', null);
     expect(() => add('d', 'tree://one')).toThrow(/UNIQUE/);
+  });
+
+  it('default the M3 columns: no replica, never published, no owner', () => {
+    const db = openMigrated();
+    insertSource(db);
+    insertPhoto(db, 'p1', 'external_primary:1');
+    expect(
+      db
+        .prepare(
+          `SELECT replica_state, replica_quality, replica_bytes, replica_error, replica_attempts,
+                  public_location, public_heading, public_time, public_device, public_size,
+                  published_at FROM photo_records`,
+        )
+        .get(),
+    ).toEqual({
+      replica_state: 'none',
+      replica_quality: null,
+      replica_bytes: null,
+      replica_error: null,
+      replica_attempts: 0,
+      public_location: null,
+      public_heading: null,
+      public_time: null,
+      public_device: null,
+      public_size: null,
+      published_at: null,
+    });
+  });
+
+  it('create the privacy zone table and the Cloud indexes', () => {
+    const db = openMigrated();
+    db.prepare(
+      "INSERT INTO privacy_zones (id, name, lat, lng, radius_m, updated_at) VALUES ('z', '家', 34.05, -118.25, 500, ?)",
+    ).run(now);
+    expect(db.prepare('SELECT kind, owner_id, deleted_at FROM privacy_zones').get()).toEqual({
+      kind: 'other',
+      owner_id: null,
+      deleted_at: null,
+    });
+    const indexes = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'photo_records'")
+      .all()
+      .map((r) => r.name);
+    expect(indexes).toEqual(
+      expect.arrayContaining([
+        'photo_records_storage_state',
+        'photo_records_updated',
+        'photo_records_replica_queue',
+      ]),
+    );
+  });
+
+  it('keep the upload queue index to photos with work to do', () => {
+    const db = openMigrated();
+    insertSource(db);
+    for (const [i, state] of [
+      'none',
+      'pendingUpload',
+      'uploaded',
+      'pendingDelete',
+      'failed',
+    ].entries()) {
+      insertPhoto(db, `p${i}`, `external_primary:${i}`);
+      db.prepare('UPDATE photo_records SET replica_state = ? WHERE id = ?').run(state, `p${i}`);
+    }
+    const { sql, params } = builder
+      .select({ id: photoRecords.id })
+      .from(photoRecords)
+      .where(and(replicaWorkSql, eq(photoRecords.replicaState, 'pendingUpload')))
+      .orderBy(photoRecords.updatedAt)
+      .toSQL();
+    const plan = db
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all(...(params as SQLInputValue[]))
+      .map((r) => String(r.detail))
+      .join(' ');
+    expect(plan).toContain('photo_records_replica_queue');
   });
 });

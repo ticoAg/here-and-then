@@ -1,0 +1,168 @@
+{
+  "title": "写真の権限",
+  "back": "戻る",
+  "noServer": "このビルドにはサーバーが設定されていないため、Cloud は使えません。写真はこの端末にだけ残ります。プライバシーゾーンは使えます。",
+  "overview": {
+    "label": "保存先と公開範囲",
+    "rowLabel": "{{title}}、{{n}} 枚",
+    "localOnly": {
+      "title": "この端末のみ",
+      "subtitle": "この端末にだけインデックスし、アップロードしません"
+    },
+    "cloud": {
+      "title": "Cloud",
+      "subtitle": "ホスト型 Cloud に同期し、複数の端末で使えます"
+    },
+    "cloudPrivate": {
+      "title": "非公開",
+      "subtitle": "自分だけが見られます"
+    },
+    "cloudPublic": {
+      "title": "公開",
+      "subtitle": "公開マップで誰でも見られます"
+    }
+  },
+  "batch": "一括設定",
+  "sync": {
+    "title": "Cloud 同期",
+    "signedOut": "Cloud の利用にはアカウントが必要です。初めて使うときにサインインを求めます。",
+    "auto": "新しい写真を自動で Cloud に同期",
+    "wifi": "Wi-Fi のときだけアップロード",
+    "quality": "Cloud コピーの画質",
+    "qualityHint": "これからアップロードする写真に適用されます。公開時に見える大きさは、公開するときに選びます。",
+    "options": {
+      "original": "オリジナル",
+      "long2048": "長辺 2048px"
+    }
+  },
+  "public": {
+    "title": "公開",
+    "scope": "Cloud の写真にのみ適用",
+    "defaultsHint": "公開画面はこの選択から始まります。",
+    "location": "位置の精度",
+    "hideDevice": "機種と撮影設定を隠す",
+    "options": {
+      "exact": "正確",
+      "approx500m": "約 500 m"
+    }
+  },
+  "zones": {
+    "title": "プライバシーゾーン",
+    "hint": "近くで撮った写真は公開されません。非公開として Cloud に同期することはできます。",
+    "noAccount": "アカウントなしで使えます。サインインするまではこの端末にだけ保存されます。",
+    "empty": "プライバシーゾーンはまだありません",
+    "detail": "半径 <num>{{radius}}</num> m · <num>{{n}}</num> 枚を保護",
+    "detailOne": "半径 <num>{{radius}}</num> m · <num>{{n}}</num> 枚を保護",
+    "detailLabel": "半径 {{radius}} メートル、{{n}} 枚を保護",
+    "detailLabelOne": "半径 {{radius}} メートル、{{n}} 枚を保護",
+    "edit": "編集",
+    "editLabel": "{{name}}を編集",
+    "add": "プライバシーゾーンを追加",
+    "kind": {
+      "home": "自宅",
+      "work": "職場",
+      "other": "場所"
+    }
+  },
+  "makePrivate": {
+    "action": "公開中の写真をすべて非公開に · <num>{{n}}</num> 枚",
+    "actionOne": "公開中の写真をすべて非公開に · <num>{{n}}</num> 枚",
+    "actionLabel": "公開中の写真をすべて非公開にする、{{n}} 枚",
+    "actionLabelOne": "公開中の写真をすべて非公開にする、{{n}} 枚",
+    "hint": "写真は Cloud に残り、他の人に見えなくなるだけです。",
+    "confirmTitle": "公開中の写真をすべて非公開にしますか？",
+    "confirmMessage": "{{n}} 枚を公開マップから外します。写真は Cloud に残ります。",
+    "confirmMessageOne": "{{n}} 枚を公開マップから外します。写真は Cloud に残ります。",
+    "confirm": "非公開にする",
+    "doneTitle": "すべて非公開にしました",
+    "done": "{{n}} 枚は Cloud に残り、公開マップから外しました。",
+    "doneOne": "{{n}} 枚は Cloud に残り、公開マップから外しました。",
+    "otherAccountTitle": "公開のままの写真があります",
+    "otherAccount": "{{n}} 枚はこの端末の別のアカウントの写真のため、変更していません。",
+    "otherAccountOne": "{{n}} 枚はこの端末の別のアカウントの写真のため、変更していません。"
+  },
+  "error": {
+    "title": "写真を変更できませんでした",
+    "message": "何も変更していません。もう一度お試しください。"
+  },
+  "batchScreen": {
+    "cancel": "キャンセル",
+    "selected": "<num>{{n}}</num> 枚選択",
+    "selectedLabel": "{{n}} 枚選択",
+    "selectAll": "すべて選択",
+    "selectNone": "選択解除",
+    "legend": {
+      "label": "凡例",
+      "localOnly": "この端末のみ",
+      "cloudPrivate": "Cloud 非公開",
+      "cloudPublic": "Cloud 公開",
+      "zone": "プライバシーゾーン"
+    },
+    "group": {
+      "select": "このグループを選択",
+      "clear": "選択解除",
+      "selectLabel": "{{title}}の写真をすべて選択",
+      "clearLabel": "{{title}}の写真の選択を解除"
+    },
+    "tile": {
+      "photo": "写真、{{state}}",
+      "zone": "、プライバシーゾーン内",
+      "selected": "、選択中"
+    },
+    "empty": "インデックスにはまだ写真がありません。",
+    "bar": {
+      "none": "写真をタップして選択",
+      "set": "変更先",
+      "zoneHint": "プライバシーゾーン内の写真が {{n}} 枚含まれます。公開されません",
+      "zoneHintOne": "プライバシーゾーン内の写真が {{n}} 枚含まれます。公開されません",
+      "localOnly": "この端末のみ",
+      "cloudPrivate": "Cloud 非公開",
+      "cloudPublic": "Cloud 公開",
+      "noCloud": "Cloud は使えません。このビルドにはサーバーが設定されていません。"
+    },
+    "deleteCopies": {
+      "title": "Cloud のコピー {{n}} 個を削除しますか？",
+      "titleOne": "Cloud のコピー {{n}} 個を削除しますか？",
+      "message": "写真はこの端末とインデックスに残ります。Cloud のコピーだけを削除します。",
+      "confirm": "コピーを削除"
+    },
+    "toast": {
+      "localOnly": "{{n}} 枚をこの端末のみに設定しました",
+      "localOnlyOne": "{{n}} 枚をこの端末のみに設定しました",
+      "cloudPrivate": "{{n}} 枚を Cloud 非公開に設定しました",
+      "cloudPrivateOne": "{{n}} 枚を Cloud 非公開に設定しました",
+      "withParts": "{{head}}：{{parts}}",
+      "separator": "、",
+      "part": {
+        "upload": "アップロード {{n}} 枚",
+        "uploadOne": "アップロード {{n}} 枚",
+        "uploadAndPublish": "アップロードして公開 {{n}} 枚",
+        "uploadAndPublishOne": "アップロードして公開 {{n}} 枚",
+        "publish": "公開 {{n}} 枚",
+        "publishOne": "公開 {{n}} 枚",
+        "unpublish": "公開を取り消し {{n}} 枚",
+        "unpublishOne": "公開を取り消し {{n}} 枚",
+        "deleteReplica": "Cloud のコピー {{n}} 個を削除",
+        "deleteReplicaOne": "Cloud のコピー {{n}} 個を削除",
+        "skippedPrivacyZone": "プライバシーゾーン内の {{n}} 枚をスキップ",
+        "skippedPrivacyZoneOne": "プライバシーゾーン内の {{n}} 枚をスキップ",
+        "unchanged": "{{n}} 枚は変更なし",
+        "unchangedOne": "{{n}} 枚は変更なし"
+      },
+      "otherAccount": "{{n}} 枚は別のアカウントの写真のため変更していません",
+      "otherAccountOne": "{{n}} 枚は別のアカウントの写真のため変更していません",
+      "withNote": "{{text}}。{{note}}"
+    },
+    "error": "写真を変更できませんでした。何も変更していません。"
+  },
+  "retryAll": {
+    "label": "{{n}} 枚のアップロードに失敗しました",
+    "labelOne": "{{n}} 枚のアップロードに失敗しました",
+    "action": "すべて再試行",
+    "actionLabel": "失敗した {{n}} 枚のアップロードをすべて再試行",
+    "actionLabelOne": "失敗したアップロードを再試行",
+    "hint": "元の写真を読み込めない場合は、元の写真が使えるようになるまで再び失敗します。",
+    "done": "{{n}} 枚を再びアップロード待ちにしました。",
+    "doneOne": "{{n}} 枚を再びアップロード待ちにしました。"
+  }
+}

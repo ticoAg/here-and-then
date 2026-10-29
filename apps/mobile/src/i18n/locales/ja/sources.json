@@ -93,10 +93,15 @@
     "limitedHint": "選択した写真だけがインデックスに入ります",
     "noLocation": "「写真の位置情報」の許可がないため、GPS を読み取れません",
     "addSource": "ソースを追加",
+    "account": {
+      "title": "アカウント",
+      "subtitleSignedOut": "サインインするとクラウドを利用できます。ローカルのみならアカウントは不要です",
+      "subtitleSignedIn": "{{name}} · {{email}}",
+      "subtitleUnavailable": "このビルドではクラウドは利用できません"
+    },
     "permissions": {
       "title": "写真の権限",
-      "subtitle": "クラウドと公開の設定は、今後のバージョンで利用できます",
-      "badge": "M3"
+      "subtitle": "クラウド保存、公開写真、プライバシーゾーン"
     },
     "handling": {
       "title": "写真の扱い",

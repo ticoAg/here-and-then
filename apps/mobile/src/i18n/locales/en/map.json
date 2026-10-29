@@ -2,19 +2,23 @@
   "search": {
     "placeholder": "Search my photos",
     "clear": "Clear search",
-    "noResults": "No matching photos"
+    "noResults": "No matching photos",
+    "placeholderPublic": "Search public photos"
   },
   "menu": {
     "button": "Layers and filters",
     "layers": "Layers",
     "mine": "My photos",
     "public": "Public photos",
-    "publicBadge": "M3",
     "heading": "Heading",
     "all": "All",
     "known": "Heading known",
     "unknown": "Heading unknown",
-    "close": "Close"
+    "close": "Close",
+    "filters": "Filters",
+    "recent": "Last year only",
+    "headingOnly": "Heading known only",
+    "overlayMine": "Overlay my photos"
   },
   "legend": {
     "known": "Heading known",

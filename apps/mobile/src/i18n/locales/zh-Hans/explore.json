@@ -1,0 +1,55 @@
+{
+  "search": {
+    "loading": "正在搜索地点…",
+    "none": "没有找到地点",
+    "failed": "暂时无法搜索地点",
+    "off": "没有配置服务器，无法搜索地点"
+  },
+  "searchHere": "在此区域搜索",
+  "panel": {
+    "label": "这片区域的公开照片",
+    "photos": "公开照片 {{n}} 张",
+    "photosOne": "公开照片 {{n}} 张",
+    "photographers": "拍摄者 {{n}} 人",
+    "photographersOne": "拍摄者 {{n}} 人",
+    "truncated": "显示前 {{n}} 张，放大查看更多",
+    "loading": "正在加载公开照片…"
+  },
+  "tabs": {
+    "label": "内容类型",
+    "photos": "照片",
+    "routes": "路线",
+    "blogs": "游记"
+  },
+  "later": {
+    "routes": "公开路线会随游记一起推出（M4）。",
+    "blogs": "公开游记会在游记功能上线后出现在这里（M4）。"
+  },
+  "empty": "这片区域还没有公开照片",
+  "state": {
+    "notConfigured": "没有配置服务器，公开地图不可用。",
+    "offline": "无法连接服务器，请检查网络。",
+    "timeout": "请求超时。",
+    "server": "公开地图暂时不可用。",
+    "badResponse": "服务器的回复无法识别。",
+    "retry": "重试"
+  },
+  "card": {
+    "unknownHeading": "方向未知",
+    "unknownDate": "无日期",
+    "approx": "约 500 m",
+    "approxLabel": "位置为约 500 m 的模糊位置",
+    "label": "{{name}} 的公开照片，{{date}}，{{heading}}",
+    "open": "查看大图"
+  },
+  "viewer": {
+    "close": "关闭",
+    "failed": "照片加载失败"
+  },
+  "legend": {
+    "mine": "我的",
+    "public": "公开",
+    "heading": "朝向",
+    "unknown": "未知"
+  }
+}

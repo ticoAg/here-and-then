@@ -3,9 +3,9 @@
   "count": "{{n}} 枚",
   "countOne": "{{n}} 枚",
   "toTimeline": "タイムライン表示",
-  "permissions": "写真の権限（今後対応）",
+  "permissions": "写真の権限",
   "select": "選択",
-  "selectHint": "一括設定、今後対応",
+  "selectHint": "写真を選んで一括設定",
   "filters": {
     "group": "絞り込み",
     "all": "すべて",

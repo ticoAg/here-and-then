@@ -1,0 +1,55 @@
+{
+  "search": {
+    "loading": "Searching places…",
+    "none": "No places found",
+    "failed": "Place search is unavailable right now",
+    "off": "No server is configured, so places cannot be searched"
+  },
+  "searchHere": "Search this area",
+  "panel": {
+    "label": "Public photos in this area",
+    "photos": "{{n}} public photos",
+    "photosOne": "{{n}} public photo",
+    "photographers": "{{n}} photographers",
+    "photographersOne": "{{n}} photographer",
+    "truncated": "Showing the first {{n}}. Zoom in to see more",
+    "loading": "Loading public photos…"
+  },
+  "tabs": {
+    "label": "Content type",
+    "photos": "Photos",
+    "routes": "Routes",
+    "blogs": "Travel notes"
+  },
+  "later": {
+    "routes": "Public routes arrive with travel notes (M4).",
+    "blogs": "Public travel notes arrive with the travel notes feature (M4)."
+  },
+  "empty": "No public photos in this area yet",
+  "state": {
+    "notConfigured": "No server is configured, so the public map is not available.",
+    "offline": "Can't reach the server. Check your connection.",
+    "timeout": "The request took too long.",
+    "server": "The public map is unavailable right now.",
+    "badResponse": "The server sent an answer the app could not read.",
+    "retry": "Retry"
+  },
+  "card": {
+    "unknownHeading": "Heading unknown",
+    "unknownDate": "No date",
+    "approx": "≈500 m",
+    "approxLabel": "Location is approximate (about 500 m)",
+    "label": "Public photo by {{name}}, {{date}}, {{heading}}",
+    "open": "View larger"
+  },
+  "viewer": {
+    "close": "Close",
+    "failed": "The photo could not be loaded"
+  },
+  "legend": {
+    "mine": "Mine",
+    "public": "Public",
+    "heading": "Heading",
+    "unknown": "Unknown"
+  }
+}

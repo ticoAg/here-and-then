@@ -3,9 +3,9 @@
   "count": "{{n}} photos",
   "countOne": "{{n}} photo",
   "toTimeline": "Timeline view",
-  "permissions": "Photo permissions (coming later)",
+  "permissions": "Photo permissions",
   "select": "Select",
-  "selectHint": "Batch settings, coming later",
+  "selectHint": "Select photos for batch settings",
   "filters": {
     "group": "Filters",
     "all": "All",

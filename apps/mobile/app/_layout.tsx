@@ -7,6 +7,8 @@ import { Text, View } from 'react-native';
 
 import { db } from '@/db';
 import '@/i18n'; // initialises i18next before the first screen renders
+import { refreshAccount } from '@/features/account/account-store';
+import { useCloudSync } from '@/features/cloud';
 import { usePendingPoiMatching } from '@/features/notes/pending-poi';
 import { runAppOpenTasks } from '@/features/sources/source-actions';
 import { hydrateSettings, useSettings } from '@/features/sources/settings-store';
@@ -55,6 +57,14 @@ function AppShell() {
   // and every few minutes (src/features/notes/pending-poi.ts).
   usePendingPoiMatching();
 
+  // Cloud sync and replica uploads; idle until the user signs in (src/features/cloud).
+  useCloudSync();
+
+  // Reads the stored Cloud session (if any); local mode never needs one.
+  useEffect(() => {
+    void refreshAccount();
+  }, []);
+
   useEffect(() => {
     if (!startedOnboarded) return;
     const { autoScan } = useSettings.getState();
@@ -80,6 +90,13 @@ function AppShell() {
           <Stack.Screen name="note/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="note/[id]" />
           <Stack.Screen name="poi/pick" options={{ presentation: 'modal' }} />
+          {/* Cloud (M3). Sign in only when a Cloud action asks for it: requestSignIn(). */}
+          <Stack.Screen name="account/sign-in" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="account/index" />
+          <Stack.Screen name="permissions/index" />
+          <Stack.Screen name="permissions/batch" />
+          <Stack.Screen name="publish" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="privacy-zones/[id]" />
         </Stack.Protected>
       </Stack>
     </>

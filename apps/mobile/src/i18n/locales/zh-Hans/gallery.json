@@ -3,9 +3,9 @@
   "count": "{{n}} 张",
   "countOne": "{{n}} 张",
   "toTimeline": "时间轴视图",
-  "permissions": "照片权限（后续版本开放）",
+  "permissions": "照片权限",
   "select": "选择",
-  "selectHint": "批量设置，后续版本开放",
+  "selectHint": "选择照片进行批量设置",
   "filters": {
     "group": "筛选",
     "all": "全部",

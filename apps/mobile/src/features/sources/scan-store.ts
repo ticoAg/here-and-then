@@ -11,6 +11,8 @@ import { create } from 'zustand';
 import { db } from '@/db';
 import { newId } from '@/platform/ids';
 import { mediaIndex } from '@/platform/media-index';
+import { autoSyncNewPhotos } from '@/features/cloud/auto-sync';
+import { enforceZones, tellMadePrivate } from '@/features/privacy-zones/made-private';
 import { assignToActiveTrip } from '@/features/trips/membership';
 
 import { runScanSession, ScanError, type ScanOutcome, type ScanProgress } from './scan-session';
@@ -71,6 +73,7 @@ function isFirstScan(): boolean {
 }
 
 async function run(trigger: ScanTrigger, forceFull: boolean) {
+  const scanStartedAt = Date.now();
   useScan.setState({
     phase: 'running',
     kind: forceFull || isFirstScan() ? 'full' : 'incremental',
@@ -104,6 +107,11 @@ async function run(trigger: ScanTrigger, forceFull: boolean) {
     joinActiveTrip();
   } catch (error) {
     useScan.setState({ phase: 'error', error: toScanError(error), counts: getLibraryStats(db) });
+  } finally {
+    // Sources scanned before an error have been written: their rows count too. A rescan may have
+    // moved existing photos (new coordinates), so public ones are checked against the zones again.
+    enforceZonesAfterScan();
+    autoSyncNewPhotos(scanStartedAt);
   }
 }
 
@@ -147,6 +155,22 @@ function joinActiveTrip() {
     assignToActiveTrip();
   } catch (error) {
     console.warn('Joining the active trip failed', error);
+  }
+}
+
+/**
+ * A scan refreshes the coordinates of photos it finds again; one that is public and now lies in a
+ * privacy zone goes private (decision 6). Isolated like `joinActiveTrip`.
+ */
+function enforceZonesAfterScan() {
+  try {
+    const now = Date.now();
+    tellMadePrivate(
+      db.transaction((tx) => enforceZones(tx, now)),
+      'moved',
+    );
+  } catch (error) {
+    console.warn('Checking privacy zones after the scan failed', error);
   }
 }
 

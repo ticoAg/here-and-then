@@ -1,0 +1,168 @@
+{
+  "title": "Photo permissions",
+  "back": "Back",
+  "noServer": "This build has no server configured, so Cloud is off. Your photos stay on this phone. Privacy zones still work.",
+  "overview": {
+    "label": "Storage and visibility",
+    "rowLabel": "{{title}}, {{n}} photos",
+    "localOnly": {
+      "title": "Local only",
+      "subtitle": "Indexed on this phone only, never uploaded"
+    },
+    "cloud": {
+      "title": "Cloud",
+      "subtitle": "Synced to hosted Cloud, available across devices"
+    },
+    "cloudPrivate": {
+      "title": "Private",
+      "subtitle": "Only you can see them"
+    },
+    "cloudPublic": {
+      "title": "Public",
+      "subtitle": "Anyone can see them on the public map"
+    }
+  },
+  "batch": "Batch settings",
+  "sync": {
+    "title": "Cloud sync",
+    "signedOut": "Cloud needs an account. You are asked to sign in the first time you use it.",
+    "auto": "Sync new photos to Cloud automatically",
+    "wifi": "Upload on Wi-Fi only",
+    "quality": "Cloud copy quality",
+    "qualityHint": "Applies to photos uploaded from now on. What the public sees is chosen when you publish.",
+    "options": {
+      "original": "Original",
+      "long2048": "Long edge 2048px"
+    }
+  },
+  "public": {
+    "title": "Public",
+    "scope": "Only applies to Cloud photos",
+    "defaultsHint": "The publish page starts from these choices.",
+    "location": "Location precision",
+    "hideDevice": "Hide device and camera settings",
+    "options": {
+      "exact": "Exact",
+      "approx500m": "About 500 m"
+    }
+  },
+  "zones": {
+    "title": "Privacy zones",
+    "hint": "Photos nearby are never made public. They can still sync to Cloud as private.",
+    "noAccount": "Zones work without an account and stay on this phone until you sign in.",
+    "empty": "No privacy zones yet",
+    "detail": "Radius <num>{{radius}}</num> m · <num>{{n}}</num> protected",
+    "detailOne": "Radius <num>{{radius}}</num> m · <num>{{n}}</num> protected",
+    "detailLabel": "Radius {{radius}} m, {{n}} photos protected",
+    "detailLabelOne": "Radius {{radius}} m, {{n}} photo protected",
+    "edit": "Edit",
+    "editLabel": "Edit {{name}}",
+    "add": "Add privacy zone",
+    "kind": {
+      "home": "Home",
+      "work": "Work",
+      "other": "Place"
+    }
+  },
+  "makePrivate": {
+    "action": "Make all public photos private · <num>{{n}}</num> photos",
+    "actionOne": "Make all public photos private · <num>{{n}}</num> photo",
+    "actionLabel": "Make all public photos private, {{n}} photos",
+    "actionLabelOne": "Make all public photos private, {{n}} photo",
+    "hint": "Photos stay in Cloud and are only no longer visible to others.",
+    "confirmTitle": "Make all public photos private?",
+    "confirmMessage": "{{n}} photos are taken off the public map. They stay in Cloud.",
+    "confirmMessageOne": "{{n}} photo is taken off the public map. It stays in Cloud.",
+    "confirm": "Make private",
+    "doneTitle": "All set to private",
+    "done": "{{n}} photos are still in Cloud and were taken off the public map.",
+    "doneOne": "{{n}} photo is still in Cloud and was taken off the public map.",
+    "otherAccountTitle": "Some photos were left public",
+    "otherAccount": "{{n}} photos belong to another account on this phone and were left unchanged.",
+    "otherAccountOne": "{{n}} photo belongs to another account on this phone and was left unchanged."
+  },
+  "error": {
+    "title": "Could not change the photos",
+    "message": "Nothing was changed. Try again."
+  },
+  "batchScreen": {
+    "cancel": "Cancel",
+    "selected": "<num>{{n}}</num> selected",
+    "selectedLabel": "{{n}} selected",
+    "selectAll": "Select all",
+    "selectNone": "Select none",
+    "legend": {
+      "label": "Legend",
+      "localOnly": "Local only",
+      "cloudPrivate": "Cloud private",
+      "cloudPublic": "Cloud public",
+      "zone": "Privacy zone"
+    },
+    "group": {
+      "select": "Select group",
+      "clear": "Deselect",
+      "selectLabel": "Select all photos of {{title}}",
+      "clearLabel": "Deselect the photos of {{title}}"
+    },
+    "tile": {
+      "photo": "Photo, {{state}}",
+      "zone": ", in a privacy zone",
+      "selected": ", selected"
+    },
+    "empty": "There are no photos in the index yet.",
+    "bar": {
+      "none": "Tap photos to select them",
+      "set": "Set to",
+      "zoneHint": "Includes {{n}} photos in privacy zones. They will not be made public.",
+      "zoneHintOne": "Includes {{n}} photo in a privacy zone. It will not be made public.",
+      "localOnly": "Local only",
+      "cloudPrivate": "Cloud private",
+      "cloudPublic": "Cloud public",
+      "noCloud": "Cloud is off: this build has no server configured."
+    },
+    "deleteCopies": {
+      "title": "Delete {{n}} Cloud copies?",
+      "titleOne": "Delete {{n}} Cloud copy?",
+      "message": "The photos stay on this phone and in the index. Only their copies in Cloud are removed.",
+      "confirm": "Delete copies"
+    },
+    "toast": {
+      "localOnly": "Set {{n}} photos to local only",
+      "localOnlyOne": "Set {{n}} photo to local only",
+      "cloudPrivate": "Set {{n}} photos to Cloud private",
+      "cloudPrivateOne": "Set {{n}} photo to Cloud private",
+      "withParts": "{{head}}: {{parts}}",
+      "separator": ", ",
+      "part": {
+        "upload": "upload {{n}}",
+        "uploadOne": "upload {{n}}",
+        "uploadAndPublish": "upload and publish {{n}}",
+        "uploadAndPublishOne": "upload and publish {{n}}",
+        "publish": "publish {{n}}",
+        "publishOne": "publish {{n}}",
+        "unpublish": "unpublish {{n}}",
+        "unpublishOne": "unpublish {{n}}",
+        "deleteReplica": "delete {{n}} Cloud copies",
+        "deleteReplicaOne": "delete {{n}} Cloud copy",
+        "skippedPrivacyZone": "skip {{n}} in privacy zones",
+        "skippedPrivacyZoneOne": "skip {{n}} in a privacy zone",
+        "unchanged": "{{n}} already were",
+        "unchangedOne": "{{n}} already was"
+      },
+      "otherAccount": "{{n}} belong to another account and were left unchanged",
+      "otherAccountOne": "{{n}} belongs to another account and was left unchanged",
+      "withNote": "{{text}}. {{note}}"
+    },
+    "error": "Could not change the photos. Nothing was changed."
+  },
+  "retryAll": {
+    "label": "{{n}} uploads failed",
+    "labelOne": "{{n}} upload failed",
+    "action": "Retry all",
+    "actionLabel": "Retry all {{n}} failed uploads",
+    "actionLabelOne": "Retry the failed upload",
+    "hint": "Photos whose original cannot be read fail again until it is available.",
+    "done": "Queued {{n}} photos for upload again.",
+    "doneOne": "Queued {{n}} photo for upload again."
+  }
+}

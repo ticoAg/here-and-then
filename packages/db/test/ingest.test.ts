@@ -112,6 +112,8 @@ describe('upsertPhotosQuery', () => {
       newId,
     }).toSQL();
     expect(params.length).toBeLessThanOrEqual(999);
+    // 22 binds per row plus the two in the conflict clause: the number the comment on the chunk size states.
+    expect(params.length).toBe(INGEST_CHUNK_SIZE * 22 + 2);
     expect(() => upsert(openMigrated(), photos, 1)).not.toThrow();
   });
 });

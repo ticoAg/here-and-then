@@ -1,6 +1,12 @@
 import { eq } from 'drizzle-orm';
 import type { AnySqliteDb, Mode } from './db-types';
-import { appSettings } from './schema';
+import {
+  appSettings,
+  type PublicLocation,
+  type ReplicaQuality,
+  PUBLIC_LOCATIONS,
+  REPLICA_QUALITIES,
+} from './schema';
 
 /** Typed app settings. Stored as JSON in `app_settings`, one row per key. */
 export type AppSettings = {
@@ -10,29 +16,74 @@ export type AppSettings = {
   onboardingComplete: boolean;
   /** Album permission state at the last scan; a change means previously hidden photos may be visible. */
   albumPermissionSeen: string | null;
+
+  // Cloud (M3). Local mode never reads these; they only matter once the user is signed in.
+  /** "新照片自动同步到 Cloud": new photos become Cloud private (never public). */
+  cloudAutoSync: boolean;
+  /** "仅在 Wi-Fi 下上传": the upload queue waits for Wi-Fi. */
+  cloudWifiOnly: boolean;
+  /** "Cloud 副本画质" for photos uploaded from now on: the replica, not what the public sees. */
+  cloudReplicaQuality: ReplicaQuality;
+  /** Location precision the publish confirmation starts with. */
+  publicDefaultLocation: PublicLocation;
+  /** The publish confirmation starts with device and camera information hidden. */
+  publicHideDevice: boolean;
+
+  // Sync bookkeeping, owned by the sync engine. The cursors belong to the account in
+  // `syncOwnerId`; when another account signs in the engine resets them.
+  /** The account the cursors below were made for. */
+  syncOwnerId: string | null;
+  /** Opaque cursor returned by the last pull (`SyncPullResponse.cursor`). */
+  syncPullCursor: string | null;
+  /** Rows with `updated_at` up to this value (UTC ms) have been pushed. */
+  syncPushedAt: number;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
   autoScan: true,
   onboardingComplete: false,
   albumPermissionSeen: null,
+  cloudAutoSync: false,
+  cloudWifiOnly: true,
+  cloudReplicaQuality: 'original',
+  publicDefaultLocation: 'exact',
+  publicHideDevice: true,
+  syncOwnerId: null,
+  syncPullCursor: null,
+  syncPushedAt: 0,
 };
 
 export const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof AppSettings)[];
 
-/** Folds stored rows over the defaults. Unknown keys and unparsable values are ignored. */
+const isBoolean = (v: unknown) => typeof v === 'boolean';
+const isNullableString = (v: unknown) => v === null || typeof v === 'string';
+const isNonNegativeNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const oneOf = (list: readonly string[]) => (v: unknown) =>
+  typeof v === 'string' && list.includes(v);
+
+/** Whether a parsed value has the right type (and range) for its key. */
+const VALID: { [K in keyof AppSettings]: (v: unknown) => boolean } = {
+  autoScan: isBoolean,
+  onboardingComplete: isBoolean,
+  albumPermissionSeen: isNullableString,
+  cloudAutoSync: isBoolean,
+  cloudWifiOnly: isBoolean,
+  cloudReplicaQuality: oneOf(REPLICA_QUALITIES),
+  publicDefaultLocation: oneOf(PUBLIC_LOCATIONS),
+  publicHideDevice: isBoolean,
+  syncOwnerId: isNullableString,
+  syncPullCursor: isNullableString,
+  syncPushedAt: isNonNegativeNumber,
+};
+
+/** Folds stored rows over the defaults. Unknown keys and unparsable or wrongly typed values are ignored. */
 export function settingsFromRows(rows: readonly { key: string; value: string }[]): AppSettings {
   const out: AppSettings = { ...DEFAULT_SETTINGS };
   for (const { key, value } of rows) {
     if (!(key in DEFAULT_SETTINGS)) continue;
     try {
       const parsed: unknown = JSON.parse(value);
-      const expected = typeof DEFAULT_SETTINGS[key as keyof AppSettings];
-      if (parsed === null && key === 'albumPermissionSeen') {
-        out.albumPermissionSeen = null;
-      } else if (
-        key === 'albumPermissionSeen' ? typeof parsed === 'string' : typeof parsed === expected
-      ) {
+      if (VALID[key as keyof AppSettings](parsed)) {
         (out as Record<string, unknown>)[key] = parsed;
       }
     } catch {

@@ -19,6 +19,11 @@ export interface AppConfig {
   features: {
     /** POI nearby/search through the Worker. Off without an API URL: only the local cache works. */
     remotePoi: boolean;
+    /**
+     * Accounts, Cloud storage, sync and the public map (M3). Off without an API URL: the app stays
+     * a local app and the account and Cloud entries explain that no server is configured.
+     */
+    cloud: boolean;
     /** Offer "record the route" when starting a trip. */
     trackRecording: boolean;
     /** Offer voice transcription on voice notes. */
@@ -61,6 +66,7 @@ export const appConfig: AppConfig = {
   modelBaseUrl,
   features: {
     remotePoi: apiBaseUrl !== '',
+    cloud: apiBaseUrl !== '',
     trackRecording: true,
     transcription: true,
     locationFrameworkOnly: false,

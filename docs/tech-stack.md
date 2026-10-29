@@ -70,14 +70,15 @@ v3 相对 v2 的变化：前期只做小范围使用（团队自己和朋友）�
 | 主键 | UUIDv7，`packages/core` 自写（约 60 行，同一毫秒内用 12 位计数器保证单调递增）；随机数在 Workers 和 Node 中用 `crypto.getRandomValues`，在 App 中由 `expo-crypto` 注入 | 离线生成、按时间排序，便于同步。没有采用 npm 的 `uuidv7`：它最近一次发布是 2026-03-22，不满足第 8 节第 4 条（6 个月内有发布） |
 | 用户修正 | `photo_records` 的 `corrected_*` 列（坐标、朝向、地点名称）与从原图读到的 EXIF 列分开存放，扫描从不改写前者；显示和筛选用「修正优先，否则原图」的值（`packages/db` 的 `effective*`，坐标成对生效）。`heading_reviewed` 记录用户是否在补充流程中明确确认过朝向（包括「未知」） | 修正只写入索引，不改写原图 |
 | 数据源与扫描记录 | `sources` 保存文件夹的持久授权句柄（`grant_ref`，Android 上是 SAF 树 URI；它是文件夹来源的身份，照片的身份仍是 `sourceKind` + `sourceId`）、显示路径、访问状态（`ok`/`revoked`）；`scan_runs` 保存每次扫描的新增、源文件删除、元数据变化数量；`app_settings` 是键值表（自动扫描开关、是否完成首次引导） | 访问失效只改状态：来源标为 `revoked`，其照片标为 `noAccess`，索引保留 |
-| 同步准备 | 每张表都有 `updated_at`、`deleted_at`（软删除）和 `owner_id` | Cloud 阶段（M3）实现同步。默认方案是自写增量同步：按 `updated_at` 拉取和推送，同一行以最后写入为准，删除用软删除标记传播 |
+| 同步准备 | 每张表都有 `updated_at`、`deleted_at`（软删除）和 `owner_id` | M3 的同步按第 7.3 节：自写增量同步，推送按 `updated_at`，拉取按服务端 `server_seq` 游标，同一行以 `updated_at` 较晚者为准（`lwwWinner`），删除用软删除标记传播。M3 只同步照片和隐私区域 |
+| Cloud 数据（M3） | `photo_records` 增加副本状态 `replica_state`（`none`/`pendingUpload`/`uploaded`/`pendingDelete`/`failed`）、`replica_quality`、`replica_bytes`、`replica_error`、`replica_attempts`，以及公开确认页的选择 `public_location`/`public_heading`/`public_time`/`public_device`/`public_size`/`published_at`（从未公开则为空）；新表 `privacy_zones`（`name`、`kind`、`lat`、`lng`、`radius_m` 加同步列）；`app_settings` 增加 Cloud 开关和同步游标。迁移 `0004_m3_cloud` | `storage_state` 是用户想要的状态，`replica_state` 是云端副本的实际状态；改 `storage_state` 只能通过 `applyStorageChange`（第 7.3 节）。详细规则、索引和设置键见第 7.3 节 |
 | 旅程数据（M2） | `trips`：状态 `created → active → ended`（`ended → active` 即「继续旅行」）、创建选项 `auto_add_photos`/`auto_poi`/`record_track`、`default_visibility`、`planned_places`（JSON）。`trip_suggestions` 只保存用户已处理的「从相册识别」建议（`dismissed`/`accepted`，主键是由建议的时间范围和地点生成的确定性键）。`events` 增加 `order_index`、`day`（从 1 开始，按行程起点的当地日历天计算）、`manual`（用户改过的事件，重新生成时保留）；事件是派生数据，重新生成时先清掉 `photo_records.event_id` 和 `notes.event_id` | 一张照片或一条记录最多属于一个主题（见下一行） |
 | 主题归属 | `photo_records` 和 `notes` 各有 `trip_id`、`trip_source`（`auto`/`manual`，`trip_id` 为空时也为空）、`excluded_trip_id`。移出主题：`trip_id` 置空，把原主题记入 `excluded_trip_id`；自动归入只处理 `trip_id IS NULL` 且 `excluded_trip_id` 为空或不是该主题的记录；手动加入会清除对该主题的排除，也可以从别的主题拿走 | 决定：一条记录只属于一个主题。两个主题覆盖同一天时，路线和事件的归属会有歧义；以后确实需要共享时再加关联表。这是 M2 的待定问题之一 |
-| 行程轨迹 | `track_points`：`(trip_id, t)` 为主键（同时是路线查询用的索引，重复送达的点用 `onConflictDoNothing` 去重），`lat`、`lng`、`accuracy`、`altitude`、`speed`。只存本机，没有同步列 | 轨迹本身是否公开留到 M3 |
+| 行程轨迹 | `track_points`：`(trip_id, t)` 为主键（同时是路线查询用的索引，重复送达的点用 `onConflictDoNothing` 去重），`lat`、`lng`、`accuracy`、`altitude`、`speed`。只存本机，没有同步列 | M3 决定：轨迹和自定义地点仍只存本机，不同步，也不公开 |
 | 随手记与打卡（M2） | `notes` 增加：`transcript`（可编辑）、`transcript_lang`、`duration_ms`、`media_thumb_ref`（媒体路径相对于 App 文档目录，不存 `file://` URI）；打卡 `check_in`、`on_site`（实地标记，判定标准由打卡功能决定，结果存这里）、`check_in_distance_m`；定位 `lat`/`lng`、`location_source`（`device`/`photo`/`manual`）、`location_accuracy_m`；`poi_id`、`poi_source`（`auto`/`manual`）、`poi_match_pending`（离线保存，联网后补全匹配，有部分索引）；`storage_state`（新建时取主题的 `default_visibility`，可单独修改）；`event_id`。`note_photos(note_id, photo_record_id, position)` 保存图文随手记的照片 | 照片的 POI 是 `photo_records.poi_id` 加 `poi_source`，只写索引，不改原图 |
 | POI 缓存与搜索列 | `pois` 增加 `subtitle`、`cached_at`、`last_used_at`，以及预先计算的搜索列：`search_text`（NFKC + 小写）、`search_pinyin`、`search_initials`、`search_kana`（统一为平假名）、`search_romaji`，默认空串，由写入 POI 的代码用 pinyin-pro 和自写的假名对照表计算（见「全文与模糊搜索」一行）。`pois_fts` 是 FTS5 表（`poi_id` 加这五列，`unicode61` 分词并去除变音符，前缀索引），由 `pois` 上的三个触发器保持同步；drizzle 不能表达 FTS5，所以由自定义迁移 `0003_m2_pois_fts` 创建（`drizzle-kit generate --custom`），之后用 drizzle-kit 生成迁移时不会触碰它。没有采用外部内容表：`pois` 的主键是文本，隐含的 rowid 在 VACUUM 后可能变化 | FTS5 只做前缀匹配（`nnh*`、`niunai*`、`toukyou*`）；「洛场 → 洛绒牛场」这种按顺序匹配字符在候选结果上用 JS 打分，不在 SQL 里做 |
 | 迁移打包 | drizzle-kit 生成迁移（`driver: 'expo'`），App 启动时用 `useMigrations` 执行；Metro 通过 babel-plugin-inline-import 把 `.sql` 内联为字符串 | babel-plugin-inline-import 是 Drizzle 官方 Expo 文档指定的构建期插件，MIT，最近发布 2026-09 |
-| 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者。每条 INSERT 最多 40 行（每行 20 个绑定值），避免旧版 SQLite 每条语句 999 个变量的上限；新增列时要重新核对这个数（M2 新增的列都可空或有默认值，扫描写入不绑定它们，仍是 20 个） |
+| 写入方式 | 只有 JS 层写数据库；原生扫描模块分批返回结果（每批约 500 条），JS 在事务中写入 | 只有一个写入者。每条 INSERT 最多 40 行（每行 20 个绑定值），避免旧版 SQLite 每条语句 999 个变量的上限；新增列时要重新核对这个数（M2 新增的列都可空或有默认值，扫描写入不绑定它们，仍是 20 个；M3 新增的 `replica_state` 和 `replica_attempts` 是带默认值的 NOT NULL 列，drizzle 会为它们绑定参数，所以现在每行 22 个，40 行是 880 个加冲突子句里的 2 个，仍低于 999，测试里按这个数核对） |
 
 ### 3.3 照片、媒体与设备能力
 
@@ -168,14 +169,25 @@ Cloud 功能不在 Android 首版的本地模式范围内（M3 开始）。下�
 |---|---|---|
 | API 服务 | Cloudflare Workers + Hono（TypeScript） | 复用 `packages/core`；用 Wrangler 部署，分 `dev` 和 `prod` 两个环境。M2 的路由是 `/health` 和 POI 代理 `/poi/nearby`、`/poi/search`（见第 3.4 节） |
 | 套餐 | Workers Paid（每月 5 美元） | 解除免费套餐的 CPU 时间和 D1 容量限制，并可以使用 Queues |
-| 数据库 | D1 + Drizzle ORM | 单库上限 10 GB，小规模使用足够。公开内容按视野查询用经纬度范围索引（必要时加 geohash 列），不依赖空间扩展 |
-| 照片副本 | R2 | App 通过 Worker 签发的预签名 URL 直接上传到 R2 |
-| 公开图片 | 通过 Worker 读取 R2，用 Cloudflare Images 转换输出：长边 2048px，`metadata=none` 去除全部 EXIF | 公开图片只能经过这个 Worker 输出，不能直接暴露 R2 地址。免费额度为每月 5000 次不同的转换 |
+| 数据库 | D1 + Drizzle ORM | 单库上限 10 GB，小规模使用足够。公开内容按视野查询用经纬度范围索引（必要时加 geohash 列），不依赖空间扩展。M3 的表在 `apps/api/src/db/schema.ts`，迁移由 drizzle-kit 生成到 `apps/api/migrations`（`pnpm --filter @hereandthen/api generate`），用 `wrangler d1 migrations apply DB --env <dev|prod> --remote` 应用；表见第 7.3 节 |
+| 照片副本 | R2：绑定 `PHOTOS`，对象键 `<用户 id>/<照片 id>`；桶名 `hereandthen-photos-dev`、`hereandthen-photos-prod` | App 通过 Worker 签发的预签名 URL 直接上传到 R2（预签名需要 S3 API 凭据，见第 7.3 节的密钥）。桶不对外开放：只有 Worker 读取 |
+| 公开图片 | 通过 Worker 读取 R2，用 Cloudflare Images（绑定 `IMAGES`）转换输出：长边 2048px（或副本是原图时的原图），输出 WebP 以去除全部元数据（绑定没有 `metadata` 选项，见第 7.3 节） | 公开图片只能经过这个 Worker 输出，不能直接暴露 R2 地址。免费额度为每月 5000 次不同的转换 |
 | 公开规则执行 | 位置模糊、时间精度、隐私区域排除都**在 Worker 中执行** | 不能只依赖客户端 |
-| 认证 | Better Auth（运行在 Workers 上，数据存 D1）：邮箱验证码登录，用邀请码限制注册 | 前期只开放给朋友。邮件发送用 Resend。Google 登录是可选项，因为部分用户没有 Google 服务 |
+| 认证 | Better Auth 1.7.14（运行在 Workers 上，数据存 D1，经 drizzle 适配器 `drizzleAdapter(db, { provider: 'sqlite' })` 和 `drizzle-orm/d1`）：`emailOTP` 插件做邮箱验证码登录，`bearer` 插件让 App 用 `Authorization: Bearer` 带会话；用邀请码限制注册 | 前期只开放给朋友。邮件发送用 Resend。M3 不提供 Google 登录（部分用户没有 Google 服务）。`user.name` 就是公开地图上的拍摄者名。Better Auth 的四张表在 D1 里的写法由 `apps/api/test/auth-schema.test.ts` 核对（对照 `getAuthTables` 并真实走一遍验证码登录），升级 Better Auth 时该测试会先失败 |
 | 后台任务 | Cloudflare Queues | 需要异步处理时再启用，例如批量公开、导出 |
+| D1 绑定 | `DB`，`dev` 和 `prod` 各一个（`hereandthen-dev`、`hereandthen-prod`） | `wrangler.jsonc` 里的 D1、R2 绑定和 KV 一样不写 id，由 Wrangler 在首次部署时自动创建（已核对：已安装的 Wrangler 的配置 schema 里 D1 只要求 `binding`，R2 只要求 `binding`，并带自动创建流程），真实资源 ID 不进入 git。首次部署后再应用 D1 迁移 |
 | 缓存 | Workers KV：绑定 `POI_CACHE`，`dev` 和 `prod` 各一个 | POI 查询结果缓存（附近 7 天，搜索 1 天）。`wrangler.jsonc` 里的绑定不写 id，由 Wrangler 在首次部署时自动创建，真实资源 ID 不进入 git |
 | Web 页面 | 运行在 Workers 上，框架在 M4 决定；用 `packages/blog-schema` 渲染游记 | 不在当前范围内 |
+
+**M3 新增依赖（第 8 节核对）。** 版本以 `package.json` 为准，都在 2026-10 核对过。
+
+| 依赖 | 位置 | 版本 | 用途与核对 |
+|---|---|---|---|
+| better-auth | `apps/api`、`apps/mobile` | 1.7.14（固定版本，两端一致） | 服务端的账号与会话，App 端的客户端（`better-auth/react`、`better-auth/client/plugins` 的 `emailOTPClient`）。MIT，2026-10-26 发布；纯 JS，Android 和 iOS 通用；不依赖 Google 服务；没有现有依赖能做邮箱验证码登录和会话管理。已用 `expo export --platform android` 验证客户端能被 Metro 打包并编译成 Hermes 字节码；服务端在 workerd 里跑通了完整的验证码登录（测试 `auth-schema.test.ts`）。限制：社交登录会动态加载 `expo-web-browser`，M3 不提供社交登录，所以不安装它；以后加 Google 登录时再按第 8 节登记 |
+| @better-auth/expo | `apps/mobile` | 1.7.14（与 better-auth 同版本） | Better Auth 的 Expo 客户端插件：把会话存进 expo-secure-store，处理前后台和网络状态。MIT，2026-10-26 发布，JS 为主，Android 和 iOS 通用，不依赖 Google 服务。它对 `expo-constants`、`expo-linking`（已有）和 `expo-network`、`expo-secure-store`（下面两行）是可选 peer，我们都装 |
+| expo-secure-store | `apps/mobile` | ~58.0.2 | 保存会话令牌（Android Keystore）。Expo 官方，MIT，2026-10-15 发布，随 SDK 58，Android 和 iOS 通用，新架构可用，不依赖 Google Play 服务；没有现有依赖能加密保存凭据 |
+| expo-network | `apps/mobile` | ~58.0.4 | `platform/network/`：是否联网、是否 Wi-Fi，用于「仅在 Wi-Fi 下上传」。Expo 官方，MIT，2026-10-21 发布，随 SDK 58，Android 和 iOS 通用，新架构可用，不依赖 Google 服务 |
+| drizzle-orm、drizzle-kit | `apps/api` | 与 `packages/db` 相同 | D1 的 schema、迁移和查询（drizzle-kit 生成迁移到 `apps/api/migrations`）。`pnpm-workspace.yaml` 设了 `dedupePeers: true`：better-auth 带入的 kysely 会让 `drizzle-orm` 在不同项目里有不同实例，TypeScript 不接受把 `packages/db` 的数据库传给另一个实例 |
 
 ### 3.9 工程、分发与质量
 
@@ -210,7 +222,9 @@ M2 的能力接口已经建好，各占 `src/platform/` 下的一个目录，目
 | `TrackRecorder` | `platform/track-recorder/` | `track-recorder` 模块的适配器（见 3.5）；没有原生模块时 `isSupported()` 为假 |
 | `PoiProvider` | `platform/poi-provider/` | 空实现，由 Worker 代理的客户端替换 `adapter.ts` |
 | `Transcriber` | `platform/transcriber/` | whisper.rn（见 3.3） |
-| `AppConfig` | `platform/app-config.ts` | `appConfig`：环境（`EXPO_PUBLIC_APP_ENV`，默认由 `__DEV__` 决定）、`apiBaseUrl`（`EXPO_PUBLIC_API_BASE_URL`；开发环境默认 `http://10.0.2.2:8787`，即模拟器访问本机 `wrangler dev`；正式环境没有默认值，要在 EAS 构建配置里设置，因为 Workers 的域名在 Cloudflare 账号部署之后才存在）、`modelBaseUrl`（`EXPO_PUBLIC_MODEL_BASE_URL`，语音模型在 R2 上的位置，没有默认值）、功能开关 `remotePoi`（无 API 地址时关闭）、`trackRecording`、`transcription`、`locationFrameworkOnly`；`apiUrl(path)` 拼接地址 |
+| `AuthProvider` | `platform/auth/` | Better Auth 客户端（`emailOTPClient` 加 `expoClient`），会话存 expo-secure-store；无 API 地址时 `isSupported()` 为假；契约和实现细节见第 7.3 节 |
+| `NetworkMonitor` | `platform/network/` | expo-network：`getNetworkState()`、`subscribe()`，状态为 `{ connected, wifi }` |
+| `AppConfig` | `platform/app-config.ts` | `appConfig`：环境（`EXPO_PUBLIC_APP_ENV`，默认由 `__DEV__` 决定）、`apiBaseUrl`（`EXPO_PUBLIC_API_BASE_URL`；开发环境默认 `http://10.0.2.2:8787`，即模拟器访问本机 `wrangler dev`；正式环境没有默认值，要在 EAS 构建配置里设置，因为 Workers 的域名在 Cloudflare 账号部署之后才存在）、`modelBaseUrl`（`EXPO_PUBLIC_MODEL_BASE_URL`，语音模型在 R2 上的位置，没有默认值）、功能开关 `remotePoi` 和 `cloud`（都在无 API 地址时关闭）、`trackRecording`、`transcription`、`locationFrameworkOnly`；`apiUrl(path)` 拼接地址 |
 
 功能层只依赖接口，并在用前调用 `isSupported()`；换实现只改对应的 `adapter.ts`。
 
@@ -251,7 +265,7 @@ here-and-then/
 ├── apps/
 │   ├── mobile/                 # Expo App
 │   │   ├── app/                # Expo Router 页面
-│   │   ├── src/features/       # map, gallery, trips, notes, poi, track（S5 工具）, blog, publish, share, sources
+│   │   ├── src/features/       # map, gallery, trips, notes, poi, track（S5 工具）, blog, account, permissions, publish, share, sources
 │   │   ├── src/platform/       # 能力接口与适配器（唯一允许平台分支的地方）
 │   │   └── modules/            # 本地 Expo 模块
 │   │       ├── media-index/    # 相册与文件夹索引、EXIF、缩略图
@@ -291,6 +305,121 @@ here-and-then/
 **M2 待定问题的决定（地基阶段）。** 一条记录只属于一个主题（见 3.2）。忘记关闭旅行模式：M2 不自动结束；只在 App 打开时，如果距离最近一条记录或轨迹点超过 24 小时，就在旅程页提示是否结束（不需要通知权限）。轨迹本身和自定义地点是否对他人可见：M2 都只存本机（`track_points` 没有同步列；自定义地点是 `pois` 中 `provider = 'custom'` 的行），留到 M3 决定。实地打卡的判定标准由随手记功能实现，`LocationFix.mocked` 可用于排除模拟定位。
 
 **旅程（trips，M2）。** 事件划分、路线、相册识别的纯逻辑在 `packages/core`（`trip-events.ts`、`trip-route.ts`、`trip-suggestions.ts`、`trip-view.ts`、`calendar.ts`），数据库读写在 `packages/db`（`trip-data.ts`、`trip-writes.ts`，只构造查询，由应用在事务里执行）。要点：(1) 事件阈值默认 200 m 和 45 分钟，距离按事件已有记录的质心计算，两个不同的 POI 一定分成两个事件，同一 POI 不论距离都归为一个事件；事件是派生数据，主题结束和成员变化时重建（`events.manual` 的保留，但 M2 没有合并或拆分的界面，决定不做）。(2) 常住地不是设置：取整个图库中「有照片的天数最多」的 0.1 度网格（并列时取照片最多的），离它 50 km 以内算在家；一段连续的离家照片只要覆盖至少两个日历天、至少 5 张、中间没有回家的照片、停顿不超过 3 天，就建议为旅程；建议的键是第一张照片的当地日期加上它所在的 0.1 度网格，所以之后追加照片不会让已忽略的建议再次出现。(3) 自动归入只在旅行模式期间发生：每次扫描完成（`scan-store.ts` 的 `joinActiveTrip`）、结束旅行和补建旅程时调用 `features/trips/membership.ts` 的 `assignToActiveTrip`/`assignToTrip`。(4) `useLiveQuery` 只监听 FROM 的那张表，所以改动主题的成员后会同时更新 `trips.updated_at`。(5) 补建旅程的日期选择是应用内的月历（`DatePickerModal`），没有新增原生依赖。
+
+### 7.3 应用层约定（M3）
+
+M3 分地基阶段和功能阶段。地基阶段（本节）定下共享契约：一个本地迁移、D1 schema 和迁移、纯规则、API 绑定和登录中间件、App 的路由契约和平台接口、全部新依赖。各功能（账号 #23、同步 #24、照片权限和批量设置 #25、公开确认和隐私区域 #26、公开地图 #27）在这些契约上实现，不再改这些共享文件。
+
+**M3 待定问题的决定。**
+
+| # | 问题 | 决定 |
+|---|---|---|
+| 1 | 何时要求登录 | 本地模式永远不需要账号。第一次 Cloud 操作时才要求登录：把任何照片设为 Cloud 私人或公开、打开「新照片自动同步到 Cloud」、发布。添加隐私区域不需要账号（登录后才同步）。注册需要邀请码；登录用邮箱一次性验证码（Better Auth `emailOTP`，Resend 发信）；M3 不提供 Google 登录 |
+| 2 | 首次登录时的本地数据 | 所有同步表里 `owner_id IS NULL` 的本地行归登录用户（`claimUnowned`）。只有不是 `localOnly` 的照片会上传，隐私区域都会同步。退出登录保留全部本地数据并停止同步。属于另一个账号的行（同一部手机的第二个账号）永远不会被推送 |
+| 3 | 多设备 | M3 推送本机的 Cloud 照片和隐私区域，并拉取变化。拉到的照片行如果 id 在本机不存在就忽略（显示别设备的照片需要「没有本地原图的索引行」，留到以后）；拉到的隐私区域正常插入或更新 |
+| 4 | 原图被删除 | Cloud 照片保留：索引行保留，原图标为 `missing`（与现在一样），云端副本不动 |
+| 5 | 设为仅本地会删除云端副本 | 至少有一个副本会被删除时弹确认框「删除 N 个云端副本」（`countReplicasToDelete`） |
+| 6 | 添加或修改隐私区域 | 本机上落入新范围的 `cloudPublic` 照片立即变为 `cloudPrivate`（告诉用户数量，`enforcePrivacyZones`）；Worker 在推送隐私区域时重新计算可见性，并在提供公开照片时再检查一次，所以立即排除。照片位置改变同样要检查：补充位置（设置或清除）、扫描更新了已有照片的坐标、从服务器采用的区域，都在同一事务里调用 `enforcePrivacyZones`（App 里是 `features/privacy-zones/made-private.ts` 的 `enforceZones`），并用 `tellMadePrivate` 告诉用户。没有账号时撤下只发生在本机：提示「已在本机改为私人，登录后才会从公开地图撤下」并给出登录入口 |
+| 7 | 被他人保存的照片 | 公开确认页用一句话说明：撤回公开会停止展示，但收不回别人已经保存的副本 |
+| 8 | 存储额度 | M3 不设额度；记录 `replica_bytes`，以后可以显示用量 |
+| 9 | 上传画质与公开展示尺寸 | 两个不同的设置，文案不同：照片权限页「Cloud 副本画质」（原图 \| 长边 2048px，默认原图）决定副本；公开确认页「公开展示尺寸」（长边 2048px \| 原图，默认长边 2048px）决定公众看到的大小，不会大于副本（`effectivePublicSize`） |
+| 10 | 举报和审核 | 推迟（前期只有朋友） |
+| 11 | 轨迹点和自定义地点 | M3 仍只存本机（M2 推迟下来的决定） |
+
+**本地数据（迁移 `0004_m3_cloud`）。** 新列、表和索引见第 3.2 节的「Cloud 数据（M3）」。枚举：`replica_state` 为 `none`（默认）\| `pendingUpload` \| `uploaded` \| `pendingDelete` \| `failed`；`replica_quality` 为 `original` \| `long2048`；`public_location` 为 `exact` \| `approx500m`；`public_time` 为 `minute` \| `date`；`public_size` 为 `long2048` \| `original`；`privacy_zones.kind` 为 `home` \| `work` \| `other`。`public_heading`、`public_device` 是可空布尔值，`public_*` 和 `published_at` 为空表示从未公开；从公开改回私人时这些值保留（下次公开确认页可以沿用），是否公开只看 `storage_state`。索引：`photo_records_storage_state`（按状态统计）、`photo_records_updated`（推送按 `updated_at`）、`photo_records_replica_queue`（`replica_state`、`updated_at`，部分索引，只含 `replica_state NOT IN ('none', 'uploaded')`；SQLite 只对重复了这个条件的查询使用部分索引，所以上传队列的查询要加上 `replicaWorkSql`）、`privacy_zones_updated`。`app_settings` 增加：`cloudAutoSync`（默认假）、`cloudWifiOnly`（真）、`cloudReplicaQuality`（`original`）、`publicDefaultLocation`（`exact`）、`publicHideDevice`（真），以及同步引擎自己用的 `syncOwnerId`（游标属于哪个账号，换账号时重置）、`syncPullCursor`（上次拉取返回的不透明游标）、`syncPushedAt`（`updated_at` 不大于它的行已推送）。
+
+**存储状态的写入规则。** 界面只通过 `@hereandthen/core` 的 `planStorageChange` 加 `@hereandthen/db` 的 `applyStorageChange` 改变照片的 `storage_state`（`changeStorage` 把读取状态、规划和写入合成一步）；同步引擎只响应 `replica_state` 和 `updated_at`。规划按产品功能说明的「状态流转规则」：
+
+| 切换 | 动作 | 写入 | 完成后提示（`summary` 字段） |
+|---|---|---|---|
+| 仅本地 → Cloud 私人 | 上传 | `replica_state = pendingUpload`，`replica_quality` 取设置 | `upload` |
+| 仅本地 → Cloud 公开 | 先上传再公开 | 同上，并写入公开选项和 `published_at` | `uploadAndPublish` |
+| Cloud 私人 → Cloud 公开 | 只改可见范围，不重新上传 | 保持副本状态，写入公开选项 | `publish` |
+| Cloud 公开 → Cloud 私人 | 从公开地图撤下，副本保留 | 只改 `storage_state` | `unpublish` |
+| Cloud 私人 / 公开 → 仅本地 | 删除副本 | `replica_state = pendingDelete` | `deleteReplica` |
+| 目标是公开但照片在隐私区域内 | 跳过，保持原状态 | 不写 | `skippedPrivacyZone` |
+| 已经在目标状态 | 不写 | 不写 | `unchanged` |
+
+每张照片单独判断，`summary` 各项之和等于 `total`。需要副本时：已是 `uploaded` 或 `pendingUpload` 的保持，其余（`none`、`failed`、`pendingDelete`）重新排队，并清掉 `replica_error` 和 `replica_attempts`。不需要副本时：`none` 保持，其余一律排 `pendingDelete`（包括 `pendingUpload` 和 `failed`，因为上传可能正在进行或做了一半；删除不存在的副本算成功）。同步引擎的职责：`pendingUpload` → 按 `replica_quality` 上传，成功后写 `uploaded`、`replica_bytes`；失败累加 `replica_attempts`、记 `replica_error`，达到上限后写 `failed`；`pendingDelete` → 推送这一行（`storage_state = localOnly`），服务端收到后删除对象，推送被接受后写 `none` 并清掉 `replica_quality`、`replica_bytes`（没有单独的删除接口）；上传完成时本地只在这一行仍是 `pendingUpload` 时写 `uploaded`，否则保持 `pendingDelete`，由随后的推送删掉刚上传的对象（服务端的确认接口对已是仅本地的行也会删掉对象）。原图缺失、无权限或只在云端（`source_status` 不是 `available`）的照片无法上传，直接写 `failed` 和 `replica_error`（`originalMissing` / `originalNoAccess` / `originalCloudOnly`），不再重试；`failed` 不能用 `changeStorage` 重新排队（规划器视为「已在目标状态」），用 `features/cloud` 的 `retryReplica(ids?)`。公开只使用副本，从不读原图。
+
+**同步模型。**
+
+- *线上类型*（`@hereandthen/core` 的 `sync-protocol.ts`）：`SyncPhotoRow` 只有可以离开设备的字段：元数据、修正、`storage_state`/`replica_state`/`replica_quality`/`replica_bytes`、公开选项、`updatedAt`、`deletedAt`。**永远不发送**来源引用（`sourceKind`、`sourceId`、`dataSourceId`、`fingerprint`、`sourceStatus`）、主题 / 事件 / 地点链接、`replica_error`、`replica_attempts`、`owner_id`。`@hereandthen/db` 的 `toSyncPhotoRow` / `toSyncPrivacyZoneRow` 只拷贝这些字段；Worker 用 `parseSyncPhotoRow` / `parseSyncPrivacyZoneRow` 校验，多余的字段被丢弃，缺字段或取值不合法就整行拒绝。
+- *推送*：选择 `owner_id = 当前账号 AND storage_state <> 'localOnly' AND updated_at > syncPushedAt` 的照片，以及同一账号下的隐私区域（含软删除的）。一次最多 `SYNC_PUSH_MAX_ROWS`（200）行，隐私区域先于照片处理（Worker 用最新的区域重算 `pub_*`）。响应分 `accepted` 和 `rejected`；`stale`（服务端的行更新）附带服务端的行，客户端按拉取到的行处理。`updatedAt` 比服务端时钟早 `SYNC_MAX_CLOCK_SKEW_MS`（5 分钟）以上的行以 `clockSkew` 拒绝。收窄公开范围的行在时钟偏差内不会被「较晚者为准」压回去：公开照片被改为不公开 / 仅本地 / 删除，或隐私区域被重新添加 / 扩大半径（同一中心），只要 `updatedAt` 不比库中的行早 `SYNC_MAX_CLOCK_SKEW_MS` 以上就接受，并以 `max(推送的 updatedAt, 库中 updatedAt + 1)` 存储，所以各设备（包括推送的这台，在随后的拉取里）的 `lwwWinner` 都会采用它，快钟设备的「公开」不会盖掉另一台的撤回。其余变化（公开、编辑、缩小或移动或删除隐私区域）仍严格按 `updatedAt`。照片被设为仅本地时，只有 `replica_state = pendingDelete` 的行还会推送一次（服务端据此删除对象，见第 7.3 节末尾的「Cloud 同步与副本」）；服务端从未收到过的照片不会被创建。
+- *拉取*：请求带 `cursor`（第一次为空），响应有 `photos`、`privacyZones`、新的 `cursor` 和 `hasMore`。游标是服务端 `server_seq` 的字符串，只前进。拉到的照片行 id 不在本机就忽略（决定 3），在本机则按 `lwwWinner` 决定；隐私区域按 id 插入或更新，之后调用 `enforcePrivacyZones`。
+- *最后写入为准*：`updatedAt` 较晚者胜（设备时钟）。时间相同时结果必须与哪一边是「本地」无关，否则两台设备会永远保留不同的行：删除的行胜过未删除的，其次比较排序键后的 JSON 文本，较大者胜；完全相同则什么也不做（`lwwWinner`）。
+- *领取（`claimUnowned`）*：见决定 2。已经是 Cloud 状态的照片和全部隐私区域的 `updated_at` 被设为领取时间，使下一次推送带上它们；`localOnly` 照片只写 `owner_id`。
+- *服务端归属*：`cloud_photos.id` 和 `privacy_zones.id` 是主键（公开图片路由只用照片 id 定位），所以写入必须带上「冲突时只有同一 `owner_id` 才允许更新」的条件，否则客户端发别人的 id 就能覆盖别人的行。
+- *`server_seq`*：D1 只有一个写入者，`db.batch([...])` 在一个事务里按顺序执行。每写一行，批里先执行 `bumpServerSeq`（计数器行加一，首次使用时自动创建），再写入 `server_seq = currentServerSeq` 的那一行。号码唯一、按提交顺序递增，所以读到 10 之后不会再冒出提交晚的 9（`apps/api/src/db/seq.ts`）。
+
+**D1 表（`apps/api/src/db/schema.ts`，迁移 `0000_m3_cloud`）。**
+
+| 表 | 内容 |
+|---|---|
+| `user`、`session`、`account`、`verification` | Better Auth 的核心表，字段名按 1.7.14 配合 drizzle 适配器、`emailOTP` 和 `bearer` 插件（两个插件不加表）。时间是毫秒整数（`timestamp_ms`）。一次性验证码存在 `verification`。`user.name` 是显示名（拍摄者） |
+| `invite_codes` | `code`（主键，已规范化：大写，不含空格、短横线和下划线，即 `normalizeInviteCode` 的结果）、`created_by`、`note`、`max_uses`（默认 1）、`used_count`、`expires_at`（空为不过期）、`created_at`。M3 没有管理界面，邀请码用 `wrangler d1 execute` 手工插入 |
+| `cloud_photos` | `owner_id` 加 `SyncPhotoRow` 的全部字段，加 `blob_key`（`<用户 id>/<照片 id>`），加由 `computePublicFields` 算出的 `pub_visible`、`pub_lat`、`pub_lng`、`pub_approx`、`pub_heading_deg`、`pub_taken_at`、`pub_taken_offset_min`、`pub_taken_date`、`pub_make`、`pub_model`、`pub_focal_length_mm`，加 `server_seq`。索引 `(pub_visible, pub_lat, pub_lng)` 服务公开地图的视野查询，`(owner_id, server_seq)` 服务拉取。`src/db/public-columns.ts` 的 `publicColumnsFor` 从一行和用户的隐私区域得到 `pub_*` 列。`pub_*` 只是视野 / 筛选 / 排序用的预过滤，公开响应不直接读它们（见「可见性」） |
+| `privacy_zones` | `owner_id` 加 `SyncPrivacyZoneRow` 的字段加 `server_seq`，索引 `(owner_id, server_seq)` |
+| `sync_counter` | `name`、`value`；一行 `server_seq`，见上 |
+
+**公开规则（`@hereandthen/core` 的 `public-rules.ts`，Worker 和 App 共用）。**
+
+- *公开选项*：`PublicOptions`，默认 `DEFAULT_PUBLIC_OPTIONS`：位置精确、显示朝向、时间仅日期、隐藏设备、展示尺寸长边 2048px。
+- *约 500 m 位置*（`approximateLocation`）：纬度按 0.0045°（约 500 m，南北极之间正好 40 000 行）分行；每行按该行中间纬度切成整数个约 500 m 宽的列，列宽 `360 / floor(360 / (0.0045 / cos(纬度)))` 度，从经度 -180 起算。返回格子中心点，结果保留 6 位小数。同一个格子永远得到同一个点，离真实位置最多约 360 m（极点附近格子更大）。整数列数让不同 JS 引擎的浮点差异不会改变格子。
+- *时间*（`publicTime`）：`date` 精度只给拍摄地的当地日期（`YYYY-MM-DD`，用原图的 UTC 偏移，偏移未知按 UTC）；`minute` 精度另给截断到分钟的 UTC 毫秒，并附 `takenOffsetMin`，让 App 显示照片自己的当地时间。
+- *可见性*（`computePublicFields`）：只有同时满足这些条件，照片才在公开地图上：`storage_state = cloudPublic`；副本 `uploaded`；经过公开确认页（位置和时间选项非空）；有位置；有效位置（修正完整则用修正，否则用原图）在所有隐私区域之外。隐私区域按精确位置判断，不按模糊后的位置。朝向只在 `public_heading` 为真时给出；设备信息（品牌、型号、焦距）只在 `public_device` 为真时给出。不可见时所有字段为空。Worker 在写入照片、推送隐私区域时重新计算 `pub_*` 列；提供公开照片时不信任这些列：响应的每个字段都在当时用 `computePublicFields` 对着库里的源列和用户当前的隐私区域重新算出，`pub_*` 只用来在 SQL 里找候选行（视野、`since`、`headingOnly`、排序）。确认上传和隐私区域重算对 `pub_*` 的写入都带 `server_seq` 乐观保护（见「Cloud 同步与副本」）。
+- *图片*：`GET /public/photos/:id/image?variant=thumb|display`，只能经过 Worker 输出，不暴露 R2 地址。`thumb` 长边 320 px，`display` 为发布的尺寸（长边 2048 px，或副本是原图时的原图），都经 Cloudflare Images 转换并去除全部元数据。
+- *接口*（`public-api.ts`）：`GET /public/photos?bbox=west,south,east,north&since=<UTC 毫秒>&headingOnly=1&limit=<默认 200，最大 500>`，不需要登录；`since` 过滤拍摄日期不早于该时刻 UTC 日期的照片（「只看近一年」）。响应 `PublicPhotosResponse`：`photos: PublicPhotoDto[]`、`total`（区域内总数）、`photographers`（拍摄者人数）、`truncated`。`PublicPhotoDto` 有 `id`、`lat`、`lng`、`approx`、`headingDeg`、`takenAt`、`takenOffsetMin`、`takenDate`、`photographer { id, name }`、可选的 `device`、`width`、`height`。
+
+**账号契约。** 账号功能把 `betterAuth()` 配在上面的表上：`drizzleAdapter(createDb(env.DB), { provider: 'sqlite', schema: { user, session, account, verification } })`，`emailOTP({ otpLength: OTP_LENGTH, expiresIn: OTP_EXPIRES_IN_SECONDS, sendVerificationOTP })`（`@hereandthen/core` 的 `account.ts`，6 位、10 分钟；发信走 Resend），`bearer()`。注册先校验邀请码（`used_count < max_uses` 且未过期），创建用户时在同一批里把 `used_count` 加一。`src/auth/session.ts` 的 `requireUser` 是其余路由用的中间件：读 `Authorization: Bearer <会话令牌>`（原始令牌，或 bearer 插件签名后的 `令牌.签名`，取第一个点之前的部分），在 `session` 表里查未过期的会话及其 `user`，设置 `c.var.user = { id, name, email }`；否则返回 `401 { "error": "unauthorized" }`。路由用 `c.get('user')` 读取，Hono 的类型用 `AuthVariables`。账号功能保留了这个实现（直接查 `session` 表），没有换成 `auth.api.getSession`。测试里用 `apps/api/test/helpers.ts` 的 `createTestUser(env, { name?, email? })`（直接插入用户和会话，返回 `{ userId, token, name, email }`）和 `bearer(token)`（请求头）。
+
+**API 绑定与密钥。** `Bindings`（`apps/api/src/index.ts`）：`DB`（D1）、`PHOTOS`（R2）、`IMAGES`（Cloudflare Images）、`POI_CACHE`（KV）、变量 `ENVIRONMENT`、可选的 `PUBLIC_BASE_URL`、`AUTH_BASE_URL`（Worker 有域名之后再设）。密钥（`CloudSecrets`，永远不进 git；部署用 `wrangler secret put <名字> --env dev|prod`，本地用 `apps/api/.dev.vars`，模板见 `apps/api/.dev.vars.example`，`.dev.vars` 已被 git 忽略）：`BETTER_AUTH_SECRET`、`RESEND_API_KEY`、`MAIL_FROM`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_ACCOUNT_ID`、`R2_BUCKET`。测试：`vitest.config.ts` 用 `readD1Migrations('./migrations')` 读迁移，`test/setup.ts` 对每个测试文件用 `applyD1Migrations` 应用，R2 用本地桶，密钥给固定的测试值。
+
+**App 契约。**
+
+| 路由 | 文件 | 所属功能 | 参数 |
+|---|---|---|---|
+| `/account/sign-in`（模态） | `app/account/sign-in.tsx` | 账号 #23 | `reason?`：`SignInReason`（`cloudStorage`、`autoSync`、`publish`、`privacyZones`、`account`），让页面说明为什么要账号 |
+| `/account` | `app/account/index.tsx` | 账号 #23 | 无（账号详情、退出登录） |
+| `/permissions` | `app/permissions/index.tsx` | 照片权限 #25 | 无（12） |
+| `/permissions/batch` | `app/permissions/batch.tsx` | 照片权限 #25 | `requestId?`：预选的照片（13） |
+| `/publish`（模态） | `app/publish.tsx` | 公开确认 #26 | `requestId`：要公开的照片（14） |
+| `/privacy-zones/[id]` | `app/privacy-zones/[id].tsx` | 公开确认 #26 | `id`：区域 id，或 `new` |
+
+页面文件在所属功能实现之前是占位（`Placeholder`），`app/_layout.tsx` 已登记全部 `Stack.Screen`（在引导门之内），功能实现只替换页面主体。`routes.ts` 增加 `routes.signIn`、`account`、`permissions`、`permissionsBatch`、`publish`、`privacyZone` 和 `parseSignInParams`、`parseBatchParams`、`parsePublishParams`、`parsePrivacyZoneParams`。公开地图（11）仍是地图页的一个图层，没有新路由。「我的」页（`SourcesScreen`）新增两行：账号（已登录去 `/account`，否则 `requestSignIn('account')`；没有服务器配置时置灰）和照片权限（去 `/permissions`）。
+
+照片 id 列表可能有几千个，不放进 URL：`navigation/selection-handoff.ts` 的 `putSelection(ids)` 返回 `requestId`，接收页用 `takeSelection(requestId)`（取走）或 `peekSelection`（保留，用完 `dropSelection`）读取；内存存储，没有取走的最多保留 8 个，应用被杀后丢失（接收页当作「没有选择」）。
+
+账号状态：`features/account/account-store.ts` 的 `useAccount()`（`status` 为 `unknown` \| `signedOut` \| `signedIn`，加 `user`）和 `requestSignIn(reason): Promise<boolean>`。Cloud 操作前调用它：已登录立即返回真；否则打开登录页，登录成功返回真，用户关闭返回假；没有服务器配置（`appConfig.features.cloud` 为假）时直接返回假。登录页必须在成功后调用 `finishSignInRequest(true)`、未登录就被关闭时调用 `finishSignInRequest(false)`。`refreshAccount()` 在 App 启动时读取已保存的会话。
+
+`platform/auth/`：`AuthProvider` 有 `isSupported()`、`getSession()`、`requestCode(email, intent, signUp?)`、`verifyCode(email, code, signUp?)`、`signOut()`、`authHeaders()`；失败时抛 `AuthError`，`code` 为 `unsupported`、`network`、`invalidEmail`、`noAccount`、`accountExists`、`invalidCode`、`invalidInvite`、`rateLimited` 或 `unknown`。`adapter.ts` 是账号功能的实现（见下面的「账号（#23）」）。`platform/network/`：`NetworkMonitor` 有 `isSupported()`、`getNetworkState(): Promise<{ connected, wifi }>`、`subscribe(listener)`。`appConfig.features.cloud` 在配置了 API 地址时为真。
+
+**地基阶段留给功能阶段的事。** 邀请码的创建界面（M3 用手工 SQL，见下面「账号（#23）」）。其余各项（副本上传和删除的接口、`syncPushedAt` 的推进和重试、Better Auth 邮件模板、公开图片的 `Cache-Control`）已由所属功能决定，见下面各段。需要改共享契约时先改本文。
+
+**公开确认、隐私区域与公开接口（#26）。** 公开确认页、隐私区域编辑页和 Worker 的公开接口。
+
+- *公开确认页*（`app/publish.tsx`，`features/publish/`）：用 `peekSelection(requestId)` 读照片 id（页面关闭时 `dropSelection`；选择过期就显示空状态），可用于一张或多张照片。选项初值来自 `initialPublicOptions`（`publicDefaultLocation`、`publicHideDevice`，其余为 `DEFAULT_PUBLIC_OPTIONS`）。页面上的数字全部来自 `previewPublish`（`@hereandthen/core` 的 `publish-form.ts`，内部调用 `planStorageChange`，按当前隐私区域计算）：「公开 N 张」的 N 是真正会被公开的照片，不含隐私区域内的、也不含已经公开的；「将先上传」只数会上传的仅本地照片；没有位置的照片可以公开但不会出现在地图上，页面会说明。选 原图 时，如果副本是长边 2048px（现有副本的 `replica_quality`，或将要上传的新副本取「Cloud 副本画质」），页面按 `effectivePublicSize` 说明公开时仍是 2048px。点「公开」先 `requestSignIn('publish')`，再在一个事务里 `changeStorage`（目标 `cloudPublic`，带所选 `PublicOptions`），成功后关闭页面并提示 `publishOutcome` 的结果（上传并公开 N 张 / 公开 N 张，跳过的隐私区域照片数）。别的功能的入口：`putSelection(ids)` 后 `router.push(routes.publish({ requestId }))`。
+- *隐私区域编辑页*（`app/privacy-zones/[id].tsx`，`features/privacy-zones/`）：名称、类型（家 / 公司 / 其他，默认半径 500 / 300 / 200 m）、地图中心加固定图钉、半径预设（100 / 200 / 300 / 500 / 1000 m，不在预设里的已有半径也显示）、实时的「范围内 N 张照片」（`photosNearZoneQuery` 加 `photosInsideZone`，同时数出其中已公开的）。地图用 `PhotoMap`，新增了加法式的 `circle` 属性（`MapCircle`，半透明圆加描边，轮廓来自 `circleRing`）；「当前位置」按钮走 `locationProvider`，新区域在拿到定位后自动移到当前位置。保存是一个事务：插入或更新区域（新区域在已登录时写入 `owner_id`），然后 `enforcePrivacyZones`；有公开照片被转为 Cloud 私人时弹窗告知数量（决定 6）。删除是软删除，照片状态不变。没有账号也能使用。导出：`saveZone`、`removeZone`、`ZONE_KIND_ICONS`（`features/privacy-zones/`）。
+- *Worker 公开接口*（`apps/api/src/public/`，不需要登录，挂在 `/public`）：`GET /public/photos` 按 `pub_visible = 1` 和 `pub_lat` / `pub_lng` 查视野（`west > east` 的框跨过日界线），`since`（比较 `pub_taken_date`，没有日期的照片被排除）、`headingOnly`（`pub_heading_deg` 非空）、`limit`（默认 200，最大 500）；按拍摄日期新到旧排序；`total` 和 `photographers` 是限制前的数量；`pub_*` 列只用来在 SQL 里找候选行；返回的每一行都用 `computePublicFields` 对着库里的源列和照片主人当前的隐私区域（先用 `privacyZoneBox` 粗筛）重新算出，响应只含这个结果里的公开值（位置、朝向、时间、设备信息都不会来自过期的 `pub_*`），再按新值检查视野、`since` 和 `headingOnly`；不可见或不再符合筛选的被丢弃并从 `total` 里扣掉（只复核本次返回的行）。`since` 超过 8.64e15（`Date` 的上限）返回 400。`width` / `height` 是 `display` 图的像素尺寸（按 EXIF 方向交换、按有效展示尺寸封顶），未知时为 0。`Cache-Control: public, max-age=30`。查询参数不合法返回 400。
+- *公开图片*（`GET /public/photos/:id/image?variant=thumb|display`）：只有 `pub_visible` 且复核通过的照片才有；不存在、非公开、被删除、在隐私区域内、副本缺失都返回同样的 404（没有任何细节）。从 R2 读 `blob_key`，经 `IMAGES` 绑定缩放：`thumb` 长边 320，`display` 长边 2048（`publicSize` 为原图且副本是原图时不缩放，`effectivePublicSize`），输出 WebP。绑定的输出选项里没有 `metadata`（那是 URL 形式的参数）；Cloudflare 文档说明除 JPEG 外的输出格式一律丢弃全部元数据，JPEG 默认还会保留 EXIF 版权标签，所以用 WebP 保证不带任何 EXIF；EXIF 方向会先应用到像素上。没有绑定返回 503，转换失败（不是图片，或超过绑定 20 MB 的输入上限）返回 502，**永远不回退到返回 R2 原对象**。`Cache-Control: public, max-age=600`（不带 `stale-while-revalidate`）：撤回公开后，已缓存的图片最多再存活十分钟。`createPublicRoutes({ images })` 可以替换绑定，测试用它注入假的 `IMAGES`；另有一个测试用本地绑定走完整条路径。
+
+**照片权限与批量设置（#25）。** 12 照片权限在 `app/permissions/index.tsx`，13 批量设置在 `app/permissions/batch.tsx`，代码在 `apps/mobile/src/features/permissions/`。存储状态只通过 `change-storage.ts` 的 `applyStorage`（一个事务里 `changeStorage`，隐私区域取自 `listPrivacyZonesQuery`，副本画质取自设置 `cloudReplicaQuality`）改变；批量页只会设为仅本地或 Cloud 私人，Cloud 公开是 `putSelection(ids)` 后 `routes.publish({ requestId })`，由公开确认页应用，这里不写。设为仅本地前用 `countReplicasToDelete` 判断，大于 0 才弹「删除 N 个云端副本」；设为 Cloud 私人前先 `requestSignIn('cloudStorage')`，打开「新照片自动同步到 Cloud」前先 `requestSignIn('autoSync')`，被取消就保持关闭。完成提示由计划的 `summary` 按类别拼成（`@hereandthen/core` 的 `summaryParts` 决定哪些类别出现，`summary-text.ts` 用 `tCount` 键拼句）。批量页的选择是照片 id 的 `Set`（`@hereandthen/core` 的 `batch-selection.ts`：`toggleId`、`setIds`、`toggleAll` 等，全选只做一次 `new Set(ids)`，不为每张照片建对象）；列表复用 `groupTimeline` 按日分组，再用 `buildBatchItems` 拍平成组头加每行 4 张，交给 FlashList；隐私区域照片集合由 `idsInPrivacyZones` 在内存里一次算出。读取用 `@hereandthen/db` 的 `batchPhotosQuery`（在图库列表的列上加 `storageState`、`replicaState`）和 `photoIdsByStorageQuery`（`permission-photos.ts`，只读）。预选来自 `requestId`：用 `peekSelection` 读取、离开时 `dropSelection`，这样页面被重建也不丢；只预选一张时（照片详情）列表会滚到它。入口：图库右上角的图标进 `/permissions`、「选择」进不预选的批量页；照片详情的「存储与可见」显示存储状态和 Cloud 副本状态（待上传 / 已上传 / 正在删除 / 上传失败及最近的错误），按钮「修改存储与可见范围」用 `putSelection([id])` 打开批量页；副本上传失败（`failed`）的照片可以重新排队，但不经过 `planStorageChange`（它对已在目标状态的照片不写入）：照片详情的「重新上传」按钮对这一张调用 `retryReplica([id])`，照片权限页在有上传失败的照片时显示「全部重试」（`retryReplica()`，数量来自 `useCloudStatus().failedUploads`）；两处在未登录时先 `requestSignIn('cloudStorage')`。撤回动作需要服务器知道：「全部公开照片改为私人」和批量页的「仅本地」在未登录且涉及有服务器状态的照片（`storageState` 不是 `localOnly` 或 `replicaState` 不是 `none`，`countWithServerState`）时，先 `requestSignIn('cloudStorage')`，被取消就什么也不改。`applyStorage`、公开确认页和自动同步只改 `owner_id` 为空或属于当前账号的照片（`changeOwnStorage` / `splitByOwner`）；属于同一部手机上另一个账号的照片保持原状（同步引擎不会推送它们，排进去的 Cloud 变更永远不会执行），并告诉用户有多少张没有改动。没有服务器配置（`appConfig.features.cloud` 为假）时 Cloud 同步、公开默认值和批量页的 Cloud 按钮置灰并说明，总览和隐私区域照常可用，隐私区域不要账号。文案命名空间 `permissions`（en、zh-Hans、ja）。
+
+**公开地图（#27）。** 公开层是地图页（`features/map/MapScreen.tsx`）的第二个图层，不是新页面：在「图层与筛选」里选「公开照片」后，搜索框变成「搜索公开照片」，菜单显示「只看近一年」「只看有朝向」「叠加我的照片」三个开关（`PublicMapFilters`，叠加默认开，和原型一致；任何开关偏离默认值时菜单按钮显示提示点），底部面板换成 `features/explore/ExplorePanel`。纯逻辑都在 `packages/core/src/public-map.ts`（有测试）：`publicQueryFor` 把视野和开关变成 `PublicPhotosQuery`（视野按 API 的要求规整，经度折回 ±180，跨度达 360° 就取整个经度范围；`since` 取 365 天前的 UTC 日零点，一天内不变，所以缓存键稳定），`publicQueryKey`（框取四位小数）、`viewportMoved`、`formatPublicTaken`、`sortPublicPhotos`、`ResponseCache` 和面板状态的 `exploreReducer`。数据只在三种时机请求：进入公开层、切换开关、点「在此区域搜索」；平移和缩放只设置 `moved`，当前视野有不到 75% 落在上次搜索的范围内，或上次结果被截断（`truncated`）而视野缩到不足原范围的一半时，才显示「在此区域搜索」。`features/explore/public-api-client.ts` 不带登录调用 `GET /public/photos`（10 秒超时，新请求中止旧请求，错误类型 `notConfigured`、`offline`、`timeout`、`server`、`badResponse`），`useExplore` 缓存最近 20 个查询的结果，5 分钟后过期，所以撤回的照片最迟几分钟后消失，「重试」绕过缓存；没有服务器配置时不发任何请求，面板只显示说明。标记由 `PhotoMap` 的 `publicPhotos`、`selectedPublicId`、`onSelectPublicPhoto` 画出：独立的 GeoJSON 数据源（原生聚合，方形图标和带方形色块的胶囊，由 `generate-icons.py` 生成），视野内未聚合的前 60 张叠加 `expo-image` 缩略图（`thumb`，经 `publicImagePath`），选中的那张始终画在最上面并带橙色边框；朝向扇形和虚线圈与「我的」相同，我的照片图层画在公开层之上；约 500 m 的位置（`approx`）按格子中心原样绘制，卡片上有「约 500 m」小标签。搜索任意地点复用 `poiProvider.search`（Worker 的 POI 代理），结果只用来移动相机，不写入 `pois`。底部面板的照片卡片（`takenAt` 与 `takenOffsetMin` 同时有时显示照片当地时间，否则显示 `takenDate`；朝向是 8 方位名加度数，没有则「方向未知」）与地图双向联动，卡片角上的按钮打开最简的全屏大图（`display`）；路线和游记两个标签在 M4 之前是空状态。公开请求的视野包含被底部面板盖住的部分，所以数量按整个视野计算。
+
+**账号（#23）。** *Worker。* `createAuth(env)`（`src/auth/create-auth.ts`）每个请求创建一次 Better Auth，挂在 `/auth`（`AUTH_BASE_PATH`），`app.route('/auth', authRoutes)`；`authRoutes` 只放行 `POST /auth/email-otp/send-verification-otp`、`POST /auth/sign-in/email-otp`、`GET /auth/get-session`、`POST /auth/sign-out`，其余 Better Auth 路由（密码、改邮箱、删除账号等）一律 404。基础地址取 `AUTH_BASE_URL`，其次 `PUBLIC_BASE_URL`，再次请求自己的来源。`wrangler.jsonc` 增加了 `compatibility_flags: ["nodejs_compat"]`：Better Auth 用 AsyncLocalStorage 保存当前请求，没有它邀请码校验读不到请求。验证码一律走 `type: 'sign-in'`，请求体多带两个字段：`intent`（`signIn` 或 `signUp`）和注册用的 `inviteCode`、`name`。发信前检查：`signIn` 的邮箱必须已有账号（否则 `NO_ACCOUNT`），`signUp` 的邮箱必须没有账号（`ACCOUNT_EXISTS`），并且昵称合法（`INVALID_DISPLAY_NAME`）、邀请码存在且未用完未过期（`INVALID_INVITE`，只读检查，不消耗）；邮箱先 `normalizeEmail`。验证验证码之前，对没有账号的邮箱再做一次同样的邀请码和昵称检查，所以被拒绝的注册不会白白用掉验证码。邀请码在创建用户行时消耗：`databaseHooks.user.create.before` 里执行 `UPDATE invite_codes SET used_count = used_count + 1 WHERE code = ? AND used_count < max_uses AND (expires_at IS NULL OR expires_at > ?)`，没有命中行就抛 `INVALID_INVITE`，用户不会被创建；两个注册抢最后一次使用只会有一个成功。D1 没有跨语句事务，所以如果消耗之后用户行没有建成（例如同一邮箱的另一个注册先插入），请求结束时 `settleInvite` 把那一次退回。错误体是 `{ code, message }`，App 的 `toAuthError` 把 `INVALID_EMAIL`、`NO_ACCOUNT`、`ACCOUNT_EXISTS`、`INVALID_INVITE`、`INVALID_OTP`/`OTP_EXPIRED`/`TOO_MANY_ATTEMPTS`、HTTP 429 映射到 `AuthErrorCode`。验证码 10 分钟有效，每个验证码最多错 3 次。发信用 Resend 的 HTTP API（`fetch`，没有 SDK），邮件正文是中文、英文或日文（按请求的 `Accept-Language`，App 发送它自己的界面语言），只有纯文本和简单 HTML 两种；`ENVIRONMENT` 为 `dev` 且没有 `RESEND_API_KEY` 时用 `console.log` 打印验证码（看 `wrangler dev` 的输出），其他环境缺少密钥会让发送失败，验证码永远不会被记录或返回。Better Auth 自己会吞掉发信回调的错误并返回 200，所以回调把失败记在请求状态里，`after` 钩子再把它变成 500 `MAIL_FAILED`，App 不会等一封没有发出的邮件。限流：开启 Better Auth 的限流，验证码发送和验证每个 IP 每分钟 5 次（其他路径每分钟 60 次），IP 取 `cf-connecting-ip`。存储用自定义的 `d1RateLimitStorage`（`src/auth/rate-limit.ts`），一条原子的 upsert，计数放在 `verification` 表里（id 为 `rl:<键>`）：Worker 的每个实例共享计数，也不需要新表或迁移（Better Auth 自带的 `database` 存储需要 `rateLimit` 表，内存存储在 Workers 上每个实例各算各的）；固定窗口，过期的行在新窗口开始时清掉。App 的请求带 Cookie 但没有 `Origin`，会被 Better Auth 的 CSRF 检查拒绝，所以 Worker 里有一个很小的插件，把 `expo-origin` 请求头当作 `Origin`（与 `@better-auth/expo` 服务端插件相同的规则，Worker 不依赖该包），并把 `hereandthen://` 加入 `trustedOrigins`。会话 30 天。`GET /account/me` 返回 `{ id, name, email }`，`PATCH /account/me`（`{ name }`，`normalizeDisplayName` 后用 `isValidDisplayName` 校验，不合法 `400 { error: 'invalidName' }`）改名字，都在 `requireUser` 之后。*创建邀请码。* 邀请码是 `invite_codes` 里的一行，手工插入：`pnpm --filter @hereandthen/api exec wrangler d1 execute DB --env prod --remote --command "INSERT INTO invite_codes (code, max_uses, created_at) VALUES ('AB12CD34', 1, $(date +%s)000)"`（`code` 要写成规范化的形式：大写，不含空格、短横线和下划线）。`apps/api/scripts/create-invites.mjs` 可以批量生成：`node apps/api/scripts/create-invites.mjs --count 5 --max-uses 1 --expires-days 30 --note "给朋友" > invites.sql`，邀请码打印到标准错误，SQL 到标准输出，再用 `wrangler d1 execute DB --env prod --remote --file invites.sql` 执行（本地试用把 `--remote` 换成 `--local`）。*App。* `platform/auth/adapter.ts` 用 `better-auth/client` 的 `createAuthClient`（`basePath: '/auth'`，插件 `emailOTPClient` 和 `expoClient`，存储是 expo-secure-store），请求用客户端的 `$fetch`（额外字段 `intent`、`inviteCode`、`name` 不在客户端的类型里）。会话在 SecureStore 里有三处：`expoClient` 的 Cookie（客户端自己的调用，例如退出登录）；登录响应里的原始会话令牌（`hereandthen.auth.token`），`authHeaders()` 返回 `Authorization: Bearer <令牌>`，也就是 `requireUser` 读取的；以及用户 `{ userId, email, name }`（`hereandthen.auth.session`），所以 `getSession()` 只读手机，不访问网络，App 离线也能启动。为了让 `requestCode` 能在发信前校验邀请码，契约（`types.ts`）增加了可选的第三个参数 `signUp?: SignUpDetails`。`refreshAccount()` 先用保存的会话设置状态，再在后台请求 `GET /account/me`：返回 401 就退出（本地数据不动），名字或邮箱变了就更新；离线或出错保持原样。登录页（`/account/sign-in`，模态）第一步填邮箱（切到「用邀请码注册」时还要邀请码和昵称），第二步填 6 位验证码（数字键盘，粘贴时只取数字，满 6 位自动提交，60 秒后才能重发，可以换邮箱）；成功后在一个事务里 `claimUnowned`，然后 `setSession`、`finishSignInRequest(true)` 并关闭；任何其他方式离开页面都会 `finishSignInRequest(false)`。每个 `AuthErrorCode` 有对应的文案（含离线），邀请码在两步之间被用完时回到第一步。账号页（`/account`）显示邮箱、可编辑的拍摄者名、退出登录（确认框说明本机照片和数据保留、Cloud 同步停止）；未登录时给出登录入口。文案在 `account` 命名空间。已知限制：App 退出登录时如果没有网络，Worker 上的会话不会被撤销，只能等它 30 天后过期；同步引擎收到 401 时应当调用 `account-store` 的 `signOut()`。
+
+**Cloud 同步与副本（#24）。** 全部接口在 `/cloud` 下，除 `PUT /cloud/blobs/:token` 外都经过 `requireUser`。
+
+- *`POST /cloud/sync/push`*（`SyncPushRequest` → `SyncPushResponse`）：最多 `SYNC_PUSH_MAX_ROWS` 行（超出 `413`，不是对象或缺少数组 `400`）。每行用 `parseSyncPhotoRow` / `parseSyncPrivacyZoneRow` 校验（数字都有界：时间戳和 `takenAt` 在 ±8.64e15 内，`takenOffsetMin` 在 ±1440 内，宽高和字节数是非负安全整数，经纬度、朝向、半径在有效范围内；`make` / `model` 最长 256，`correctedPlaceName` 最长 512，区域名最长 80），id 只允许 `[A-Za-z0-9_-]{1,64}`（id 会进入 R2 对象键），不合格的行 `invalid`，`updatedAt`（或 `deletedAt`）超过服务端时钟 `SYNC_MAX_CLOCK_SKEW_MS` 的行 `clockSkew`。先处理隐私区域，有区域写入就重算该用户所有公开候选照片的 `pub_*`（这些列不在线上行里，所以不占 `server_seq`），再处理照片。归属：别人的 id 以 `invalid` 拒绝且不泄露内容；写入用 `ON CONFLICT DO UPDATE ... WHERE owner_id = 本人`。同一行与库中相同则直接 `accepted` 不写；否则 `lwwWinner`，库里的赢则 `stale` 并带回服务端的行，但收窄公开范围的行例外（见「同步模型」的推送一条：时钟偏差内接受并重新盖章；响应里它在 `accepted`，推送的设备靠随后的拉取拿到盖过章的行，App 的 `runSyncPass` 在推送过行之后一定会拉取）。写入 50 行一个 `db.batch`，每行 `bumpServerSeq` 加写入。副本字段由服务端裁定：`localOnly` 或已删除的行存为 `none`、质量和大小清空、`blob_key` 清空，并**先**删除 R2 对象再写库（写库失败时客户端重推）；服务端从没有的照片如果推来的是 `localOnly`/已删除，不创建行（元数据不离开设备），只清理可能残留的对象。客户端声称 `uploaded` 时只有对象确实在桶里才信（`HEAD`），否则存为 `pendingUpload`；库里已是 `uploaded` 时，推送不会把它降级（防止确认之前构造的推送覆盖确认）。
+- *`POST /cloud/sync/pull`*（`{ cursor, limit? }`）：游标是十进制 `server_seq` 字符串，非法 `400`；默认页大小 `SYNC_PULL_DEFAULT_LIMIT`，上限 `SYNC_PULL_MAX_LIMIT`；照片和隐私区域合在一起按 `server_seq` 取一页，`hasMore` 为真时游标停在最后一行，否则移到读取时的最新号码（先读计数器再查行，所以不会跳过尚未可见的行）。
+- *`POST /cloud/photos/:id/upload-url`*（`{ bytes, contentType? }`，默认 `image/jpeg`，只收 `image/*`，`bytes` 不超过 100 MiB）：行必须已推送、属于本人、不是仅本地（`404` / `409 not_cloud`）。配置了 `R2_*` 四个密钥时返回 R2 S3 API 的预签名 PUT（`src/cloud/presign.ts`，SigV4 查询串形式，WebCrypto 实现，只签 `host`，有效 15 分钟，用 AWS 文档的示例向量测试）；没有时（本地 `wrangler dev`、测试）返回 Worker 自己的 `PUT /cloud/blobs/:token`，令牌是 HMAC-SHA-256 签名的 `{用户, 对象键, 字节数, 类型, 过期时间}`，密钥不是 `BETTER_AUTH_SECRET` 本身，而是 `HMAC-SHA-256(BETTER_AUTH_SECRET, "hereandthen/blob-token/v1")`（用途隔离）；PUT 的 `Content-Length` 必须等于令牌里的字节数。写入前检查该行仍是本人的有效 Cloud 行（存在、属于令牌里的用户、未删除、不是仅本地），否则 `409 not_cloud` 且不写对象；流式写入 `PHOTOS`，写完大小不符则删除，写完再检查一次行，已不是有效 Cloud 行则删除对象并 `409 not_cloud`（防止晚到的上传把已经删除的副本重新建出来）。**已知后续：** 预签名 PUT 直接写 R2，Worker 看不到，所以行在 URL 签发之后变成仅本地 / 已删除、而 App 又不确认时，对象会成为孤儿（确认接口发现行已无效会删除对象，但从不确认的上传没有人清理）；预签名 URL 也不签 `Content-Length`，大小只在确认时检查。需要一个定期扫描（对象键对不上有效 Cloud 行、或长期没有 `uploaded` 的对象），M3 没有做。响应 `{ url, method: 'PUT', headers, expiresAt }`。
+- *`POST /cloud/photos/:id/replica`*（`{ quality, bytes? }`）确认：`HEAD` 对象（没有 `409 not_uploaded`，大小为 0 或超限则删除 `422`，与 `bytes` 不符 `409 size_mismatch`），写 `replica_state = uploaded`、质量、`replica_bytes`、`blob_key`，重算 `pub_*`（已公开的照片此刻变为可见）并取新的 `server_seq`；`updated_at` 保持客户端写的值。这条 `UPDATE` 带 `AND server_seq = <读取时的值>`：期间有推送落库就不会被覆盖，确认从新的行重新读起（最多 3 次，仍冲突则 `409 conflict`）。行不存在（`404`）、已变成仅本地 / 已删除（`409 not_cloud`），或在确认过程中变成这样，都会删除对象。隐私区域写入后的 `pub_*` 重算同样带 `server_seq` 保护，输掉的行从新行重算（最多 3 轮，之后留给赢的那次写入）。响应 `{ photo: SyncPhotoRow }`。
+- *App 同步引擎*（`features/cloud`，`AppShell` 里挂一个 `useCloudSync()`）：仅在 `useAccount` 已登录且 `appConfig.features.cloud` 为真时运行，按 `syncOwnerId` 区分账号（换账号重置 `syncPullCursor`、`syncPushedAt`）。每次先把 `owner_id` 为空的照片和区域归给当前账号（`claimUnownedForSync`，因为创建行的功能不写 `owner_id`），再推送、拉取，最后处理上传队列；同一时刻只有一个循环。推送按 `(updated_at, id)` 分页，隐私区域先于照片；`syncPushedAt` 只前进到已确定的行（`createPushProgress`）：不越过 `clockSkew` 的行、不越过本轮开始时刻、满页时不越过最后一行，所以推送期间的写入不会被跳过；`stale` 的行当作拉取到的行套用，其中的隐私区域也一样会调用 `enforcePrivacyZones`。拉取按游标分页，本机没有的照片忽略，区域插入或更新后调用 `enforcePrivacyZones`。触发：启动、登录、回到前台、本地 `photo_records` / `privacy_zones` 写入后 3 秒（防抖，用 expo-sqlite 的变更监听；这一轮不主动拉取，但 `runSyncPass` 在确实推送了行时也会拉取，因为服务端可能已有更新的行）、网络恢复（引擎启动时先读一次网络状态作为基准，所以启动后的第一次恢复也算；暂停在「无网络」或「仅在 Wi-Fi」的上传队列靠这个触发恢复，不轮询）、「仅在 Wi-Fi」开关改变、每 5 分钟；出错按 `syncBackoffMs`（5 秒起翻倍，上限 5 分钟，±20% 抖动）重试，`401` 不重试。
+- *上传队列*：`replicaJobsQuery`（用 `replicaWorkSql` 命中部分索引）取 `pendingUpload` 的照片，一次一张，先看 `uploadGate`（无网络，或「仅在 Wi-Fi」开而当前不是 Wi-Fi，则暂停并写入 `useCloudStatus`），行的 `updated_at` 必须不大于 `syncPushedAt`（已推送）才请求上传地址。安卓上原图的 `content://` URI 由索引推出（相册 `content://media/<卷>/images/media/<id>`，文件夹为 `<授权树>/document/<文档 id>`），先复制到缓存；`original` 原样上传，`long2048` 用 expo-image-manipulator 缩到长边 2048 的 JPEG（索引里的尺寸按 EXIF 方向 5 到 8 对调；小于 2048 的不缩；结果仍超限时按实际尺寸再缩一次），再用 expo-file-system 的 `UploadTask` 以 `PUT` 上传，确认后 `markReplicaUploaded`。失败：原图不可用 / 服务端永久拒绝（`400`、`413`、`422`）直接 `failed`；其余为暂时失败（网络、`5xx`、存储地址返回 `403` 等），照片保持 `pendingUpload`，累加 `replica_attempts` 并按 `replicaRetryDelayMs`（30 秒起翻倍，上限 30 分钟，只在内存里）重试，无论失败多少次都不会变成 `failed`（一次长时间的故障不能让整个队列永久失败）；没有网络时不计次数。队列按 `(updated_at, id)` 顺序用游标往后读（`replicaJobsQuery` 的 `after`），等待重试或尚未推送的照片每轮只看一次。每次同步和每张照片之后都先检查引擎是否已停止、账号是否已变（`isCancelled`），退出登录后不会再为旧账号领取或推送任何东西。临时文件在每张照片之后清理。`failed` 的照片用 `retryReplica(ids?)` 重新排队（置回 `pendingUpload`、清错误和次数、`updated_at` 取当前时间）。
+- *自动同步*：扫描结束时 `autoSyncNewPhotos(扫描开始时刻)`（`scan-store.ts` 里 `joinActiveTrip()` 旁一行）：开关 `cloudAutoSync` 为真且已登录时，把这次扫描新增的、原图可读的仅本地照片（UUIDv7 的 id 不早于扫描开始，所以只重新出现的旧照片不算）经 `changeStorage` 变成 Cloud 私人；从不自动公开。
+- *状态*：`useCloudStatus()` 有 `active`、`syncing`、`uploading`、`pendingUploads`、`failedUploads`、`pendingDeletes`、`lastSyncAt`、`lastError`（短代码）、`pausedForWifi`、`offline`，不持久化。
+- *未在设备上验证*：安卓 `content://` URI 的复制和上传、expo-image-manipulator 对 EXIF 方向的处理、R2 预签名 PUT 与真实桶的互通。
 
 ## 8. 依赖准入标准
 
@@ -351,9 +480,10 @@ M0 进度（2026-10-28）：S1 和 S2 的测试工具已实现，尚未在真机
 
 ## 12. 待定且影响技术的问题
 
-1. **Cloud 何时要求注册登录**，以及本地数据迁移到账号下的规则。这决定同步实现的时间和 `owner_id` 策略。
-2. **朋友中是否有人用没有 Google 服务的手机。** 这决定 S7 是否需要国行手机，以及是否提供 Google 登录。
+1. ~~**Cloud 何时要求注册登录**，以及本地数据迁移到账号下的规则。~~ 已在 M3 地基阶段决定：第一次 Cloud 操作时登录，首次登录时 `owner_id` 为空的行归该账号，只上传不是 `localOnly` 的照片；见第 7.3 节。
+2. **朋友中是否有人用没有 Google 服务的手机。** 这决定 S7 是否需要国行手机。是否提供 Google 登录：M3 不提供（登录用邮箱验证码），以后要加时需要安装 `expo-web-browser` 并按第 8 节登记。
 3. **minSdk 30** 是否覆盖朋友们的手机。
+4. M3 之后仍待定：公开照片的举报和审核（决定推迟）、Cloud 存储额度与计费（M3 不设额度，只记录 `replica_bytes`）、显示别的设备上的照片（需要没有本地原图的索引行）、轨迹点和自定义地点是否同步。
 
 ## 参考来源（2026-10 核对）
 

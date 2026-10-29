@@ -89,7 +89,24 @@
   "visibility": {
     "title": "Storage and visibility",
     "storage": "Stored",
-    "later": "Cloud storage and sharing come in a later version. For now every photo is indexed on this device only."
+    "replica": "Cloud copy",
+    "replicaState": {
+      "none": "None",
+      "pendingUpload": "Waiting to upload",
+      "uploaded": "Uploaded",
+      "pendingDelete": "Being deleted",
+      "failed": "Upload failed"
+    },
+    "replicaError": "Last error: {{error}}",
+    "replicaErrors": {
+      "originalMissing": "The original is no longer on this phone",
+      "originalNoAccess": "No permission to read the original",
+      "originalCloudOnly": "The original is only in the cloud library, not on this phone",
+      "originalUnreadable": "The original could not be read"
+    },
+    "retry": "Upload again",
+    "change": "Change storage and visibility",
+    "permissions": "Photo permissions"
   },
   "membership": {
     "title": "Themes and places",
