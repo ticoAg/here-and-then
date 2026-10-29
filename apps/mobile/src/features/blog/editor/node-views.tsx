@@ -219,10 +219,12 @@ export function PoiCardView(props: ReactNodeViewProps) {
 
 // ---- route map ---------------------------------------------------------------------------------
 
+type RoutePoint = { lat: number; lng: number };
+
 /** The places of a day (or of the trip) as the card list of the document gives them. */
-function routePoints(props: ReactNodeViewProps, day: number | null) {
-  const points: { lat: number; lng: number }[] = [];
-  props.editor.state.doc.forEach((dayNode) => {
+function routePoints(editor: ReactNodeViewProps['editor'], day: number | null): RoutePoint[] {
+  const points: RoutePoint[] = [];
+  editor.state.doc.forEach((dayNode) => {
     if (day !== null && dayNode.attrs.day !== day) return;
     dayNode.forEach((block) => {
       if (block.type.name !== 'poiCard') return;
@@ -234,29 +236,35 @@ function routePoints(props: ReactNodeViewProps, day: number | null) {
   return points;
 }
 
+/** How long after the last edit the route is looked at again. */
+const ROUTE_DELAY_MS = 300;
+
 export function RouteMapView(props: ReactNodeViewProps) {
   const { strings } = useStrings();
+  const { editor } = props;
   const day = (props.node.attrs as { day: number | null }).day;
-  const [version, setVersion] = useState(0);
+  // The list of stops as text: the drawing is rebuilt only when it changes, not on every key
+  // typed (typing in a paragraph never changes it, and the check itself waits for a pause).
+  const [stops, setStops] = useState(() => JSON.stringify(routePoints(editor, day)));
   useEffect(() => {
-    const bump = () => setVersion((v) => v + 1);
-    props.editor.on('update', bump);
-    return () => {
-      props.editor.off('update', bump);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const look = () => setStops(JSON.stringify(routePoints(editor, day)));
+    const onUpdate = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(look, ROUTE_DELAY_MS);
     };
-  }, [props.editor]);
+    look();
+    editor.on('update', onUpdate);
+    return () => {
+      editor.off('update', onUpdate);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [editor, day]);
   const label = day === null ? strings.routeAll : fill(strings.routeDay, { n: day });
-  const svg = useMemo(
-    () => {
-      const points = routePoints(props, day);
-      return points.length === 0
-        ? null
-        : renderRouteSvg(points, { label, width: 640, height: 260 });
-    },
-    // `version` stands for the edits of the document.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [version, day, label],
-  );
+  const svg = useMemo(() => {
+    const points = JSON.parse(stops) as RoutePoint[];
+    return points.length === 0 ? null : renderRouteSvg(points, { label, width: 640, height: 260 });
+  }, [stops, label]);
   return (
     <Block props={props}>
       <figure className="route">

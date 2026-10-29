@@ -3,6 +3,7 @@ import { useEditor } from '@tiptap/react';
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
 
 import { editorExtensions } from './extensions';
+import type { DocSaveResult } from './types';
 import { useLatest } from './use-latest';
 
 // The TipTap editor of a DOM component, set up the same way for the blog editor and the S3 test
@@ -15,8 +16,14 @@ const MARGIN_PX = 24;
 export type BlogEditorOptions = {
   /** The document as JSON text. Read once. */
   initialDoc: string;
-  /** Called with the JSON text of the document, `SAVE_DELAY_MS` after the last change. */
-  onChange: (doc: string) => void | Promise<void>;
+  /**
+   * Called with the JSON text of the document, `SAVE_DELAY_MS` after the last change. When it
+   * answers `ok: false` the document is kept as unsaved and offered again at the next change or
+   * flush; a plain `void` counts as saved (the S3 tool).
+   */
+  onChange: (doc: string) => void | DocSaveResult | Promise<void | DocSaveResult>;
+  /** Told what the last save said: a message when it failed, null once a save worked. */
+  onProblem?: (message: string | null) => void;
   /** The scrolling element that holds the document (for keeping the caret in sight). */
   scroller: RefObject<HTMLElement | null>;
   /** Told when the caret moves or the viewport changes size (S3 shows it). */
@@ -38,8 +45,11 @@ export type CaretState = {
 
 export type BlogEditorApi = {
   editor: Editor | null;
-  /** Reports the document now (when it changed since the last report). Resolves when handed over. */
-  flush: () => Promise<void>;
+  /**
+   * Reports the document now (when it changed since the last report). Resolves when handed over,
+   * with false when the document is still unsaved (the native side refused it or did not answer).
+   */
+  flush: () => Promise<boolean>;
   /** Scrolls so the caret is in sight. */
   keepCaretVisible: () => CaretState | null;
 };
@@ -76,6 +86,7 @@ export function caretState(editor: Editor, scroller: HTMLElement | null): CaretS
 export function useBlogEditor(options: BlogEditorOptions): BlogEditorApi {
   const { initialDoc, scroller } = options;
   const onChange = useLatest(options.onChange);
+  const onProblem = useLatest(options.onProblem);
   const onCaret = useLatest(options.onCaret);
 
   const dirty = useRef(false);
@@ -87,16 +98,29 @@ export function useBlogEditor(options: BlogEditorOptions): BlogEditorApi {
   // The editor is made below, from callbacks that need it; they reach it through this holder.
   const holder = useRef<{ editor: Editor | null }>({ editor: null });
 
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (): Promise<boolean> => {
     if (timer.current !== null) {
       clearTimeout(timer.current);
       timer.current = null;
     }
     const { editor } = holder.current;
-    if (!editor || !dirty.current) return;
+    if (!editor || !dirty.current) return true;
     dirty.current = false;
-    await onChange.current(JSON.stringify(editor.getJSON()));
-  }, [onChange]);
+    try {
+      const result = await onChange.current(JSON.stringify(editor.getJSON()));
+      if (result && !result.ok) {
+        // Not saved: the text stays here and goes out again at the next change or flush.
+        dirty.current = true;
+        onProblem.current?.(result.message);
+        return false;
+      }
+      onProblem.current?.(null);
+      return true;
+    } catch {
+      dirty.current = true;
+      return false;
+    }
+  }, [onChange, onProblem]);
 
   const markDirty = useCallback(() => {
     dirty.current = true;

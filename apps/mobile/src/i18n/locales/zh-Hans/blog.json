@@ -30,7 +30,8 @@
     "keptTitle": "标题",
     "keptDays": "第 {{days}} 天文字",
     "keptJoin": "和",
-    "daySeparator": "、"
+    "daySeparator": "、",
+    "regenerateFailed": "没有重新生成：{{reason}}游记保持原样。"
   },
   "meta": {
     "route": "{{from}} → {{to}}",
@@ -99,7 +100,11 @@
     "dayPhotosOne": "{n} 张照片",
     "dayNotes": "{n} 条随手记",
     "dayNotesOne": "{n} 条随手记",
-    "dayEmpty": "还没有内容"
+    "dayEmpty": "还没有内容",
+    "unpublished": "{n} 张新照片还没有公开",
+    "unpublishedOne": "{n} 张新照片还没有公开",
+    "publishNow": "去公开",
+    "dismiss": "知道了"
   },
   "publishPage": {
     "close": "关闭",
@@ -118,8 +123,8 @@
     "zoneOne": "{{n}} 张位于隐私区域，不会公开，也不会出现在路线上",
     "alreadyPublic": "{{n}} 张已经是公开的",
     "alreadyPublicOne": "{{n}} 张已经是公开的",
-    "noPosition": "{{n}} 张没有位置，会公开但不会出现在地图上",
-    "noPositionOne": "{{n}} 张没有位置，会公开但不会出现在地图上",
+    "noPosition": "{{n}} 张照片没有位置：不会出现在公开的游记里",
+    "noPositionOne": "{{n}} 张照片没有位置：不会出现在公开的游记里",
     "otherAccount": "{{n}} 张属于这台手机上的另一个账号，保持原状",
     "otherAccountOne": "{{n}} 张属于这台手机上的另一个账号，保持原状",
     "routeNote": "路线只公开经过的地点，不公开轨迹",
@@ -130,7 +135,22 @@
     "savePrivate": "仅保存到 Cloud（私人）",
     "done": "游记已公开",
     "doneWithPhotos": "游记已公开 · {{photos}}",
-    "donePrivate": "游记已保存到 Cloud（私人）"
+    "donePrivate": "游记已保存到 Cloud（私人）",
+    "doneStricter": "{{n}} 张已公开的照片改用了更严格的设置",
+    "doneStricterOne": "{{n}} 张已公开的照片改用了更严格的设置",
+    "stricter": "{{n}} 张已公开的照片会改用这些更严格的设置（不会放宽）",
+    "stricterOne": "{{n}} 张已公开的照片会改用这些更严格的设置（不会放宽）",
+    "mentionTitle": "你写的文字里提到了隐私区域内的地点",
+    "mentionJoin": "、",
+    "mentionHint": "这些地点已不在路线上，但我们不会改你写的文字。不想让人看到的话，请在发布前自己改掉。",
+    "mention": {
+      "title": "标题：{{names}}",
+      "dayTitle": "第 {{day}} 天的标题：{{names}}",
+      "paragraph": "第 {{day}} 天的正文：{{names}}",
+      "heading": "第 {{day}} 天的小标题：{{names}}",
+      "caption": "第 {{day}} 天的图说：{{names}}",
+      "quote": "第 {{day}} 天引用的随手记：{{names}}"
+    }
   },
   "s3": {
     "intro": "在真机上测试 TipTap 编辑器（Expo DOM 组件）：中文、日文、英文输入法，软键盘遮挡，插入自定义块，5000 字文档，App 与 WebView 之间的保存往返（目标不超过 200 ms）。结果由人来判断。",
@@ -181,5 +201,25 @@
       "blocks": "依次插入每一种块，点中块后用 ↑ ↓ × 移动或删除；在照片说明和随手记里输入文字。",
       "long": "加到 5000 字后滚动、输入，再测量往返三轮，记下中位数和 p95。"
     }
+  },
+  "generateFailed": "没能生成草稿：{{reason}}",
+  "updatedElsewhere": "这篇游记在另一台设备上更新了，编辑器已换成那个版本。",
+  "limit": {
+    "size": "游记太大了（超过 {{max}} KB），请删掉一些内容。",
+    "blocks": "段落和卡片太多了（每天最多 {{perDay}} 个，全篇最多 {{total}} 个）。",
+    "text": "文字太多了（全篇最多 {{max}} 字，每段、图说和标题也有长度上限）。",
+    "photos": "用到的照片太多了（最多 {{max}} 张）。",
+    "days": "天数太多了（最多 {{max}} 天）。",
+    "other": "内容超出了游记能容纳的范围。"
+  },
+  "save": {
+    "failed": "没有保存：{{reason}}修改还在编辑器里，处理后会自动再存。",
+    "error": "出错了，没有保存。修改还在编辑器里，会再试。",
+    "unsavedTitle": "修改还没有保存",
+    "unsavedLeave": "最后的修改没能保存。现在离开，它们会丢失。",
+    "unsavedPublish": "最后的修改没能保存，所以不会包含在发布的内容里。",
+    "keepEditing": "继续编辑",
+    "discard": "放弃并离开",
+    "continue": "继续"
   }
 }
