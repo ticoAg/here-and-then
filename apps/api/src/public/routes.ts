@@ -13,9 +13,9 @@ export const LIST_CACHE_CONTROL = 'public, max-age=30';
 
 /**
  * The public routes, mounted at `/public` (no login): the photo listing of the public map and the
- * image of a public photo. Everything that leaves here has been through the public rules: only
- * `pub_*` values are sent, and visibility is checked again against the owner's current privacy
- * zones. `images` lets tests replace the Images binding.
+ * image of a public photo. Everything that leaves here has been through the public rules:
+ * `computePublicFields` runs again on the stored columns and the owner's current privacy zones, and
+ * only its (public) values are sent. `images` lets tests replace the Images binding.
  */
 export function createPublicRoutes(options: { images?: ImagesProvider } = {}) {
   const images = options.images ?? defaultImages;

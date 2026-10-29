@@ -32,6 +32,13 @@ describe('GET /public/photos', () => {
     expect(body?.photos[0]?.photographer).toEqual({ id: userId, name: 'Aki' });
   });
 
+  it('answers 400, not 500, for a `since` no Date can hold', async () => {
+    for (const since of ['8640000000000001', '9e15', '1e300', '99999999999999999999']) {
+      expect((await list(`${WORLD}&since=${since}`)).res.status).toBe(400);
+    }
+    expect((await list(`${WORLD}&since=8640000000000000`)).res.status).toBe(200);
+  });
+
   it('rejects a missing or malformed query', async () => {
     for (const query of ['', 'bbox=1,2,3', 'bbox=a,b,c,d', 'bbox=0,10,1,5', `${WORLD}&limit=0`]) {
       const { res } = await list(query);
@@ -163,6 +170,70 @@ describe('GET /public/photos', () => {
     expect(body?.photos.map((p) => p.id).sort()).toEqual(['outside', 'someone-elses']);
     expect(body?.total).toBe(2);
     expect(body?.truncated).toBe(false);
+  });
+
+  it('builds the response from the stored source columns, not from stale pub_* columns', async () => {
+    const { userId } = await createTestUser(env);
+    // The owner switched to a ~500 m position, no direction, date only and no device, but the
+    // `pub_*` columns still hold the old exact values.
+    await addPhoto(
+      env,
+      userId,
+      'stale-options',
+      {
+        publicLocation: 'approx500m',
+        publicHeading: false,
+        publicTime: 'date',
+        publicDevice: false,
+      },
+      {
+        pub: {
+          pubLat: 35.6586,
+          pubLng: 139.7454,
+          pubApprox: false,
+          pubHeadingDeg: 90.5,
+          pubTakenAt: TAKEN_AT,
+          pubTakenOffsetMin: 540,
+          pubMake: 'Google',
+          pubModel: 'Pixel 9',
+          pubFocalLengthMm: 6.9,
+        },
+      },
+    );
+    const { text, body } = await list(WORLD);
+    const dto = body?.photos[0];
+    expect(dto).toMatchObject({
+      id: 'stale-options',
+      approx: true,
+      headingDeg: null,
+      takenAt: null,
+      takenOffsetMin: null,
+      takenDate: '2026-10-28',
+      ...approximateLocation({ lat: 35.6586, lng: 139.7454 }),
+    });
+    expect(dto).not.toHaveProperty('device');
+    expect(text).not.toContain('35.6586');
+    expect(text).not.toContain('Pixel');
+  });
+
+  it('applies the filters to the exact values too', async () => {
+    const { userId } = await createTestUser(env);
+    // Stale `pub_*` put these photos in the Tokyo box and after `since`; the source says otherwise.
+    const stale = {
+      pubLat: 35.6586,
+      pubLng: 139.7454,
+      pubTakenDate: '2026-10-28',
+      pubHeadingDeg: 90,
+    };
+    await addPhoto(env, userId, 'moved', { lat: -20, lng: 10 }, { pub: stale });
+    await addPhoto(env, userId, 'older', { takenAt: Date.UTC(2020, 0, 1) }, { pub: stale });
+    await addPhoto(env, userId, 'no-heading', { publicHeading: false }, { pub: stale });
+    await addPhoto(env, userId, 'ok');
+    const ids = async (q: string) => (await list(q)).body?.photos.map((p) => p.id);
+    expect(await ids(TOKYO)).toEqual(['no-heading', 'ok', 'older'].sort());
+    expect(await ids(`${TOKYO}&since=${Date.UTC(2026, 0, 1)}`)).toEqual(['no-heading', 'ok']);
+    expect(await ids(`${TOKYO}&headingOnly=1`)).toEqual(['ok', 'older'].sort());
+    expect((await list(TOKYO)).body?.total).toBe(3);
   });
 
   it('ignores deleted privacy zones', async () => {

@@ -3,6 +3,7 @@ import {
   computePublicFields,
   privacyZoneBox,
   type PrivacyZone,
+  type PublicFields,
   type PublicSourceRow,
 } from '@hereandthen/core';
 import { and, inArray, isNull } from 'drizzle-orm';
@@ -11,8 +12,9 @@ import { privacyZones, type CloudPhotoRow, type Db } from '../db';
 
 // The second line of defence of the public routes. `pub_*` columns are computed when a photo or
 // the owner's privacy zones are written (docs/tech-stack.md 7.3), but a public route never takes
-// them on trust: before a photo leaves the server, its visibility is derived again from the
-// stored source columns and the owner's zones as they are now.
+// them on trust: before a photo leaves the server, what it shows is derived again from the
+// stored source columns and the owner's zones as they are now. The `pub_*` columns only narrow
+// the candidates in SQL (area, date, direction filters, ordering).
 
 /** D1 allows 100 bound parameters per statement. */
 const IN_CHUNK = 90;
@@ -74,12 +76,15 @@ export async function loadZonesByOwner(
 }
 
 /**
- * True when the photo may be public right now: derived again from the source columns with the
- * owner's current zones. The exact effective position is tested against each zone's bounding box
- * first (cheap), then `computePublicFields` runs the exact distance test on the zones that remain.
+ * What the photo shows to the public right now: `computePublicFields` on the stored source
+ * columns with the owner's current zones. The exact effective position is tested against each
+ * zone's bounding box first (cheap), then `computePublicFields` runs the exact distance test on
+ * the zones that remain. A deleted photo shows nothing (`visible` false, every field empty).
  */
-export function isPubliclyVisible(row: VisibilityRow, zones: readonly PrivacyZone[]): boolean {
-  if (row.deletedAt !== null) return false;
+export function publicFieldsOf(row: VisibilityRow, zones: readonly PrivacyZone[]): PublicFields {
+  const source: PublicSourceRow = row;
+  if (row.deletedAt !== null)
+    return computePublicFields({ ...source, storageState: 'localOnly' }, []);
   const corrected = row.correctedLat != null && row.correctedLng != null;
   const lat = corrected ? row.correctedLat : row.lat;
   const lng = corrected ? row.correctedLng : row.lng;
@@ -87,6 +92,10 @@ export function isPubliclyVisible(row: VisibilityRow, zones: readonly PrivacyZon
     lat == null || lng == null
       ? zones
       : zones.filter((z) => boxContains(privacyZoneBox(z), lat, lng));
-  const source: PublicSourceRow = row;
-  return computePublicFields(source, near).visible;
+  return computePublicFields(source, near);
+}
+
+/** True when the photo may be public right now (see `publicFieldsOf`). */
+export function isPubliclyVisible(row: VisibilityRow, zones: readonly PrivacyZone[]): boolean {
+  return publicFieldsOf(row, zones).visible;
 }
