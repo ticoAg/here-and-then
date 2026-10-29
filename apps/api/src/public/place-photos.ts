@@ -169,8 +169,6 @@ export async function loadOnSitePhotos(db: Db, place: LatLng): Promise<OnSitePho
         ...displaySize(row),
       },
       filterable: {
-        lat: fields.lat,
-        lng: fields.lng,
         // The public time only: a date-only photo is filtered by its day, never by its minute.
         takenAt: fields.takenAt,
         takenOffsetMin: fields.takenOffsetMin,

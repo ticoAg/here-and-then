@@ -42,18 +42,9 @@
     "season": "Same season",
     "all": "All"
   },
-  "slot": {
-    "label": "Time of day",
-    "all": "Any time",
-    "dawn": "Dawn",
-    "day": "Daytime",
-    "sunset": "Sunset",
-    "night": "Night"
-  },
   "count": "{{formatted}} on-site photos · only photos whose GPS and time both match are shown",
   "countOne": "{{formatted}} on-site photo · only photos whose GPS and time both match are shown",
   "loadingPhotos": "Loading photos…",
-  "slotNote": "Photos shared with the date only have no time of day, so a time filter leaves them out.",
   "photo": {
     "onSite": "On site",
     "label": "On-site photo by {{name}}, {{date}}, {{heading}}",

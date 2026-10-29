@@ -12,7 +12,6 @@ import {
   sameSpotUnavailableReason,
   sameSpotView,
   seasonFilterApplies,
-  TIME_SLOTS,
   type PublicPhotoDto,
   type PublicSameSpotResponse,
   type SameSpotFilter,
@@ -68,7 +67,7 @@ async function loadAll(id: string, signal: AbortSignal): Promise<Loaded> {
  * 25 同机位对比 (prototype SameSpot): the rule line, a before/after comparison of the base photo
  * with the chosen match (a divider to drag, or side by side), the strip of matches labelled with
  * date, season and time of day, and the filters. Matching is the server's (`isSameSpot` on public
- * values); the filters 同一季节 and the time slots are applied here to what it returned, with the
+ * values); the filter 同一季节 is applied here to what it returned, with the
  * pure rules of `@hereandthen/core` `public-photo.ts`.
  */
 export function SameSpotScreen({ id }: { id: string }) {
@@ -109,7 +108,6 @@ function Board({ data }: { data: Loaded }) {
   const hasMatches = view.kind === 'results' || view.kind === 'filtered';
   const seasonApplies = seasonFilterApplies(base);
   const seasonOnly = filter.season === 'same' && seasonApplies;
-  const slotNote = filter.slot !== 'all' && photos.some((p) => p.takenAt == null);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -212,31 +210,6 @@ function Board({ data }: { data: Loaded }) {
                 ))}
               </View>
             ) : null}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              accessibilityLabel={t('same.filters.slotLabel')}
-              contentContainerStyle={styles.chips}
-            >
-              {(['all', ...TIME_SLOTS] as const).map((key) => {
-                const on = filter.slot === key;
-                return (
-                  <Pressable
-                    key={key}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: on }}
-                    onPress={() => setFilter((f) => ({ ...f, slot: key }))}
-                    style={styles.chipTouch}
-                  >
-                    <View style={[styles.chip, on && styles.chipOn]}>
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                        {key === 'all' ? t('same.filters.slotAll') : labels.slot(key)}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
             <Text style={text.caption}>
               {base.headingDeg != null && baseLabel
                 ? tCount(t, 'same.filters.count', shown.length, {
@@ -246,7 +219,6 @@ function Board({ data }: { data: Loaded }) {
                 : tCount(t, 'same.filters.countPlain', shown.length)}
               {seasonOnly ? t('same.filters.seasonOnly') : ''}
             </Text>
-            {slotNote ? <Text style={text.caption}>{t('same.filters.slotNote')}</Text> : null}
           </View>
         ) : null}
 
@@ -481,20 +453,6 @@ const styles = StyleSheet.create({
   seasonButtonOn: { backgroundColor: colors.card },
   seasonText: { fontSize: 13, fontWeight: '500', color: colors.ink },
   seasonTextOn: { fontWeight: '700' },
-  chips: { gap: 6 },
-  chipTouch: { height: 44, justifyContent: 'center' },
-  chip: {
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    justifyContent: 'center',
-  },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { fontSize: 13, color: colors.ink },
-  chipTextOn: { color: colors.onInk },
   strip: { gap: 8, padding: 2 },
   card: { width: 104, gap: 4 },
   thumb: {

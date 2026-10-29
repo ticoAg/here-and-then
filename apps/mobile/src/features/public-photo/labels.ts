@@ -35,5 +35,5 @@ export function useLabels() {
     [season, slot],
   );
 
-  return { sector, season, slot, seasonSlot };
+  return { sector, season, seasonSlot };
 }

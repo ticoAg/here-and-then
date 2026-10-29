@@ -153,14 +153,11 @@
       "seasonLabel": "季節",
       "seasonSame": "同じ季節",
       "seasonAll": "すべて",
-      "slotLabel": "時間帯",
-      "slotAll": "すべての時間帯",
       "count": "同じ場所の写真 {{n}} 枚 · この写真: {{label}} · {{deg}}°",
       "countOne": "同じ場所の写真 {{n}} 枚 · この写真: {{label}} · {{deg}}°",
       "countPlain": "同じ場所の写真 {{n}} 枚",
       "countPlainOne": "同じ場所の写真 {{n}} 枚",
-      "seasonOnly": " · 同じ季節のみ",
-      "slotNote": "日付のみ公開の写真には時間帯がないため、時間帯を選ぶと表示されません。"
+      "seasonOnly": " · 同じ季節のみ"
     },
     "strip": {
       "label": "同じ場所の写真",
@@ -173,8 +170,8 @@
       "noneBody": "{{radius}} m 以内、向きの差 {{tolerance}}° 以内の公開写真が撮られると、ここに表示されます。",
       "noneAction": "公開地図で周辺を見る",
       "filteredTitle": "条件に合う写真がありません",
-      "filteredBody": "別の季節や時間帯を試してください。同じ場所の他の写真は別の時期に撮られたのかもしれません。",
-      "filteredAction": "すべての季節と時間帯を表示"
+      "filteredBody": "別の季節を試してください。同じ場所の他の写真は別の時期に撮られたのかもしれません。",
+      "filteredAction": "すべての季節を表示"
     }
   },
   "season": {

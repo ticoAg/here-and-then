@@ -1,11 +1,5 @@
 import { env, exports } from 'cloudflare:workers';
-import {
-  encodePageCursor,
-  publicPlacePath,
-  timeOfDaySlot,
-  type PublicPlaceDto,
-  type TimeSlot,
-} from '@hereandthen/core';
+import { encodePageCursor, publicPlacePath, type PublicPlaceDto } from '@hereandthen/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -148,7 +142,7 @@ describe('GET /public/places/:provider/:providerId: the place', () => {
         lat: LAT,
         lng: LNG,
       },
-      filter: { range: 'all', slot: null },
+      filter: { range: 'all' },
       counts: { photos: 0, photographers: 0, allPhotos: 0 },
       photos: [],
       nextCursor: null,
@@ -194,7 +188,6 @@ describe('GET /public/places/:provider/:providerId: the place', () => {
     await addPlace();
     for (const query of [
       'range=week',
-      'slot=noon',
       'limit=0',
       'lat=1',
       'lat=100&lng=0',
@@ -408,64 +401,19 @@ describe('GET /public/places/:provider/:providerId: on-site photos', () => {
   });
 });
 
-describe('GET /public/places/:provider/:providerId: slot filter (decision 11)', () => {
-  const NIGHT = Date.UTC(2026, 9, 28, 15, 0);
-  const DAWN = Date.UTC(2026, 9, 27, 21, 15);
-  const SUNSET = Date.UTC(2026, 9, 28, 8, 0);
-
-  it('uses times whose slots are what the tests assume', () => {
-    const slot = (at: number): TimeSlot => timeOfDaySlot({ lat: LAT, lng: LNG }, at);
-    expect([slot(DAWN), slot(TAKEN_AT), slot(SUNSET), slot(NIGHT)]).toEqual([
-      'dawn',
-      'day',
-      'sunset',
-      'night',
-    ]);
-  });
-
-  it('keeps date-only photos out of slot filters but in "any time"', async () => {
+describe('GET /public/places/:provider/:providerId: the removed slot param', () => {
+  it('ignores slot, valid or not, so older clients keep working (decision 11)', async () => {
     await addPlace();
     const { userId } = await createTestUser(env);
-    await addPhoto(env, userId, 'dawn', { publicTime: 'minute', takenAt: DAWN });
-    await addPhoto(env, userId, 'day', { publicTime: 'minute', takenAt: TAKEN_AT });
-    await addPhoto(env, userId, 'sunset', { publicTime: 'minute', takenAt: SUNSET });
-    await addPhoto(env, userId, 'night', { publicTime: 'minute', takenAt: NIGHT });
-    // Same instants, but the owner published only the date.
-    await addPhoto(env, userId, 'day-date-only', { takenAt: TAKEN_AT });
-    await addPhoto(env, userId, 'night-date-only', { takenAt: NIGHT });
-
-    const any = await page();
-    expect(any.body?.counts).toEqual({ photos: 6, photographers: 1, allPhotos: 6 });
-
-    for (const slot of ['dawn', 'day', 'sunset', 'night'] as const) {
-      const { body } = await page(`slot=${slot}`);
-      expect(ids(body), slot).toEqual([slot]);
-      expect(body?.filter.slot).toBe(slot);
-      // allPhotos is before the filter.
-      expect(body?.counts).toEqual({ photos: 1, photographers: 1, allPhotos: 6 });
+    await addPhoto(env, userId, 'minute', { publicTime: 'minute', takenAt: TAKEN_AT });
+    await addPhoto(env, userId, 'date-only', { takenAt: TAKEN_AT - DAY_MS });
+    for (const query of ['slot=night', 'slot=noon', 'range=all&slot=dawn']) {
+      const { res, body } = await page(query);
+      expect(res.status, query).toBe(200);
+      expect(ids(body), query).toEqual(['minute', 'date-only']);
+      expect(body?.filter).toEqual({ range: 'all' });
+      expect(body?.counts).toEqual({ photos: 2, photographers: 1, allPhotos: 2 });
     }
-  });
-
-  it('computes the heading distribution over the filtered photos only', async () => {
-    await addPlace();
-    const { userId } = await createTestUser(env);
-    await addPhoto(env, userId, 'sunset-w', {
-      publicTime: 'minute',
-      takenAt: SUNSET,
-      headingDeg: 270,
-    });
-    await addPhoto(env, userId, 'dawn-e', { publicTime: 'minute', takenAt: DAWN, headingDeg: 90 });
-    await addPhoto(env, userId, 'dawn-e2', {
-      publicTime: 'minute',
-      takenAt: DAWN + 60_000,
-      headingDeg: 85,
-    });
-    const all = (await page()).body?.headings;
-    expect(all).toMatchObject({ known: 3, dominant: 'E' });
-    expect(all?.buckets).toEqual([0, 0, 2, 0, 0, 0, 1, 0]);
-    const sunset = (await page('slot=sunset')).body?.headings;
-    expect(sunset).toMatchObject({ known: 1, dominant: 'W' });
-    expect(sunset?.buckets).toEqual([0, 0, 0, 0, 0, 0, 1, 0]);
   });
 });
 
@@ -489,7 +437,7 @@ describe('getPlacePage: ranges', () => {
       ids(
         await getPlacePage(createDbFor(), {
           ref: { provider: 'osm', providerId: ID },
-          query: { range, slot: null },
+          query: { range },
           cursor: null,
           language: 'en',
           viewerId: null,
@@ -501,6 +449,31 @@ describe('getPlacePage: ranges', () => {
       new Set(['recent', 'edge', 'autumn-last-year', 'autumn-2023', 'future']),
     );
     expect(await run('all')).toHaveLength(7);
+  });
+
+  it('computes the heading distribution over the filtered photos only', async () => {
+    await addPlace();
+    const { userId } = await createTestUser(env);
+    await addPhoto(env, userId, 'new-w', { takenAt: NOW - DAY_MS, headingDeg: 270 });
+    await addPhoto(env, userId, 'old-e', { takenAt: NOW - 90 * DAY_MS, headingDeg: 90 });
+    await addPhoto(env, userId, 'old-e2', { takenAt: NOW - 91 * DAY_MS, headingDeg: 85 });
+    const headings = async (range: 'recent30d' | 'all') =>
+      (
+        await getPlacePage(createDbFor(), {
+          ref: { provider: 'osm', providerId: ID },
+          query: { range },
+          cursor: null,
+          language: 'en',
+          viewerId: null,
+          nowMs: NOW,
+        })
+      )?.headings;
+    const all = await headings('all');
+    expect(all).toMatchObject({ known: 3, dominant: 'E' });
+    expect(all?.buckets).toEqual([0, 0, 2, 0, 0, 0, 1, 0]);
+    const recent = await headings('recent30d');
+    expect(recent).toMatchObject({ known: 1, dominant: 'W' });
+    expect(recent?.buckets).toEqual([0, 0, 0, 0, 0, 0, 1, 0]);
   });
 
   it('does not let recent30d or season reveal the minute of a date-only photo', async () => {
@@ -515,7 +488,7 @@ describe('getPlacePage: ranges', () => {
       ids(
         await getPlacePage(createDbFor(), {
           ref: { provider: 'osm', providerId: ID },
-          query: { range, slot: null },
+          query: { range },
           cursor: null,
           language: 'en',
           viewerId: null,
@@ -551,7 +524,7 @@ describe('getPlacePage: ranges', () => {
     await photo('autumn', Date.UTC(2026, 3, 10, 1, 0));
     const result = await getPlacePage(createDbFor(), {
       ref: { provider: 'osm', providerId: 'node/2' },
-      query: { range: 'season', slot: null },
+      query: { range: 'season' },
       cursor: null,
       language: 'en',
       viewerId: null,

@@ -183,7 +183,7 @@ export function placeDto(
       lng: 120.15,
       subtitle: echo,
     },
-    filter: { range: 'all', slot: null },
+    filter: { range: 'all' },
     counts: { photos: photos.length, photographers: 2, allPhotos: 40 },
     photos,
     nextCursor: 'cursor-2',

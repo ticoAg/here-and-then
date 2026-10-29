@@ -135,7 +135,7 @@ describe('GET /public/photos/:id/same-spot', () => {
     expect(ids((await sameSpot('base')).body.photos)).toEqual(['dated', 'undated']);
   });
 
-  it('serves photos published as date only: no slot is derived on the server', async () => {
+  it('serves photos published as date only: no time of day is derived on the server', async () => {
     const { userId } = await createTestUser(env);
     await addPhoto(env, userId, 'base');
     await addPhoto(env, userId, 'day-only', near(5, 1));

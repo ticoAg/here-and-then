@@ -40,9 +40,8 @@ export function publicSeason(p: TimeFields & Pick<PublicPhotoDto, 'lat'>): Seaso
 }
 
 /**
- * The time-of-day slot of the photo. It needs the minute, so a photo published with date precision
- * has none (decision 11); `SLOT_FILTER_NEEDS_MINUTE_TIME` describes the same rule for the place
- * page, where the server still holds the stored time. A public DTO cannot do better than this.
+ * The time-of-day slot of the photo, only to label it (秋 · 日落); it is not a filter. It needs the
+ * minute, so a photo published with date precision has none (decision 11).
  */
 export function publicSlot(p: Pick<PublicPhotoDto, 'lat' | 'lng' | 'takenAt'>): TimeSlot | null {
   return p.takenAt == null ? null : timeOfDaySlot({ lat: p.lat, lng: p.lng }, p.takenAt);
@@ -98,20 +97,17 @@ export type SameSpotSeasonFilter = (typeof SAME_SPOT_SEASON_FILTERS)[number];
 
 export type SameSpotFilter = {
   season: SameSpotSeasonFilter;
-  /** Only photos of this slot; `all` = any, including photos with date precision. */
-  slot: TimeSlot | 'all';
 };
 
-/** The board opens on 同一季节 with every slot. */
-export const DEFAULT_SAME_SPOT_FILTER: SameSpotFilter = { season: 'same', slot: 'all' };
+/** The board opens on 同一季节. */
+export const DEFAULT_SAME_SPOT_FILTER: SameSpotFilter = { season: 'same' };
 
-export const RESET_SAME_SPOT_FILTER: SameSpotFilter = { season: 'all', slot: 'all' };
+export const RESET_SAME_SPOT_FILTER: SameSpotFilter = { season: 'all' };
 
 /**
  * Whether a match passes the filter. 同一季节 compares with the base photo's season; when the base
- * has no public date, there is no season to compare and the choice does not restrict. A slot
- * restricts to photos whose minute is public (decision 11), so date-only photos only appear
- * under `all`; a photo whose own date is missing never matches 同一季节.
+ * has no public date, there is no season to compare and the choice does not restrict. A photo
+ * whose own date is missing never matches 同一季节.
  */
 export function matchesSameSpotFilter(
   base: PublicPhotoDto,
@@ -122,7 +118,6 @@ export function matchesSameSpotFilter(
     const wanted = publicSeason(base);
     if (wanted !== null && publicSeason(photo) !== wanted) return false;
   }
-  if (filter.slot !== 'all' && publicSlot(photo) !== filter.slot) return false;
   return true;
 }
 
@@ -133,7 +128,7 @@ export function seasonFilterApplies(base: PublicPhotoDto): boolean {
 
 /** Whether the filter differs from showing everything. */
 export function sameSpotFilterActive(base: PublicPhotoDto, filter: SameSpotFilter): boolean {
-  return (filter.season === 'same' && seasonFilterApplies(base)) || filter.slot !== 'all';
+  return filter.season === 'same' && seasonFilterApplies(base);
 }
 
 export type SameSpotView =

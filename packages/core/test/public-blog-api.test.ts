@@ -132,38 +132,38 @@ describe('parsePublicBlogsQuery', () => {
 });
 
 describe('parsePublicPlaceQuery', () => {
-  it('defaults to all photos and any time', () => {
-    expect(parsePublicPlaceQuery(params(''))).toEqual({ range: 'all', slot: null });
+  it('defaults to all photos', () => {
+    expect(parsePublicPlaceQuery(params(''))).toEqual({ range: 'all' });
   });
 
   it('reads the filter, the hint and the page', () => {
-    expect(parsePublicPlaceQuery(params('range=season&slot=sunset&limit=30'))).toEqual({
+    expect(parsePublicPlaceQuery(params('range=season&limit=30'))).toEqual({
       range: 'season',
-      slot: 'sunset',
       limit: 30,
     });
     expect(parsePublicPlaceQuery(params('lat=30.2&lng=120.1&name=Broken'))).toEqual({
       range: 'all',
-      slot: null,
       hint: { lat: 30.2, lng: 120.1, name: 'Broken' },
     });
   });
 
   it('rejects unknown filters and half or invalid hints', () => {
     expect(parsePublicPlaceQuery(params('range=year'))).toBeNull();
-    expect(parsePublicPlaceQuery(params('slot=noon'))).toBeNull();
     expect(parsePublicPlaceQuery(params('lat=30'))).toBeNull();
     expect(parsePublicPlaceQuery(params('lat=95&lng=1'))).toBeNull();
     expect(parsePublicPlaceQuery(params('lat=x&lng=1'))).toBeNull();
   });
 
+  it('ignores the removed slot param, valid or not, so older clients keep working', () => {
+    expect(parsePublicPlaceQuery(params('range=season&slot=sunset'))).toEqual({ range: 'season' });
+    expect(parsePublicPlaceQuery(params('slot=noon'))).toEqual({ range: 'all' });
+  });
+
   it('builds the query string', () => {
-    expect(publicPlaceQueryString({ range: 'recent30d', slot: 'dawn' })).toBe(
-      'range=recent30d&slot=dawn',
+    expect(publicPlaceQueryString({ range: 'recent30d' })).toBe('range=recent30d');
+    expect(publicPlaceQueryString({ range: 'all', hint: { lat: 1, lng: 2, name: 'A B' } })).toBe(
+      'range=all&lat=1&lng=2&name=A%20B',
     );
-    expect(
-      publicPlaceQueryString({ range: 'all', slot: null, hint: { lat: 1, lng: 2, name: 'A B' } }),
-    ).toBe('range=all&lat=1&lng=2&name=A%20B');
   });
 });
 

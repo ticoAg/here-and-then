@@ -55,25 +55,21 @@ describe('GET /p/:provider/:providerId', () => {
   });
 
   it('renders the controls as plain links and keeps the other choice', async () => {
-    const html = await (await get('/p/osm/node%2F123?range=recent30d&slot=night')).text();
-    expect(html).toContain(
-      '<a href="/p/osm/node%2F123?range=season&amp;slot=night">This season</a>',
-    );
-    expect(html).toContain('<a href="/p/osm/node%2F123?range=recent30d">Any time</a>');
+    const html = await (await get('/p/osm/node%2F123?range=recent30d')).text();
+    expect(html).toContain('<a href="/p/osm/node%2F123?range=season">This season</a>');
+    expect(html).toContain('<a href="/p/osm/node%2F123?range=all">All time</a>');
     expect(html).toContain('aria-current="true">Last 30 days</a>');
-    expect(html).toContain('aria-current="true">Night</a>');
+    expect(html).not.toContain('Night');
     expect(html).toContain('2 of 40 on-site photos');
     expect(html).not.toContain('<form');
   });
 
-  it('forwards range, slot and the cursor to the API, and offers the next page', async () => {
-    const html = await (
-      await get('/p/osm/node%2F123?range=season&slot=dawn&limit=20&cursor=abc')
-    ).text();
+  it('forwards range and the cursor to the API, and offers the next page', async () => {
+    const html = await (await get('/p/osm/node%2F123?range=season&limit=20&cursor=abc')).text();
     // the mock echoes what it received in the subtitle: id decoded, the query, the language
-    expect(html).toContain('node/123?range=season&amp;slot=dawn&amp;limit=20&amp;cursor=abc lang=');
+    expect(html).toContain('node/123?range=season&amp;limit=20&amp;cursor=abc lang=');
     expect(html).toContain(
-      'rel="next" href="/p/osm/node%2F123?range=season&amp;slot=dawn&amp;limit=20&amp;cursor=cursor-2"',
+      'rel="next" href="/p/osm/node%2F123?range=season&amp;limit=20&amp;cursor=cursor-2"',
     );
     // a later page is not for search engines
     expect(html).toContain('<meta name="robots" content="noindex"/>');
@@ -119,6 +115,12 @@ describe('GET /p/:provider/:providerId', () => {
     const res = await get('/p/osm/node%2F123?range=bogus&slot=never');
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('node/123?range=all lang=');
+  });
+
+  it('does not forward the removed slot param from an old link', async () => {
+    const html = await (await get('/p/osm/node%2F123?range=season&slot=night')).text();
+    expect(html).toContain('node/123?range=season lang=');
+    expect(html).not.toContain('slot=');
   });
 
   it('has Open Graph tags with a description and the first photo', async () => {

@@ -1,7 +1,6 @@
 import {
   HEADING_SECTORS,
   PLACE_RANGES,
-  TIME_SLOTS,
   publicPlaceQueryString,
   webBlogPath,
   webPlacePath,
@@ -9,7 +8,6 @@ import {
   type PublicPhotoDto,
   type PublicPlaceDto,
   type PublicPlaceQuery,
-  type TimeSlot,
 } from '@hereandthen/core';
 import { raw } from 'hono/html';
 
@@ -37,12 +35,9 @@ export type PlacePageProps = {
 export function placeFilterHref(
   place: { provider: 'osm' | 'custom'; providerId: string },
   query: PublicPlaceQuery,
-  change: { range?: PlaceRange; slot?: TimeSlot | null; cursor?: string | null },
+  change: { range?: PlaceRange; cursor?: string | null },
 ): string {
-  const next: PublicPlaceQuery = {
-    range: change.range ?? query.range,
-    slot: change.slot === undefined ? query.slot : change.slot,
-  };
+  const next: PublicPlaceQuery = { range: change.range ?? query.range };
   if (query.limit !== undefined) next.limit = query.limit;
   if (change.cursor) next.cursor = change.cursor;
   return `${webPlacePath(place.provider, place.providerId)}?${publicPlaceQueryString(next)}`;
@@ -138,18 +133,6 @@ export function PlacePage(props: PlacePageProps) {
                 aria-current={query.range === range ? 'true' : undefined}
               >
                 {s.ranges[range]}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <ul class="seg" aria-label={s.slotLabel}>
-          {[null, ...TIME_SLOTS].map((slot) => (
-            <li>
-              <a
-                href={placeFilterHref(ref, query, { slot })}
-                aria-current={query.slot === slot ? 'true' : undefined}
-              >
-                {s.slots[slot ?? 'any']}
               </a>
             </li>
           ))}

@@ -42,18 +42,9 @@
     "season": "同じ季節",
     "all": "すべて"
   },
-  "slot": {
-    "label": "時間帯",
-    "all": "すべての時間帯",
-    "dawn": "早朝",
-    "day": "日中",
-    "sunset": "夕暮れ",
-    "night": "夜"
-  },
   "count": "{{formatted}} 枚 · GPS と撮影時刻の両方が一致する現地の写真だけを表示",
   "countOne": "{{formatted}} 枚 · GPS と撮影時刻の両方が一致する現地の写真だけを表示",
   "loadingPhotos": "写真を読み込み中…",
-  "slotNote": "日付だけを公開した写真には時刻がないため、時間帯で絞り込むと表示されません。",
   "photo": {
     "onSite": "現地",
     "label": "{{name}} さんの現地の写真、{{date}}、{{heading}}",

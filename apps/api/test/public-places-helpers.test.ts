@@ -12,7 +12,7 @@ import {
 
 const photo = (id: string, sortKey: number): OnSitePhoto => ({
   sortKey,
-  filterable: { lat: 0, lng: 0, takenAt: 0, takenOffsetMin: 0, takenDate: null },
+  filterable: { takenAt: 0, takenOffsetMin: 0, takenDate: null },
   dto: {
     id,
     lat: 0,

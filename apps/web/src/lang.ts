@@ -52,8 +52,6 @@ export type Strings = {
   statFavorites: string;
   rangeLabel: string;
   ranges: Record<'recent30d' | 'season' | 'all', string>;
-  slotLabel: string;
-  slots: Record<'any' | 'dawn' | 'day' | 'sunset' | 'night', string>;
   filteredCount: (shown: number, all: number) => string;
   headingTitle: string;
   headingNone: string;
@@ -101,8 +99,6 @@ const STRINGS: Record<WebLang, Strings> = {
     statFavorites: 'Favorites',
     rangeLabel: 'Time range',
     ranges: { recent30d: 'Last 30 days', season: 'This season', all: 'All time' },
-    slotLabel: 'Time of day',
-    slots: { any: 'Any time', dawn: 'Dawn', day: 'Daytime', sunset: 'Sunset', night: 'Night' },
     filteredCount: (shown, all) => `${shown} of ${all} on-site photos`,
     headingTitle: 'Where the photos point',
     headingNone: 'No shooting directions are shared for these photos.',
@@ -155,8 +151,6 @@ const STRINGS: Record<WebLang, Strings> = {
     statFavorites: '收藏',
     rangeLabel: '时间范围',
     ranges: { recent30d: '近 30 天', season: '同一季节', all: '全部' },
-    slotLabel: '时段',
-    slots: { any: '不限时段', dawn: '清晨', day: '白天', sunset: '日落', night: '夜晚' },
     filteredCount: (shown, all) => `${all} 张实地照片中的 ${shown} 张`,
     headingTitle: '拍摄朝向分布',
     headingNone: '这些照片没有公开拍摄朝向。',
@@ -200,8 +194,6 @@ const STRINGS: Record<WebLang, Strings> = {
     statFavorites: 'お気に入り',
     rangeLabel: '期間',
     ranges: { recent30d: '直近30日', season: '同じ季節', all: 'すべて' },
-    slotLabel: '時間帯',
-    slots: { any: '指定なし', dawn: '早朝', day: '昼', sunset: '夕暮れ', night: '夜' },
     filteredCount: (shown, all) => `現地写真 ${all} 枚のうち ${shown} 枚`,
     headingTitle: '撮影方向の分布',
     headingNone: 'これらの写真には撮影方向が公開されていません。',

@@ -30,11 +30,7 @@ export function fetchPlacePage(
   filter: PlacePhotoFilter,
   options: { hint: PlaceHint | null; cursor?: string; signal?: AbortSignal },
 ): Promise<PublicPlaceDto> {
-  const query: PublicPlaceQuery = {
-    range: filter.range,
-    slot: filter.slot,
-    limit: PLACE_PAGE_LIMIT,
-  };
+  const query: PublicPlaceQuery = { range: filter.range, limit: PLACE_PAGE_LIMIT };
   if (options.cursor) query.cursor = options.cursor;
   if (options.hint) {
     query.hint = { lat: options.hint.lat, lng: options.hint.lng };

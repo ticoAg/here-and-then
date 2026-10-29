@@ -153,14 +153,11 @@
       "seasonLabel": "季节范围",
       "seasonSame": "同一季节",
       "seasonAll": "全部",
-      "slotLabel": "时段",
-      "slotAll": "全部时段",
       "count": "共 {{n}} 张同机位照片 · 这张拍于 {{label}} · {{deg}}°",
       "countOne": "共 {{n}} 张同机位照片 · 这张拍于 {{label}} · {{deg}}°",
       "countPlain": "共 {{n}} 张同机位照片",
       "countPlainOne": "共 {{n}} 张同机位照片",
-      "seasonOnly": " · 仅同一季节",
-      "slotNote": "只公开了日期的照片没有时段，选了时段后不会显示。"
+      "seasonOnly": " · 仅同一季节"
     },
     "strip": {
       "label": "同机位照片",
@@ -173,8 +170,8 @@
       "noneBody": "{{radius}} m 内、朝向相差 {{tolerance}}° 以内的公开照片，会在有人拍到后出现在这里。",
       "noneAction": "在公开地图中看看附近",
       "filteredTitle": "没有符合筛选的照片",
-      "filteredBody": "换一个季节或时段试试，同机位的其他照片可能在别的时候拍的。",
-      "filteredAction": "查看全部季节和时段"
+      "filteredBody": "换一个季节试试，同机位的其他照片可能在别的时候拍的。",
+      "filteredAction": "查看全部季节"
     }
   },
   "season": {

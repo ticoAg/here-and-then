@@ -55,22 +55,17 @@ describe('matchesPlaceFilter', () => {
   const now = Date.parse('2026-10-29T08:00:00Z');
   const day = 86_400_000;
   const shot = (patch: Partial<FilterablePhoto> = {}): FilterablePhoto => ({
-    ...POI,
     takenAt: now - 5 * day,
     takenOffsetMin: 480,
     takenDate: null,
     ...patch,
   });
-  const f = (
-    range: 'recent30d' | 'season' | 'all',
-    slot: 'dawn' | 'day' | 'sunset' | 'night' | null = null,
-  ) => ({ range, slot });
+  const f = (range: 'recent30d' | 'season' | 'all') => ({ range });
 
-  it('passes everything with all and no slot, including photos without a time', () => {
+  it('passes everything with all, including photos without a time', () => {
     expect(matchesPlaceFilter(shot(), POI, f('all'), now)).toBe(true);
     expect(matchesPlaceFilter(shot({ takenAt: null }), POI, f('all'), now)).toBe(true);
     expect(matchesPlaceFilter(shot({ takenAt: null }), POI, f('recent30d'), now)).toBe(false);
-    expect(matchesPlaceFilter(shot({ takenAt: null }), POI, f('all', 'day'), now)).toBe(false);
   });
 
   it('keeps the last 30 days', () => {
@@ -91,27 +86,14 @@ describe('matchesPlaceFilter', () => {
     expect(matchesPlaceFilter(shot({ takenAt: spring }), POI, f('season'), now)).toBe(false);
     // The same two instants swap in Sydney (now = southern spring, April = autumn).
     const sydney = { lat: -33.87, lng: 151.2 };
-    expect(
-      matchesPlaceFilter(shot({ ...sydney, takenAt: lastYear }), sydney, f('season'), now),
-    ).toBe(true);
-    expect(matchesPlaceFilter(shot({ ...sydney, takenAt: spring }), sydney, f('season'), now)).toBe(
-      false,
-    );
-  });
-
-  it('filters by the sun, and only for photos whose owner published the time to the minute', () => {
-    const noon = Date.parse('2026-10-20T04:00:00Z'); // 12:00 in Hangzhou
-    expect(matchesPlaceFilter(shot({ takenAt: noon }), POI, f('all', 'day'), now)).toBe(true);
-    expect(matchesPlaceFilter(shot({ takenAt: noon }), POI, f('all', 'night'), now)).toBe(false);
-    const dateOnly = shot({ takenAt: null, takenOffsetMin: null, takenDate: '2026-10-20' });
-    expect(matchesPlaceFilter(dateOnly, POI, f('all', 'day'), now)).toBe(false);
-    expect(matchesPlaceFilter(dateOnly, POI, f('all'), now)).toBe(true);
+    expect(matchesPlaceFilter(shot({ takenAt: lastYear }), sydney, f('season'), now)).toBe(true);
+    expect(matchesPlaceFilter(shot({ takenAt: spring }), sydney, f('season'), now)).toBe(false);
   });
 
   describe('date precision (the stored minute is never read)', () => {
     // Taken on 2026-10-01 at some hidden minute; the public sees only that day.
-    const dateOnly = (takenDate: string, lat = POI.lat) =>
-      shot({ lat, takenAt: null, takenOffsetMin: null, takenDate });
+    const dateOnly = (takenDate: string) =>
+      shot({ takenAt: null, takenOffsetMin: null, takenDate });
     const midnight = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
     it('answers recent30d the same at every minute of a day', () => {
@@ -141,12 +123,8 @@ describe('matchesPlaceFilter', () => {
       expect(matchesPlaceFilter(dateOnly('2025-08-31'), POI, f('season'), now)).toBe(false);
       // Southern hemisphere: the same days swap (now is spring there, April is autumn).
       const sydney = { lat: -33.87, lng: 151.2 };
-      expect(matchesPlaceFilter(dateOnly('2025-11-02', -33.87), sydney, f('season'), now)).toBe(
-        true,
-      );
-      expect(matchesPlaceFilter(dateOnly('2026-04-02', -33.87), sydney, f('season'), now)).toBe(
-        false,
-      );
+      expect(matchesPlaceFilter(dateOnly('2025-11-02'), sydney, f('season'), now)).toBe(true);
+      expect(matchesPlaceFilter(dateOnly('2026-04-02'), sydney, f('season'), now)).toBe(false);
     });
 
     it('passes "all" and fails ranges for a photo without any public time', () => {
@@ -155,16 +133,6 @@ describe('matchesPlaceFilter', () => {
       expect(matchesPlaceFilter(none, POI, f('all'), now)).toBe(true);
       expect(matchesPlaceFilter(none, POI, f('season'), now)).toBe(false);
     });
-  });
-
-  it('combines range and slot', () => {
-    const sunset = Date.parse('2026-10-20T09:40:00Z'); // 17:40 in Hangzhou, sunset 17:20
-    expect(matchesPlaceFilter(shot({ takenAt: sunset }), POI, f('recent30d', 'sunset'), now)).toBe(
-      true,
-    );
-    expect(matchesPlaceFilter(shot({ takenAt: sunset }), POI, f('recent30d', 'dawn'), now)).toBe(
-      false,
-    );
   });
 });
 

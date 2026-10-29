@@ -129,8 +129,8 @@ describe('same-spot filters', () => {
   const undated = photo('d', { takenDate: null });
   const all = [autumnMinute, autumnDay, spring, undated];
 
-  it('opens on the same season with every slot, like the board', () => {
-    expect(DEFAULT_SAME_SPOT_FILTER).toEqual({ season: 'same', slot: 'all' });
+  it('opens on the same season, like the board', () => {
+    expect(DEFAULT_SAME_SPOT_FILTER).toEqual({ season: 'same' });
     expect(sameSpotFilterActive(base, DEFAULT_SAME_SPOT_FILTER)).toBe(true);
     expect(sameSpotFilterActive(base, RESET_SAME_SPOT_FILTER)).toBe(false);
   });
@@ -142,11 +142,7 @@ describe('same-spot filters', () => {
     expect(ids).toEqual(['a', 'b']);
   });
 
-  it('keeps date-only photos out of a slot filter (decision 11) but in 全部时段', () => {
-    const sunset = { season: 'all', slot: 'sunset' } as const;
-    expect(all.filter((p) => matchesSameSpotFilter(base, p, sunset)).map((p) => p.id)).toEqual([
-      'a',
-    ]);
+  it('shows every photo, dated or not, under 全部', () => {
     expect(
       all.filter((p) => matchesSameSpotFilter(base, p, RESET_SAME_SPOT_FILTER)).map((p) => p.id),
     ).toEqual(['a', 'b', 'c', 'd']);

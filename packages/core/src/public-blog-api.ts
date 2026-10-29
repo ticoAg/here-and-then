@@ -2,7 +2,6 @@ import type { HeadingSector } from './heading';
 import type { GeoBox } from './map-view';
 import { PLACE_RANGES, type PlaceRange } from './place-photos';
 import { PUBLIC_PHOTOS_PATH, type PublicPhotoDto, type PublicPhotographer } from './public-api';
-import { TIME_SLOTS, type TimeSlot } from './solar';
 import type { SyncBlogDoc } from './sync-protocol';
 
 // DTOs, paths and request parsers of the M4 public content API (docs/tech-stack.md 7.4):
@@ -282,27 +281,20 @@ export type PublicBlogDto = {
 
 export type PublicPlaceQuery = PageQuery & {
   range: PlaceRange;
-  slot: TimeSlot | null;
   /** A first guess for a place the server has not cached; only used when it has no row. */
   hint?: { lat: number; lng: number; name?: string };
 };
 
 export const PLACE_HINT_NAME_MAX = 200;
 
-/** `?range=recent30d|season|all&slot=dawn|day|sunset|night&lat=&lng=&name=&limit=&cursor=`. */
+/** `?range=recent30d|season|all&lat=&lng=&name=&limit=&cursor=`. */
 export function parsePublicPlaceQuery(params: Params): PublicPlaceQuery | null {
   const page = parsePageQuery(params, PHOTO_PAGE_MAX_LIMIT);
   if (!page) return null;
   const range = params.get('range') ?? 'all';
-  const slot = params.get('slot');
   if (!(PLACE_RANGES as readonly string[]).includes(range)) return null;
-  if (slot !== null && slot !== '' && !(TIME_SLOTS as readonly string[]).includes(slot))
-    return null;
-  const query: PublicPlaceQuery = {
-    ...page,
-    range: range as PlaceRange,
-    slot: slot ? (slot as TimeSlot) : null,
-  };
+  // An old client may still send `slot`; it is ignored (the time-of-day filter was removed).
+  const query: PublicPlaceQuery = { ...page, range: range as PlaceRange };
   const lat = params.get('lat');
   const lng = params.get('lng');
   if (lat !== null || lng !== null) {
@@ -321,7 +313,6 @@ export function parsePublicPlaceQuery(params: Params): PublicPlaceQuery | null {
 
 export function publicPlaceQueryString(q: PublicPlaceQuery): string {
   const parts = [`range=${q.range}`];
-  if (q.slot) parts.push(`slot=${q.slot}`);
   if (q.hint) {
     parts.push(`lat=${q.hint.lat}`, `lng=${q.hint.lng}`);
     if (q.hint.name) parts.push(`name=${encodeURIComponent(q.hint.name)}`);
@@ -355,7 +346,7 @@ export const PLACE_NEARBY_RADIUS_M = 1500;
 export type PublicPlaceDto = {
   place: PublicPlaceRefDto & { subtitle: string | null };
   /** The filter that was applied. */
-  filter: { range: PlaceRange; slot: TimeSlot | null };
+  filter: { range: PlaceRange };
   counts: {
     /** On-site photos passing the filter. */
     photos: number;

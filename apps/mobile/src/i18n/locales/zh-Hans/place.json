@@ -42,18 +42,9 @@
     "season": "同一季节",
     "all": "全部"
   },
-  "slot": {
-    "label": "时段",
-    "all": "全部时段",
-    "dawn": "清晨",
-    "day": "白天",
-    "sunset": "日落",
-    "night": "夜晚"
-  },
   "count": "共 {{formatted}} 张 · 只显示 GPS 和时间都吻合的实地照片",
   "countOne": "共 {{formatted}} 张 · 只显示 GPS 和时间都吻合的实地照片",
   "loadingPhotos": "正在加载照片…",
-  "slotNote": "只公开了日期的照片没有拍摄时刻，选择时段后不会出现。",
   "photo": {
     "onSite": "实地",
     "label": "{{name}} 拍摄的实地照片，{{date}}，{{heading}}",

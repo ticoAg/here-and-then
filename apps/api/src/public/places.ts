@@ -23,7 +23,7 @@ import { nearbyPlaces } from './place-nearby';
 import { afterCursor, loadOnSitePhotos } from './place-photos';
 import { routesThrough } from './place-blogs';
 
-// `GET /public/places/:provider/:providerId?range=&slot=&lat=&lng=&name=&limit=&cursor=`
+// `GET /public/places/:provider/:providerId?range=&lat=&lng=&name=&limit=&cursor=`
 // (docs/tech-stack.md 7.4, decisions 2, 7, 8 and 11). Mounted at `/public/places` by
 // `createPublicRoutes`; the place page of the app (21) and the Web page `/p/...` read it.
 //
@@ -31,8 +31,9 @@ import { routesThrough } from './place-blogs';
 // - The place comes from the `places` cache. A place without a row is rendered from the `lat` /
 //   `lng` / `name` hints of the request (position only for this response, nothing is stored); with
 //   no hint it is a 404. Without a name (no row, no hint name) `name` is the empty string.
-// - Photos: on-site public photos only (`place-photos.ts`), newest first, filtered by range and
-//   time-of-day slot (`matchesPlaceFilter`, decision 11: date-only photos never match a slot).
+// - Photos: on-site public photos only (`place-photos.ts`), newest first, filtered by range
+//   (`matchesPlaceFilter`; date-only photos are compared by their day). There is no time-of-day
+//   filter (decision 11); an old client's `slot` param is ignored.
 //   Nothing but `PublicPhotoDto` leaves the server.
 // - Counts, the heading distribution and the cursor are over the photos that pass the filter.
 // - Everything is public data; `viewer` only says whether the signed-in user favorited the place.
@@ -59,7 +60,7 @@ export async function getPlacePage(
   if (!place) return null;
 
   const all = await loadOnSitePhotos(db, place);
-  const filter = { range: query.range, slot: query.slot };
+  const filter = { range: query.range };
   const passing = all.filter((p) => matchesPlaceFilter(p.filterable, place, filter, nowMs));
 
   const limit = query.limit ?? PHOTO_PAGE_DEFAULT_LIMIT;

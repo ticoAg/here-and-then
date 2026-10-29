@@ -64,11 +64,11 @@ export function usePlacePage(
 
   const provider = ref?.provider;
   const providerId = ref?.providerId;
-  const { range, slot } = filter;
+  const { range } = filter;
   const hintLat = hint?.lat;
   const hintLng = hint?.lng;
   const hintName = hint?.name ?? null;
-  const key = `${provider}/${providerId}|${range}|${slot}|${attempt}`;
+  const key = `${provider}/${providerId}|${range}|${attempt}`;
 
   const request = useCallback(
     (cursor: string | undefined, signal: AbortSignal) => {
@@ -79,7 +79,7 @@ export function usePlacePage(
           : null;
       return fetchPlacePage(
         { provider, providerId },
-        { range, slot },
+        { range },
         {
           hint: placeHint,
           cursor,
@@ -87,7 +87,7 @@ export function usePlacePage(
         },
       );
     },
-    [provider, providerId, range, slot, hintLat, hintLng, hintName],
+    [provider, providerId, range, hintLat, hintLng, hintName],
   );
 
   useEffect(() => {

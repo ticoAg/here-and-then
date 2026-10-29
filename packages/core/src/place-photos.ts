@@ -1,10 +1,10 @@
 import { haversineMeters, type LatLng } from './geo';
 import { headingSector, headingStats, type HeadingSector } from './heading';
-import { seasonOf, timeOfDaySlot, type TimeSlot } from './solar';
+import { seasonOf } from './solar';
 
 // Which public photos belong on a place page, and how the page filters them (docs/tech-stack.md
 // 7.4, decisions 7 and 8). Pure: the Worker applies it to stored rows, the app uses the same
-// types for the filter chips.
+// types for the filter chips. There is no time-of-day filter: most public photos are date-only.
 
 /** A photo counts as taken at a place when it was shot within this distance of the POI (decision 7). */
 export const ON_SITE_RADIUS_M = 150;
@@ -50,24 +50,15 @@ export const RECENT_RANGE_MS = 30 * 86_400_000;
 
 export type PlacePhotoFilter = {
   range: PlaceRange;
-  /** Only photos of this time of day; null = any. */
-  slot: TimeSlot | null;
 };
 
-export const DEFAULT_PLACE_FILTER: PlacePhotoFilter = { range: 'all', slot: null };
+export const DEFAULT_PLACE_FILTER: PlacePhotoFilter = { range: 'all' };
 
 /**
- * The time-of-day slot is derived from the full capture time, which an owner who chose date
- * precision did not publish. To keep that choice, photos with date precision never match a slot
- * filter (they still match "any time"). The filter reads only what the photo shows in public
- * (`FilterablePhoto`), so there is no way to filter by a hidden time of day.
+ * What the filter reads of a photo: its PUBLIC time, never the stored one. An owner who chose
+ * date precision did not publish the minute, so the filter works at day granularity for them.
  */
-export const SLOT_FILTER_NEEDS_MINUTE_TIME = true;
-
-/** What the filter reads of a photo: its PUBLIC time, never the stored one. */
 export type FilterablePhoto = {
-  lat: number;
-  lng: number;
   /** The published capture time (UTC ms, already cut to the minute); null for date precision. */
   takenAt: number | null;
   takenOffsetMin: number | null;
@@ -89,12 +80,10 @@ function dayStartMs(date: string | null): number | null {
 /**
  * Whether a photo passes the place page's filter at `nowMs`. The filter sees what the public
  * sees. With a published minute time: `recent30d` is taken within 30 days before now, `season`
- * is the month of the photo's own local time, and the slot comes from the sun at the photo's
- * position and time (`timeOfDaySlot`). With date precision only the local day counts, at day
- * granularity: `recent30d` is a day from 30 days before the current UTC day up to that day,
- * `season` is the month of that day, and a slot never
- * matches. So the answer changes at midnight, whatever time of day the photo was taken. `all`
- * passes any photo; a photo without a public capture time passes only `all` with no slot.
+ * is the month of the photo's own local time. With date precision only the local day counts, at
+ * day granularity: `recent30d` is a day from 30 days before the current UTC day up to that day,
+ * `season` is the month of that day. So the answer changes at midnight, whatever time of day the
+ * photo was taken. `all` passes any photo; a photo without a public capture time passes only `all`.
  */
 export function matchesPlaceFilter(
   photo: FilterablePhoto,
@@ -104,7 +93,7 @@ export function matchesPlaceFilter(
 ): boolean {
   const dayMs = photo.takenAt == null ? dayStartMs(photo.takenDate) : null;
   if (photo.takenAt == null && dayMs === null) {
-    return filter.range === 'all' && filter.slot === null;
+    return filter.range === 'all';
   }
 
   if (filter.range === 'recent30d') {
@@ -122,12 +111,6 @@ export function matchesPlaceFilter(
         : // Noon of the local day: the month is the photo's local one.
           seasonOf(place.lat, (dayMs ?? 0) + DAY_MS / 2);
     if (season !== seasonOf(place.lat, nowMs)) return false;
-  }
-  if (filter.slot !== null) {
-    if (photo.takenAt == null) return false;
-    if (timeOfDaySlot({ lat: photo.lat, lng: photo.lng }, photo.takenAt) !== filter.slot) {
-      return false;
-    }
   }
   return true;
 }

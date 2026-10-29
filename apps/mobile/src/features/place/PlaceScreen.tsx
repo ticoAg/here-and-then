@@ -7,12 +7,10 @@ import {
   pickPlaceName,
   placePhotoDate,
   resolveLanguage,
-  SLOT_FILTER_NEEDS_MINUTE_TIME,
   webPlacePath,
   type PlaceProvider,
   type PlaceRange,
   type PublicPhotoDto,
-  type TimeSlot,
 } from '@hereandthen/core';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -82,8 +80,7 @@ export function PlaceScreen({
   const [now] = useState(() => Date.now());
 
   const [range, setRange] = useState<PlaceRange>(DEFAULT_PLACE_FILTER.range);
-  const [slot, setSlot] = useState<TimeSlot | null>(DEFAULT_PLACE_FILTER.slot);
-  const filter = useMemo(() => ({ range, slot }), [range, slot]);
+  const filter = useMemo(() => ({ range }), [range]);
   const page = usePlacePage(place, hint, filter);
   const { current, latest } = page;
   // The favorite state does not depend on the filter: reading `latest` keeps it steady while a
@@ -227,7 +224,7 @@ export function PlaceScreen({
         ) : null}
       </Card>
       <View style={styles.filters}>
-        <PlaceFilters range={range} slot={slot} onRange={setRange} onSlot={setSlot} />
+        <PlaceFilters range={range} onRange={setRange} />
         <Text style={text.caption}>
           {current
             ? tCount(t, 'count', current.counts.photos, {
@@ -235,9 +232,6 @@ export function PlaceScreen({
               })
             : t('loadingPhotos')}
         </Text>
-        {slot !== null && SLOT_FILTER_NEEDS_MINUTE_TIME ? (
-          <Text style={text.caption}>{t('slotNote')}</Text>
-        ) : null}
       </View>
       {favorite.failed ? <Notice tone="error">{t('favorite.failed')}</Notice> : null}
     </View>

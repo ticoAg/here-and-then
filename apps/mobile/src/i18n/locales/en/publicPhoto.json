@@ -153,14 +153,11 @@
       "seasonLabel": "Season",
       "seasonSame": "Same season",
       "seasonAll": "All",
-      "slotLabel": "Time of day",
-      "slotAll": "All times",
       "count": "{{n}} same-spot photos · this photo: {{label}} · {{deg}}°",
       "countOne": "{{n}} same-spot photo · this photo: {{label}} · {{deg}}°",
       "countPlain": "{{n}} same-spot photos",
       "countPlainOne": "{{n}} same-spot photo",
-      "seasonOnly": " · same season only",
-      "slotNote": "Photos shared with the date only have no time of day, so they are hidden under a time filter."
+      "seasonOnly": " · same season only"
     },
     "strip": {
       "label": "Same-spot photos",
@@ -173,8 +170,8 @@
       "noneBody": "Public photos within {{radius}} m and {{tolerance}}° will appear here once someone takes one.",
       "noneAction": "Look around on the public map",
       "filteredTitle": "No photos match the filter",
-      "filteredBody": "Try another season or time of day. Other photos from this spot may have been taken at other times.",
-      "filteredAction": "Show all seasons and times"
+      "filteredBody": "Try another season. Other photos from this spot may have been taken at other times.",
+      "filteredAction": "Show all seasons"
     }
   },
   "season": {
