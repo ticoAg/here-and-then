@@ -1,14 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { Placeholder } from '@/features/Placeholder';
+import { SignInScreen } from '@/features/account/SignInScreen';
 import { parseSignInParams } from '@/navigation/routes';
 
 /**
- * 登录 / 注册 (#23), a modal. Placeholder until the account feature replaces it. Open it through
- * `requestSignIn(reason)` (features/account/account-store.ts); the real screen must call
- * `finishSignInRequest` when it succeeds or is dismissed.
+ * 登录 / 注册 (#23), a modal. Open it through `requestSignIn(reason)`
+ * (features/account/account-store.ts); the screen resolves that request.
  */
 export default function SignInRoute() {
   const { reason } = parseSignInParams(useLocalSearchParams());
-  return <Placeholder title={`Sign in (${reason})`} />;
+  return <SignInScreen reason={reason} />;
 }

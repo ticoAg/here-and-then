@@ -1,0 +1,83 @@
+{
+  "signIn": {
+    "titleSignIn": "Sign in",
+    "titleSignUp": "Sign up",
+    "reason": {
+      "cloudStorage": "Keeping photos in Cloud needs an account. Once you sign in, the photos you pick are backed up to your private Cloud, visible only to you.",
+      "autoSync": "Syncing new photos to Cloud automatically needs an account first.",
+      "publish": "Publishing photos needs an account: the public map shows your photographer name.",
+      "privacyZones": "Privacy zones work without an account. After you sign in, they sync to your account and apply on your other devices too.",
+      "account": "Sign in to use Cloud sync and the public map. Local mode never needs an account, and your photos and data always stay on this phone."
+    },
+    "localNote": "The photos and data already on this phone will belong to this account, and nothing is lost. Only photos you set to Cloud are uploaded.",
+    "mode": {
+      "signIn": "Sign in",
+      "signUp": "Sign up with an invite code"
+    },
+    "email": {
+      "label": "Email",
+      "placeholder": "name@example.com",
+      "hint": "We will email a 6-digit code to this address. No password needed."
+    },
+    "invite": {
+      "label": "Invite code",
+      "placeholder": "AB12-CD34",
+      "hint": "Ask the person who invited you. Codes have a limited number of uses and an expiry date."
+    },
+    "name": {
+      "label": "Display name",
+      "placeholder": "Photographer name",
+      "hint": "When you publish photos, the map shows this name. You can change it later."
+    },
+    "send": "Send code",
+    "sending": "Sending…",
+    "code": {
+      "title": "Enter the code",
+      "sent": "We sent a code to {{email}}. It is valid for {{minutes}} minutes. If it does not arrive, check your spam folder.",
+      "label": "6-digit code",
+      "verifySignIn": "Sign in",
+      "verifySignUp": "Create account",
+      "verifying": "Checking…",
+      "resend": "Resend code",
+      "resendIn": "Resend in {{s}} s",
+      "resent": "The code was sent again.",
+      "changeEmail": "Use a different email"
+    },
+    "errors": {
+      "unsupported": "This build has no server configured, so accounts are not available.",
+      "network": "Cannot reach the server. Check your connection and try again.",
+      "invalidEmail": "That email address does not look right. Please check it.",
+      "noAccount": "There is no account for this email yet. If you have an invite code, sign up with it.",
+      "noAccountAction": "Sign up",
+      "accountExists": "This email is already registered. Sign in instead.",
+      "accountExistsAction": "Sign in",
+      "invalidCode": "The code is wrong or has expired. Type it again, or ask for a new one.",
+      "invalidInvite": "The invite code is invalid, used up or expired. Please check with the person who invited you.",
+      "rateLimited": "Too many attempts. Please wait a minute and try again.",
+      "sendFailed": "The email with the code could not be sent. Please try again later.",
+      "unknown": "Something went wrong. Please try again later."
+    }
+  },
+  "account": {
+    "title": "Account",
+    "emailLabel": "Email",
+    "nameLabel": "Photographer name",
+    "nameHint": "This is the name the public map shows next to your photos.",
+    "namePlaceholder": "Photographer name",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "nameInvalid": "The name needs 1 to 40 characters.",
+    "saveNetwork": "Cannot reach the server, so the name was not saved.",
+    "saveFailed": "Could not save. Please try again later.",
+    "signOut": "Sign out",
+    "signOutConfirmTitle": "Sign out?",
+    "signOutConfirmMessage": "The photos and data on this phone stay here and are not deleted. Cloud sync stops until you sign in again.",
+    "signedOut": {
+      "title": "Not signed in",
+      "lead": "Sign in to use Cloud sync and the public map. Local mode never needs an account.",
+      "action": "Sign in or sign up"
+    },
+    "unavailable": "This build has no server configured, so accounts and Cloud are not available."
+  }
+}
