@@ -23,10 +23,11 @@ export const IMAGE_OUTPUT = { format: 'image/webp', thumbQuality: 80, displayQua
 
 /**
  * Public images may be cached by clients and the edge. Withdrawing a photo takes effect once the
- * cached copy expires, so the lifetime is short (ten minutes); the transformation itself is
- * billed per unique image and parameters, not per request.
+ * cached copy expires, so the lifetime is short: ten minutes, and nothing that serves a copy
+ * after that (no `stale-while-revalidate`, which would add its own window on top). The
+ * transformation itself is billed per unique image and parameters, not per request.
  */
-export const IMAGE_CACHE_CONTROL = 'public, max-age=600, stale-while-revalidate=600';
+export const IMAGE_CACHE_CONTROL = 'public, max-age=600';
 
 /** Where the image route gets the Images binding; tests inject a fake through this. */
 export type ImagesProvider = (env: { IMAGES?: ImagesBinding }) => ImagesBinding | undefined;

@@ -119,7 +119,8 @@ describe('GET /public/photos/:id/image', () => {
     expect(res.status).toBe(200);
     expect(await bytes(res)).toEqual(OUTPUT);
     expect(res.headers.get('Content-Type')).toBe('image/webp');
-    expect(res.headers.get('Cache-Control')).toMatch(/^public, max-age=\d+/);
+    // §7.3 promises a withdrawn photo is gone from caches after ten minutes: nothing may extend it.
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=600');
     expect(fake.calls).toHaveLength(1);
     expect(fake.calls[0]?.input).toEqual(RAW);
     // A format without EXIF: no metadata is carried over (see src/public/image.ts).
