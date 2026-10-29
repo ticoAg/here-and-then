@@ -18,6 +18,7 @@ export * from './poi-search';
 export * from './privacy';
 export * from './public-api';
 export * from './public-blog-api';
+export * from './public-blog-view';
 export * from './public-map';
 export * from './public-rules';
 export * from './publish-form';
