@@ -9,6 +9,7 @@ import {
   type PublicPhotosResponse,
   type SyncPhotoRow,
 } from '@hereandthen/core';
+import { recomputePublicColumns } from '../src/cloud/sync';
 import { cloudPhotos, createDb, privacyZones } from '../src/db';
 import { call, photo, publicOptions, pull, push, putReplica, zone } from './cloud-fixtures';
 import { createTestUser } from './helpers';
@@ -611,5 +612,102 @@ describe('clock skew and withdrawals', () => {
     });
     // The public columns follow the enlarged zone.
     expect(await publicIds(userId)).toEqual([]);
+  });
+});
+
+describe('recomputing the public columns against a concurrent push', () => {
+  it('never overwrites a row that a push changed since it was read', async () => {
+    const { token, userId } = await createTestUser(env);
+    const p = photo('p-recompute', {
+      storageState: 'cloudPublic',
+      replicaState: 'uploaded',
+      ...publicOptions,
+      updatedAt: Date.now() - 5000,
+    });
+    await putReplica(userId, p.id);
+    await push(token, { photos: [p] });
+    expect(await storedPhoto(p.id)).toMatchObject({ pubVisible: true, pubLat: 35.68 });
+
+    // The owner adds a zone around the photo; while the recompute is about to write, a push moves
+    // the photo out of it and stores its own columns for the new position.
+    const handle = db();
+    await handle.insert(privacyZones).values({
+      id: 'z-recompute',
+      ownerId: userId,
+      name: '家',
+      kind: 'home',
+      lat: 35.68,
+      lng: 139.76,
+      radiusM: 300,
+      updatedAt: Date.now(),
+      deletedAt: null,
+      serverSeq: 1,
+    });
+    const batch = handle.batch.bind(handle);
+    let once = true;
+    (handle as { batch: unknown }).batch = async (...args: Parameters<typeof batch>) => {
+      if (once) {
+        once = false;
+        await db()
+          .update(cloudPhotos)
+          .set({ lat: 36.5, lng: 140.5, pubLat: 36.5, pubLng: 140.5, serverSeq: 99_999 })
+          .where(eq(cloudPhotos.id, p.id));
+      }
+      return batch(...args);
+    };
+    await recomputePublicColumns(handle, userId);
+
+    // The columns of the older row (hidden by the zone) did not overwrite the push's.
+    expect(await storedPhoto(p.id)).toMatchObject({
+      lat: 36.5,
+      pubVisible: true,
+      pubLat: 36.5,
+      pubLng: 140.5,
+      serverSeq: 99_999,
+    });
+  });
+
+  it('recomputes a row that lost the race from the fresh row', async () => {
+    const { token, userId } = await createTestUser(env);
+    const p = photo('p-recompute-2', {
+      storageState: 'cloudPublic',
+      replicaState: 'uploaded',
+      ...publicOptions,
+      updatedAt: Date.now() - 5000,
+    });
+    await putReplica(userId, p.id);
+    await push(token, { photos: [p] });
+    const handle = db();
+    await handle.insert(privacyZones).values({
+      id: 'z-recompute-2',
+      ownerId: userId,
+      name: '家',
+      kind: 'home',
+      lat: 35.68,
+      lng: 139.76,
+      radiusM: 300,
+      updatedAt: Date.now(),
+      deletedAt: null,
+      serverSeq: 1,
+    });
+    const batch = handle.batch.bind(handle);
+    let once = true;
+    (handle as { batch: unknown }).batch = async (...args: Parameters<typeof batch>) => {
+      if (once) {
+        once = false;
+        // A push that only edits a text: its `pub_*` columns were computed without the new zone.
+        await db()
+          .update(cloudPhotos)
+          .set({ correctedPlaceName: 'edited', serverSeq: 99_998 })
+          .where(eq(cloudPhotos.id, p.id));
+      }
+      return batch(...args);
+    };
+    await recomputePublicColumns(handle, userId);
+    expect(await storedPhoto(p.id)).toMatchObject({
+      correctedPlaceName: 'edited',
+      pubVisible: false,
+      pubLat: null,
+    });
   });
 });

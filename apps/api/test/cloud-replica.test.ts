@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import type { SyncPhotoRow } from '@hereandthen/core';
+import { signBlobToken } from '../src/cloud/blob-token';
 import app from '../src/index';
 import { cloudPhotos, createDb } from '../src/db';
 import { call, photo, publicOptions, pull, push, withoutR2Secrets, zone } from './cloud-fixtures';
@@ -212,12 +213,181 @@ describe('upload, confirm and publish', () => {
         },
       ],
     });
-    await put(body.url, bytes(20)); // the upload that was in flight
-    expect(await env.PHOTOS.head(`${userId}/${p.id}`)).not.toBeNull();
+    // The upload that was in flight through the Worker is refused and leaves nothing behind ...
+    const late = await put(body.url, bytes(20));
+    expect(late.status).toBe(409);
+    expect(await env.PHOTOS.head(`${userId}/${p.id}`)).toBeNull();
+    // ... while a presigned PUT straight to R2 cannot be refused: the confirm cleans it up.
+    await env.PHOTOS.put(`${userId}/${p.id}`, bytes(20));
     const res = await confirm(token, p.id);
     expect(res.status).toBe(409);
     expect(await env.PHOTOS.head(`${userId}/${p.id}`)).toBeNull();
     expect(await stored(p.id)).toMatchObject({ storageState: 'localOnly', replicaState: 'none' });
     expect((await uploadUrl(token, p.id, 20)).res.status).toBe(409);
+  });
+});
+
+/** An environment whose bucket runs hooks after the `head` / `put` calls of the code under test. */
+function racing(hooks: {
+  head?: () => Promise<void>;
+  put?: () => Promise<void>;
+}): ReturnType<typeof withoutR2Secrets> {
+  const base = withoutR2Secrets();
+  const bucket = base.PHOTOS;
+  const wrapped = {
+    head: async (key: string) => {
+      const result = await bucket.head(key);
+      await hooks.head?.();
+      return result;
+    },
+    put: async (...args: Parameters<R2Bucket['put']>) => {
+      const result = await bucket.put(...args);
+      await hooks.put?.();
+      return result;
+    },
+    delete: (keys: string | string[]) => bucket.delete(keys),
+    get: (key: string) => bucket.get(key),
+  } as unknown as R2Bucket;
+  return Object.assign(Object.create(base) as typeof base, { PHOTOS: wrapped });
+}
+
+/** What another device's push does to a stored row: new values and a new `server_seq`. */
+async function pushedMeanwhile(id: string, set: Partial<typeof cloudPhotos.$inferInsert>) {
+  const db = createDb(env.DB);
+  const row = (await db.select().from(cloudPhotos).where(eq(cloudPhotos.id, id)).get())!;
+  await db
+    .update(cloudPhotos)
+    .set({ ...set, serverSeq: row.serverSeq + 1000 })
+    .where(eq(cloudPhotos.id, id));
+}
+
+describe('late uploads', () => {
+  it('refuses the fallback PUT for a photo that is local only, deleted or unknown', async () => {
+    const { token, userId } = await createTestUser(env);
+    await push(token, { photos: [photo('r-lu-local'), photo('r-lu-deleted')] });
+    const urls = [
+      (await uploadUrl(token, 'r-lu-local', 10)).body.url,
+      (await uploadUrl(token, 'r-lu-deleted', 10)).body.url,
+    ];
+    const now = Date.now();
+    await push(token, {
+      photos: [
+        photo('r-lu-local', {
+          storageState: 'localOnly',
+          replicaState: 'pendingDelete',
+          updatedAt: now,
+        }),
+        photo('r-lu-deleted', { deletedAt: now, updatedAt: now }),
+      ],
+    });
+    for (const url of urls) {
+      const res = await put(url, bytes(10));
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'not_cloud' });
+    }
+    expect(await env.PHOTOS.head(`${userId}/r-lu-local`)).toBeNull();
+    expect(await env.PHOTOS.head(`${userId}/r-lu-deleted`)).toBeNull();
+  });
+
+  it('refuses a token for a row that does not exist or belongs to someone else', async () => {
+    const owner = await createTestUser(env);
+    const stranger = await createTestUser(env);
+    await push(owner.token, { photos: [photo('r-lu-theirs')] });
+    const secret = env.BETTER_AUTH_SECRET!;
+    const sign = (u: string, k: string) =>
+      signBlobToken(secret, { u, k, n: 10, t: 'image/jpeg', e: Date.now() + 60_000 });
+    for (const token of [
+      await sign(stranger.userId, `${stranger.userId}/r-lu-nothing`),
+      await sign(stranger.userId, `${stranger.userId}/r-lu-theirs`),
+      await sign(stranger.userId, 'somewhere/else'),
+    ]) {
+      expect((await put(`/cloud/blobs/${token}`, bytes(10))).status).toBe(409);
+    }
+    expect((await env.PHOTOS.list({ prefix: stranger.userId })).objects).toEqual([]);
+    expect(await env.PHOTOS.head(`${owner.userId}/r-lu-theirs`)).toBeNull();
+  });
+
+  it('takes back an object written by a PUT that raced with the replica deletion', async () => {
+    const { token, userId } = await createTestUser(env);
+    const p = photo('r-lu-race', { updatedAt: Date.now() - 5000 });
+    await push(token, { photos: [p] });
+    const { body } = await uploadUrl(token, p.id, 10);
+    const res = await app.request(
+      new URL(body.url).pathname,
+      { method: 'PUT', body: bytes(10), headers: { 'Content-Length': '10' } },
+      racing({
+        put: () => pushedMeanwhile(p.id, { storageState: 'localOnly', replicaState: 'none' }),
+      }),
+    );
+    expect(res.status).toBe(409);
+    expect(await env.PHOTOS.head(`${userId}/${p.id}`)).toBeNull();
+  });
+
+  it('deletes the object when a confirm finds no row', async () => {
+    const { token, userId } = await createTestUser(env);
+    await env.PHOTOS.put(`${userId}/r-lu-unknown`, bytes(10));
+    expect((await confirm(token, 'r-lu-unknown')).status).toBe(404);
+    expect(await env.PHOTOS.head(`${userId}/r-lu-unknown`)).toBeNull();
+  });
+
+  it('deletes the object when the row turns local only while the confirm runs', async () => {
+    const { token, userId } = await createTestUser(env);
+    const p = photo('r-lu-confirm', { updatedAt: Date.now() - 5000 });
+    await push(token, { photos: [p] });
+    await env.PHOTOS.put(`${userId}/${p.id}`, bytes(10));
+    const res = await call(
+      token,
+      `/cloud/photos/${p.id}/replica`,
+      { quality: 'original' },
+      {
+        env: racing({
+          head: () => pushedMeanwhile(p.id, { storageState: 'localOnly', replicaState: 'none' }),
+        }),
+      },
+    );
+    expect(res.status).toBe(409);
+    expect(await env.PHOTOS.head(`${userId}/${p.id}`)).toBeNull();
+    expect(await stored(p.id)).toMatchObject({ storageState: 'localOnly', replicaState: 'none' });
+  });
+});
+
+describe('confirm against a concurrent push', () => {
+  it('derives the public columns from the row the push left, not from the one it read', async () => {
+    const { token, userId } = await createTestUser(env);
+    const p = photo('r-race-pub', {
+      storageState: 'cloudPublic',
+      replicaState: 'pendingUpload',
+      ...publicOptions,
+      updatedAt: Date.now() - 5000,
+    });
+    await push(token, { photos: [p] });
+    await env.PHOTOS.put(`${userId}/${p.id}`, bytes(10));
+    let once = true;
+    const res = await call(
+      token,
+      `/cloud/photos/${p.id}/replica`,
+      { quality: 'original' },
+      {
+        env: racing({
+          head: async () => {
+            if (!once) return;
+            once = false;
+            // The owner switches to the ~500 m location on another device.
+            await pushedMeanwhile(p.id, { publicLocation: 'approx500m' });
+          },
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    const row = await stored(p.id);
+    expect(row).toMatchObject({
+      publicLocation: 'approx500m',
+      replicaState: 'uploaded',
+      pubVisible: true,
+      pubApprox: true,
+    });
+    expect(row?.pubLat).not.toBe(35.68);
+    const body = (await res.json()) as { photo: SyncPhotoRow };
+    expect(body.photo.publicLocation).toBe('approx500m');
   });
 });
