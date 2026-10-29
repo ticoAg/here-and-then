@@ -64,6 +64,8 @@ class ImagePreparer(private val context: Context) : ItemPreparer {
     val mime: String,
     val orientation: Int,
     val exif: ExifInterface?,
+    /** XMP, IPTC / Photoshop segments or PNG text chunks are present; null when the container could not be read. */
+    val hiddenMetadata: Boolean?,
   )
 
   override fun prepare(item: SourceItem, quality: String, tempDir: File): PreparedItem {
@@ -73,13 +75,14 @@ class ImagePreparer(private val context: Context) : ItemPreparer {
     tempDir.mkdirs()
     val source = readSource(resolver, uri, item)
     val resize = ImageRules.needsResize(quality, source.width, source.height)
-    // ExifInterface neither reads nor writes the XMP of a WebP, so a WebP cannot be shown to be free of a position: it is re-encoded.
-    val exifChange = source.mime == "image/webp" ||
-      (source.exif?.let { exifNeedsChange(it, item) } ?: (item.metadata == "strip" || item.lat != null || item.heading != null))
+    // ExifInterface neither reads nor writes the XMP of a WebP, so a WebP cannot be shown to be free of a position: it is
+    // re-encoded. So is a JPEG or PNG whose blocks cannot be walked (`hiddenMetadata` null).
+    val exifChange = source.mime == "image/webp" || source.hiddenMetadata == null ||
+      (source.exif?.let { exifNeedsChange(it, item, source.hiddenMetadata) } ?: (item.metadata == "strip" || item.lat != null || item.heading != null))
 
     val result: Prepared = when {
       resize -> reencode(resolver, uri, item, source, tempDir, resize = true)
-      exifChange && source.mime in ImageRules.EXIF_WRITABLE_MIMES -> rewriteExif(resolver, uri, item, source, tempDir)
+      exifChange && source.hiddenMetadata != null && source.mime in ImageRules.EXIF_WRITABLE_MIMES -> rewriteExif(resolver, uri, item, source, tempDir)
       exifChange -> reencode(resolver, uri, item, source, tempDir, resize = false)
       else -> passthrough(resolver, uri, source)
     }
@@ -150,24 +153,43 @@ class ImagePreparer(private val context: Context) : ItemPreparer {
     val mime = (options.outMimeType ?: item.mime).lowercase()
     if (!P2p.MIME.matches(mime)) throw P2pError("source_unavailable", "Unsupported image type $mime")
     val orientation = exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) ?: ExifInterface.ORIENTATION_NORMAL
-    return Source(width, height, mime, orientation, exif)
+    return Source(width, height, mime, orientation, exif, hiddenMetadataOf(resolver, uri, mime, exif))
   }
 
-  private fun exifNeedsChange(exif: ExifInterface, item: SourceItem): Boolean {
-    val hasGps = ImageRules.GPS_TAGS.any { exif.getAttribute(it) != null }
-    val xmp = try {
-      exif.getAttributeBytes(ExifInterface.TAG_XMP)
-    } catch (_: RuntimeException) {
+  /**
+   * Whether the file carries XMP, IPTC or PNG text, none of which ExifInterface lists. JPEG and PNG
+   * are walked by [MetadataStripper]; for the other formats ExifInterface's XMP is the best there is.
+   */
+  private fun hiddenMetadataOf(resolver: ContentResolver, uri: Uri, mime: String, exif: ExifInterface?): Boolean? {
+    val scan: ((InputStream) -> Boolean)? = when (mime) {
+      "image/jpeg" -> MetadataStripper::jpegHasHiddenMetadata
+      "image/png" -> MetadataStripper::pngHasHiddenMetadata
+      else -> null
+    }
+    if (scan == null) {
+      return try {
+        exif?.getAttributeBytes(ExifInterface.TAG_XMP) != null
+      } catch (_: RuntimeException) {
+        null
+      }
+    }
+    return try {
+      resolver.openInputStream(uri)?.use(scan)
+    } catch (_: P2pError) {
+      null
+    } catch (_: IOException) {
       null
     }
-    // XMP can repeat the position (exif:GPS...); any XMP that mentions it is stripped, the rest is kept.
-    val xmpHasPosition = xmp != null && String(xmp, Charsets.ISO_8859_1).contains("GPS")
+  }
+
+  private fun exifNeedsChange(exif: ExifInterface, item: SourceItem, hiddenMetadata: Boolean?): Boolean {
+    val hasGps = ImageRules.GPS_TAGS.any { exif.getAttribute(it) != null }
     val latLong = exif.latLong
     val heading = exif.getAttributeDouble(ExifInterface.TAG_GPS_IMG_DIRECTION, Double.NaN).takeIf { !it.isNaN() }
     return ImageRules.exifNeedsChange(
       item.metadata,
       hasGps,
-      xmpHasPosition,
+      hiddenMetadata == true,
       latLong?.get(0),
       latLong?.get(1),
       heading,
@@ -199,24 +221,32 @@ class ImagePreparer(private val context: Context) : ItemPreparer {
     return Prepared(total, P2p.hex(md.digest()), source.mime, w, h, null)
   }
 
-  /** Copies the original to a temp file and rewrites its GPS and heading tags there (JPEG, PNG, WebP). */
+  /**
+   * Copies the original to a temp file without its XMP / IPTC / PNG text ([MetadataStripper], the
+   * pixels untouched), then rewrites its GPS and heading tags there (JPEG, PNG).
+   */
   private fun rewriteExif(resolver: ContentResolver, uri: Uri, item: SourceItem, source: Source, tempDir: File): Prepared {
     val temp = File(tempDir, "${item.id}.part")
+    var done = false
     try {
-      resolver.openInputStream(uri)?.use { input -> FileOutputStream(temp).use { input.copyTo(it) } }
-        ?: throw P2pError("source_unavailable", "Cannot open the original")
+      val input = resolver.openInputStream(uri) ?: throw P2pError("source_unavailable", "Cannot open the original")
+      input.use { stream ->
+        FileOutputStream(temp).use { out ->
+          if (source.mime == "image/png") MetadataStripper.stripPng(stream, out) else MetadataStripper.stripJpeg(stream, out)
+        }
+      }
       val exif = ExifInterface(temp.absolutePath)
       applyPosition(exif, item)
       exif.saveAttributes()
+      val (w, h) = ImageRules.displayedSize(source.width, source.height, source.orientation)
+      val prepared = describe(temp, source.mime, w, h)
+      done = true
+      return prepared
     } catch (e: IOException) {
-      temp.delete()
       throw P2pError("source_unavailable", "Cannot rewrite the EXIF of the original", e)
-    } catch (e: P2pError) {
-      temp.delete()
-      throw e
+    } finally {
+      if (!done) temp.delete()
     }
-    val (w, h) = ImageRules.displayedSize(source.width, source.height, source.orientation)
-    return describe(temp, source.mime, w, h)
   }
 
   /** Decodes (sampled), applies the EXIF orientation, optionally scales to the long edge and writes a JPEG. */
@@ -224,6 +254,7 @@ class ImagePreparer(private val context: Context) : ItemPreparer {
     val temp = File(tempDir, "${item.id}.part")
     var decoded: Bitmap? = null
     var oriented: Bitmap? = null
+    var done = false
     try {
       val options = BitmapFactory.Options().apply {
         inSampleSize = if (resize) ImageRules.sampleSize(source.width, source.height) else 1
@@ -258,17 +289,15 @@ class ImagePreparer(private val context: Context) : ItemPreparer {
       copyTag(exif, out, ExifInterface.TAG_MODEL)
       applyPosition(out, item)
       out.saveAttributes()
-      return describe(temp, "image/jpeg", width, height)
+      val prepared = describe(temp, "image/jpeg", width, height)
+      done = true
+      return prepared
     } catch (e: IOException) {
-      temp.delete()
       throw P2pError("source_unavailable", "Cannot re-encode the original", e)
     } catch (e: OutOfMemoryError) {
-      temp.delete()
       throw P2pError("internal", "Not enough memory to resize the photo", e)
-    } catch (e: P2pError) {
-      temp.delete()
-      throw e
     } finally {
+      if (!done) temp.delete()
       if (oriented != null && oriented !== decoded) oriented.recycle()
       decoded?.recycle()
     }
@@ -287,12 +316,9 @@ class ImagePreparer(private val context: Context) : ItemPreparer {
     from?.getAttribute(tag)?.let { to.setAttribute(tag, it) }
   }
 
-  /** Removes every position tag (and the XMP block), then writes the position `item` asks for. */
+  /** Removes every GPS tag (XMP and IPTC are gone already, see [MetadataStripper]), then writes the position `item` asks for. */
   private fun applyPosition(exif: ExifInterface, item: SourceItem) {
     for (tag in ImageRules.GPS_TAGS) exif.setAttribute(tag, null)
-    // A JPEG may carry XMP twice (TIFF tag 700 and a separate APP1 segment); one call removes one of them.
-    exif.setAttribute(ExifInterface.TAG_XMP, null)
-    exif.setAttribute(ExifInterface.TAG_XMP, null)
     if (item.metadata != "write") return
     if (item.lat != null && item.lng != null) exif.setLatLong(item.lat, item.lng)
     if (item.heading != null) {

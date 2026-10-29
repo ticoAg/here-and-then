@@ -50,11 +50,15 @@ object ImageRules {
   /** Degrees of a heading as the EXIF rational `GPSImgDirection` holds it: hundredths of a degree. */
   fun headingRational(heading: Double): String = "${(heading * 100).roundToLong()}/100"
 
-  /** Whether a file's tags already say what `strip` / `write` asks for, so the original can be sent as it is. */
+  /**
+   * Whether a file's tags already say what `strip` / `write` asks for, so the original can be sent
+   * as it is. `hasHiddenMetadata` is any XMP, IPTC / Photoshop segment or PNG text chunk: they can
+   * repeat or contradict the position (and name the place), so they never travel.
+   */
   fun exifNeedsChange(
     mode: String,
     hasGpsTags: Boolean,
-    hasXmpWithPosition: Boolean,
+    hasHiddenMetadata: Boolean,
     currentLat: Double?,
     currentLng: Double?,
     currentHeading: Double?,
@@ -62,8 +66,8 @@ object ImageRules {
     wantLng: Double?,
     wantHeading: Double?,
   ): Boolean {
-    if (mode == "strip") return hasGpsTags || hasXmpWithPosition
-    if (hasXmpWithPosition) return true
+    if (mode == "strip") return hasGpsTags || hasHiddenMetadata
+    if (hasHiddenMetadata) return true
     val wantsPosition = wantLat != null && wantLng != null
     if (!wantsPosition && wantHeading == null) return hasGpsTags
     if (wantsPosition) {
