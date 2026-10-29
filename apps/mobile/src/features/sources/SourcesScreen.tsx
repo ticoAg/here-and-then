@@ -18,6 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '@/db';
 import { tCount } from '@/i18n/count';
+import { requestSignIn, useAccount } from '@/features/account/account-store';
+import { appConfig } from '@/platform/app-config';
 import { mediaIndex, type PermissionStatus } from '@/platform/media-index';
 import { routes } from '@/navigation/routes';
 import { Card } from '@/ui/Card';
@@ -41,7 +43,7 @@ const ZERO: SourceCounts = { total: 0, available: 0, cloudOnly: 0, missing: 0, n
 
 /**
  * 09 我的 · 数据源: the index overview, one card per source with its state, and the entries to
- * add a source and (later) manage photo permissions.
+ * add a source, to the account (账号) and to the photo permissions (照片权限).
  */
 export function SourcesScreen() {
   const { t } = useTranslation('sources');
@@ -162,18 +164,20 @@ export function SourcesScreen() {
           </Text>
         </Pressable>
 
-        {/* Photo permissions arrive with the cloud in M3: the entry is shown but not active. */}
-        <View
-          accessibilityState={{ disabled: true }}
-          style={[styles.permissionsRow, { opacity: 0.6 }]}
+        <AccountRow />
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push(routes.permissions)}
+          style={styles.entryRow}
         >
           <IconTile name="cloud-outline" />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={text.cardTitle}>{t('me.permissions.title')}</Text>
             <Text style={text.caption}>{t('me.permissions.subtitle')}</Text>
           </View>
-          <MonoText style={styles.badge}>{t('me.permissions.badge')}</MonoText>
-        </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.faint} />
+        </Pressable>
 
         <Card inset style={styles.handling}>
           <Text style={{ fontSize: 15, fontWeight: '700', color: colors.ink }}>
@@ -200,6 +204,37 @@ export function SourcesScreen() {
         </Link>
       </ScrollView>
     </View>
+  );
+}
+
+/** 账号: signed in goes to the account page, signed out asks to sign in (local mode needs none). */
+function AccountRow() {
+  const { t } = useTranslation('sources');
+  const { status, user } = useAccount();
+  const cloud = appConfig.features.cloud;
+  const signedIn = status === 'signedIn' && user !== null;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !cloud }}
+      disabled={!cloud}
+      onPress={() => (signedIn ? router.push(routes.account) : void requestSignIn('account'))}
+      style={[styles.entryRow, !cloud && { opacity: 0.6 }]}
+    >
+      <IconTile name="person-circle-outline" />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={text.cardTitle}>{t('me.account.title')}</Text>
+        <Text style={text.caption} numberOfLines={2}>
+          {!cloud
+            ? t('me.account.subtitleUnavailable')
+            : signedIn
+              ? t('me.account.subtitleSignedIn', { name: user.name, email: user.email })
+              : t('me.account.subtitleSignedOut')}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.faint} />
+    </Pressable>
   );
 }
 
@@ -420,23 +455,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
-  permissionsRow: {
+  entryRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 14,
     borderRadius: radii.card,
     backgroundColor: colors.card,
-  },
-  badge: {
-    fontSize: 11,
-    color: colors.inkSoft,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-    overflow: 'hidden',
   },
   handling: { gap: 12, padding: 16, marginTop: 4 },
   handlingGrid: { flexDirection: 'row', gap: 8 },

@@ -24,6 +24,12 @@ import type { Href } from 'expo-router';
  * | `/poi/pick` (modal)      | app/poi/pick.tsx          | poi (#22)            | `lat?`, `lng?`, `purpose`, `requestId`, `poiId?` |
  * | `/me/s4`, `/me/s5`, `/me/s7` | app/(tabs)/me/s*.tsx  | notes, track, poi    | none (benchmark screens, linked from 我的) |
  * | `/track/battery-guide`   | app/track/battery-guide.tsx | track (#19)        | none (battery optimization guide)   |
+ * | `/account/sign-in` (modal) | app/account/sign-in.tsx | account (#23)        | `reason?`: `SignInReason`           |
+ * | `/account`               | app/account/index.tsx     | account (#23)        | none (details, sign out)            |
+ * | `/permissions`           | app/permissions/index.tsx | permissions (#25)    | none (12 照片权限)                  |
+ * | `/permissions/batch`     | app/permissions/batch.tsx | permissions (#25)    | `requestId?`: preselected photos (selection-handoff) |
+ * | `/publish` (modal)       | app/publish.tsx           | publish (#26)        | `requestId`: the photos (selection-handoff) |
+ * | `/privacy-zones/[id]`    | app/privacy-zones/[id].tsx | publish (#26)       | `id`: privacy_zones.id, or `new`    |
  *
  * The gallery's filter params come from the "view deleted" link on a source card in 我的:
  * - `sourceId`: `sources.id`. Only photos of this source.
@@ -42,6 +48,17 @@ import type { Href } from 'expo-router';
  * - `/poi/pick`: `lat` and `lng` are the point to list places around (default: the device
  *   position), `purpose` is `PoiPurpose`, `poiId` the place currently set. The picker returns its
  *   choice through `src/navigation/picker-result.ts` under `requestId`.
+ *
+ * M3 params (Cloud, docs/tech-stack.md 7.3). The public map (11) is a layer on the map tab and has
+ * no route of its own.
+ * - `/account/sign-in`: `reason` says what the user was about to do (`SignInReason`), so the
+ *   screen can explain why an account is needed. Open it through `requestSignIn(reason)` of
+ *   `features/account/account-store`, not directly.
+ * - `/permissions/batch`, `/publish`: a list of photo ids is never put in the URL (it can be
+ *   thousands). `putSelection(ids)` of `selection-handoff.ts` returns a `requestId`; the receiver
+ *   reads it with `takeSelection(requestId)`. `/permissions/batch` without `requestId` starts
+ *   with nothing selected.
+ * - `/privacy-zones/[id]`: `id` is a zone id, or the word `new` to add one.
  */
 
 const STATUSES = ['available', 'cloudOnly', 'missing', 'noAccess'] as const;
@@ -169,6 +186,43 @@ export function parsePoiPickParams(raw: RawParams): {
   };
 }
 
+/** What the user was doing when an account was asked for; the sign-in screen words its lead by it. */
+export const SIGN_IN_REASONS = [
+  'cloudStorage',
+  'autoSync',
+  'publish',
+  'privacyZones',
+  'account',
+] as const;
+export type SignInReason = (typeof SIGN_IN_REASONS)[number];
+
+export type SignInParams = { reason?: SignInReason };
+
+export function parseSignInParams(raw: RawParams): { reason: SignInReason } {
+  return { reason: SIGN_IN_REASONS.find((r) => r === first(raw.reason)) ?? 'account' };
+}
+
+export type SelectionParams = { requestId?: string };
+
+/** The params of `/permissions/batch`: `requestId` is empty when nothing was preselected. */
+export function parseBatchParams(raw: RawParams): { requestId: string } {
+  return { requestId: first(raw.requestId) ?? '' };
+}
+
+/** The params of `/publish`. */
+export function parsePublishParams(raw: RawParams): { requestId: string } {
+  return { requestId: first(raw.requestId) ?? '' };
+}
+
+/** `new` in place of an id means "add a zone". */
+export const NEW_PRIVACY_ZONE = 'new';
+
+/** The params of `/privacy-zones/[id]`: `zoneId` is null for a new zone. */
+export function parsePrivacyZoneParams(raw: RawParams): { zoneId: string | null } {
+  const id = first(raw.id);
+  return { zoneId: !id || id === NEW_PRIVACY_ZONE ? null : id };
+}
+
 const optional = (params: Record<string, string | number | undefined>) =>
   Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
 
@@ -222,6 +276,25 @@ export const routes = {
   }),
   /** How to keep the app alive in the background, per phone brand. Link it from the "record the route" flow. */
   batteryGuide: '/track/battery-guide' as Href,
+  signIn: (params: SignInParams = {}): Href => ({
+    pathname: '/account/sign-in',
+    params: optional({ reason: params.reason }),
+  }),
+  account: '/account' as Href,
+  permissions: '/permissions' as Href,
+  permissionsBatch: (params: SelectionParams = {}): Href => ({
+    pathname: '/permissions/batch',
+    params: optional({ requestId: params.requestId }),
+  }),
+  publish: (params: Required<SelectionParams>): Href => ({
+    pathname: '/publish',
+    params: { requestId: params.requestId },
+  }),
+  /** A zone to edit, or `undefined` to add one. */
+  privacyZone: (id?: string): Href => ({
+    pathname: '/privacy-zones/[id]',
+    params: { id: id ?? NEW_PRIVACY_ZONE },
+  }),
   benchmarkS4: '/me/s4' as Href,
   benchmarkS5: '/me/s5' as Href,
   benchmarkS7: '/me/s7' as Href,

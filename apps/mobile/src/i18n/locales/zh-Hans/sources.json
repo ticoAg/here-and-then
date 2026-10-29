@@ -93,10 +93,15 @@
     "limitedHint": "只有已选的照片会进入索引",
     "noLocation": "没有「照片位置」权限，读不到 GPS",
     "addSource": "添加来源",
+    "account": {
+      "title": "账号",
+      "subtitleSignedOut": "登录后可使用 Cloud；本地模式不需要账号",
+      "subtitleSignedIn": "{{name}} · {{email}}",
+      "subtitleUnavailable": "此版本未启用 Cloud"
+    },
     "permissions": {
       "title": "照片权限",
-      "subtitle": "云端与公开设置，后续版本开放",
-      "badge": "M3"
+      "subtitle": "Cloud 存储、公开照片与隐私区域"
     },
     "handling": {
       "title": "照片如何被处理",
