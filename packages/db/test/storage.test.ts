@@ -417,7 +417,7 @@ describe('narrowOwnPublicPhotos (re-publishing a blog)', () => {
   function seedPublic(
     db: DatabaseSync,
     id: string,
-    choices: Record<string, string | number | null>,
+    choices: Partial<Record<string, string | number | boolean | null>>,
     state = 'cloudPublic',
   ) {
     seed(db, id, state, 'uploaded');
@@ -425,11 +425,11 @@ describe('narrowOwnPublicPhotos (re-publishing a blog)', () => {
       `UPDATE photo_records SET public_location = ?, public_heading = ?, public_time = ?,
         public_device = ?, public_size = ?, published_at = 7 WHERE id = ?`,
     ).run(
-      choices.location ?? null,
+      (choices.location as string | null | undefined) ?? null,
       choices.heading === undefined ? null : Number(choices.heading),
-      choices.time ?? null,
+      (choices.time as string | null | undefined) ?? null,
       choices.device === undefined ? null : Number(choices.device),
-      choices.size ?? null,
+      (choices.size as string | null | undefined) ?? null,
       id,
     );
   }
