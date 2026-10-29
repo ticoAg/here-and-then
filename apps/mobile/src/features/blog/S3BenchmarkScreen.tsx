@@ -29,6 +29,7 @@ import { colors, radii, spacing, text } from '@/ui/theme';
 import S3EditorDom, { type S3Block, type S3Handle, type S3Stats } from './editor/S3EditorDom';
 import type { CaretState } from './editor/use-blog-editor';
 import { editorStrings } from './editor-strings';
+import { useKeyboardPadding } from './use-keyboard-padding';
 
 const RUNS = 20;
 const DOM_OPTIONS = {
@@ -73,6 +74,7 @@ export function S3BenchmarkScreen() {
   const { t } = useTranslation('blog');
   const insets = useSafeAreaInsets();
   const handle = useRef<S3Handle>(null);
+  const keyboardPadding = useKeyboardPadding();
 
   const [stats, setStats] = useState<S3Stats | null>(null);
   const [caret, setCaret] = useState<CaretState | null>(null);
@@ -173,6 +175,7 @@ export function S3BenchmarkScreen() {
     <KeyboardAvoidingView
       style={styles.root}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      onLayout={keyboardPadding.onLayout}
     >
       <ScrollView
         style={styles.panel}
@@ -263,7 +266,12 @@ export function S3BenchmarkScreen() {
         ) : null}
       </ScrollView>
 
-      <View style={[styles.editor, { paddingBottom: keyboard > 0 ? 0 : insets.bottom }]}>
+      <View
+        style={[
+          styles.editor,
+          { paddingBottom: keyboard > 0 ? keyboardPadding.padding : insets.bottom },
+        ]}
+      >
         {editor}
       </View>
     </KeyboardAvoidingView>

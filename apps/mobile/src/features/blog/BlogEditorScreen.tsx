@@ -52,6 +52,7 @@ import { loadImageData } from './image-data';
 import { NotePickerModal } from './NotePickerModal';
 import { PhotoPickerModal } from './PhotoPickerModal';
 import { unpublishBlog } from './publish-actions';
+import { useKeyboardPadding } from './use-keyboard-padding';
 
 /** Options of the WebView that hosts the editor. */
 const DOM_OPTIONS = {
@@ -195,6 +196,7 @@ function Editor({ blog }: { blog: OpenBlog }) {
   );
   const isPublic = stateRows[0]?.storageState === 'cloudPublic';
 
+  const keyboard = useKeyboardPadding();
   const domRef = useRef<BlogEditorHandle>(null);
   const flushWaiters = useRef<(() => void)[]>([]);
   const [picker, setPicker] = useState<Picker | null>(null);
@@ -372,11 +374,14 @@ function Editor({ blog }: { blog: OpenBlog }) {
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        onLayout={keyboard.onLayout}
       >
-        <View style={styles.loading} pointerEvents="none">
-          <ActivityIndicator color={colors.muted} />
+        <View style={[styles.flex, { paddingBottom: keyboard.padding }]}>
+          <View style={styles.loading} pointerEvents="none">
+            <ActivityIndicator color={colors.muted} />
+          </View>
+          {editor}
         </View>
-        {editor}
       </KeyboardAvoidingView>
 
       {picker?.kind === 'photos' || picker?.kind === 'cover' ? (
