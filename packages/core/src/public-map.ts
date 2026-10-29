@@ -153,6 +153,56 @@ export function viewportMoved(searched: GeoBox, view: GeoBox, truncated = false)
   return before > 0 && boxArea(view) < before * PUBLIC_ZOOMED_IN_RATIO;
 }
 
+// --- response ---------------------------------------------------------------------------------
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const numOrNull = (v: unknown) => (isNum(v) ? v : null);
+
+/** Keeps a photo the app can draw; null for anything without an id, a position or a photographer. */
+function toPhoto(v: unknown): PublicPhotoDto | null {
+  if (!isRecord(v) || typeof v.id !== 'string' || !isNum(v.lat) || !isNum(v.lng)) return null;
+  const who = v.photographer;
+  if (!isRecord(who) || typeof who.id !== 'string' || typeof who.name !== 'string') return null;
+  const device = isRecord(v.device)
+    ? {
+        make: typeof v.device.make === 'string' ? v.device.make : null,
+        model: typeof v.device.model === 'string' ? v.device.model : null,
+        focalLengthMm: numOrNull(v.device.focalLengthMm),
+      }
+    : undefined;
+  return {
+    id: v.id,
+    lat: v.lat,
+    lng: v.lng,
+    approx: v.approx === true,
+    headingDeg: numOrNull(v.headingDeg),
+    takenAt: numOrNull(v.takenAt),
+    takenOffsetMin: numOrNull(v.takenOffsetMin),
+    takenDate: typeof v.takenDate === 'string' ? v.takenDate : null,
+    photographer: { id: who.id, name: who.name },
+    ...(device ? { device } : {}),
+    width: numOrNull(v.width) ?? 0,
+    height: numOrNull(v.height) ?? 0,
+  };
+}
+
+/** The body of `GET /public/photos`, or null when it does not have the shape of the contract. */
+export function parsePublicPhotosResponse(body: unknown): PublicPhotosResponse | null {
+  if (!isRecord(body) || !Array.isArray(body.photos)) return null;
+  if (!isNum(body.total) || !isNum(body.photographers)) return null;
+  const photos = body.photos.flatMap((p) => {
+    const photo = toPhoto(p);
+    return photo ? [photo] : [];
+  });
+  return {
+    photos,
+    total: body.total,
+    photographers: body.photographers,
+    truncated: body.truncated === true,
+  };
+}
+
 // --- cards ------------------------------------------------------------------------------------
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -316,6 +366,8 @@ export function exploreReducer(state: ExploreState, action: ExploreAction): Expl
     case 'select':
       return state.selectedId === action.id ? state : { ...state, selectedId: action.id };
     case 'reset':
-      return { ...INITIAL_EXPLORE_STATE, tab: state.tab };
+      return state.status === 'idle' && state.request === null && state.selectedId === null
+        ? state
+        : { ...INITIAL_EXPLORE_STATE, tab: state.tab };
   }
 }

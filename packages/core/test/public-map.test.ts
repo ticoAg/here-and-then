@@ -6,6 +6,7 @@ import {
   exploreReducer,
   formatPublicTaken,
   normalizeBbox,
+  parsePublicPhotosResponse,
   publicFiltersActive,
   publicHeadingSector,
   publicQueryFor,
@@ -156,6 +157,57 @@ describe('viewportCoverage and viewportMoved', () => {
   });
 });
 
+describe('parsePublicPhotosResponse', () => {
+  const wire = {
+    id: 'p1',
+    lat: 30.2,
+    lng: 120.1,
+    approx: true,
+    headingDeg: 252,
+    takenAt: null,
+    takenOffsetMin: null,
+    takenDate: '2026-10-05',
+    photographer: { id: 'u1', name: 'Lin' },
+    width: 2048,
+    height: 1365,
+  };
+
+  it('accepts the contract shape', () => {
+    const body = { photos: [wire], total: 1284, photographers: 316, truncated: true };
+    expect(parsePublicPhotosResponse(body)).toEqual(body);
+  });
+
+  it('fills missing nullable fields and keeps the optional device', () => {
+    const rest: Record<string, unknown> = { ...wire };
+    delete rest.headingDeg;
+    delete rest.takenDate;
+    const parsed = parsePublicPhotosResponse({
+      photos: [{ ...rest, device: { make: 'Apple', focalLengthMm: 26 } }],
+      total: 1,
+      photographers: 1,
+    });
+    expect(parsed?.truncated).toBe(false);
+    expect(parsed?.photos[0]).toMatchObject({
+      headingDeg: null,
+      takenDate: null,
+      device: { make: 'Apple', model: null, focalLengthMm: 26 },
+    });
+  });
+
+  it('drops photos without a position or photographer, and rejects other bodies', () => {
+    const parsed = parsePublicPhotosResponse({
+      photos: [wire, { ...wire, id: 'p2', lat: 'x' }, { ...wire, id: 'p3', photographer: null }],
+      total: 3,
+      photographers: 1,
+      truncated: false,
+    });
+    expect(parsed?.photos.map((p) => p.id)).toEqual(['p1']);
+    expect(parsePublicPhotosResponse(null)).toBeNull();
+    expect(parsePublicPhotosResponse({ photos: [], total: 'many', photographers: 0 })).toBeNull();
+    expect(parsePublicPhotosResponse({ total: 0, photographers: 0 })).toBeNull();
+  });
+});
+
 describe('card text', () => {
   it('shows the photo-local time when the minute is shared', () => {
     // 2026-10-05 06:32 UTC at UTC+8.
@@ -284,6 +336,10 @@ describe('exploreReducer', () => {
     expect(exploreReducer(INITIAL_EXPLORE_STATE, { type: 'viewport', bounds: box })).toBe(
       INITIAL_EXPLORE_STATE,
     );
+  });
+
+  it('does not change the state when there is nothing to reset', () => {
+    expect(exploreReducer(INITIAL_EXPLORE_STATE, { type: 'reset' })).toBe(INITIAL_EXPLORE_STATE);
   });
 
   it('keeps the tab across a reset', () => {
