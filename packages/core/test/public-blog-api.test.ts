@@ -20,6 +20,8 @@ import {
   publicPlaceQueryString,
   publicSameSpotPath,
   publicUserPath,
+  webBlogPath,
+  webPlacePath,
 } from '../src';
 
 /** A minimal stand-in for URLSearchParams (the core package has no DOM types). */
@@ -41,6 +43,11 @@ describe('paths', () => {
     expect(publicPhotoPath('p1')).toBe('/public/photos/p1');
     expect(publicSameSpotPath('p1')).toBe('/public/photos/p1/same-spot');
     expect(publicPlacePath('osm', 'node/123')).toBe('/public/places/osm/node%2F123');
+  });
+
+  it('builds the Web share paths the web Worker serves', () => {
+    expect(webBlogPath('b1')).toBe('/b/b1');
+    expect(webPlacePath('osm', 'node/123')).toBe('/p/osm/node%2F123');
   });
 });
 

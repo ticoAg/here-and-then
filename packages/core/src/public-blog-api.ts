@@ -44,6 +44,15 @@ export const socialCommentPath = (id: string) =>
 export const publicPlacePath = (provider: PlaceProvider, providerId: string) =>
   `${PUBLIC_PLACES_PATH}/${provider}/${encodeURIComponent(providerId)}`;
 
+// ---- Web share links -----------------------------------------------------------------------------
+
+/** Path of a blog's public Web page (`apps/web`), relative to the Web origin. */
+export const webBlogPath = (id: string) => `/b/${encodeURIComponent(id)}`;
+
+/** Path of a place's public Web page (`apps/web`); the provider id is one encoded segment. */
+export const webPlacePath = (provider: PlaceProvider, providerId: string) =>
+  `/p/${provider}/${encodeURIComponent(providerId)}`;
+
 // ---- places and stops ----------------------------------------------------------------------------
 
 /** `osm` places have a place page; `custom` ones (the author's own) do not. */

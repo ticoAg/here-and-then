@@ -16,6 +16,11 @@ export interface AppConfig {
    * Transcription then reports "not configured" instead of failing.
    */
   modelBaseUrl: string;
+  /**
+   * Origin of the public Web pages (`apps/web`) without a trailing slash, or the empty string when
+   * none is configured. Share actions only offer a link when it is set.
+   */
+  webBaseUrl: string;
   features: {
     /** POI nearby/search through the Worker. Off without an API URL: only the local cache works. */
     remotePoi: boolean;
@@ -54,6 +59,8 @@ const apiBaseUrl = (
 
 const modelBaseUrl = (process.env.EXPO_PUBLIC_MODEL_BASE_URL ?? '').replace(/\/+$/, '');
 
+const webBaseUrl = (process.env.EXPO_PUBLIC_WEB_BASE_URL ?? '').replace(/\/+$/, '');
+
 /**
  * Values come from the build: `EXPO_PUBLIC_APP_ENV` (`dev` | `prod`, default by `__DEV__`) and
  * `EXPO_PUBLIC_API_BASE_URL` (the deployed Worker; set it in the EAS build profile, because the
@@ -64,6 +71,7 @@ export const appConfig: AppConfig = {
   environment,
   apiBaseUrl,
   modelBaseUrl,
+  webBaseUrl,
   features: {
     remotePoi: apiBaseUrl !== '',
     cloud: apiBaseUrl !== '',
@@ -77,4 +85,9 @@ export const appConfig: AppConfig = {
 export function apiUrl(path: string): string {
   if (appConfig.apiBaseUrl === '') throw new Error('No API base URL is configured.');
   return `${appConfig.apiBaseUrl}${path}`;
+}
+
+/** `webBaseUrl` + `path` (which starts with `/`), or null when no Web origin is configured. */
+export function webUrl(path: string): string | null {
+  return appConfig.webBaseUrl === '' ? null : `${appConfig.webBaseUrl}${path}`;
 }
