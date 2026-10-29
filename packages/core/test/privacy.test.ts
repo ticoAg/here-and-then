@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { haversineMeters, isInAnyPrivacyZone, isInPrivacyZone } from '../src';
+import {
+  boxContains,
+  haversineMeters,
+  isInAnyPrivacyZone,
+  isInPrivacyZone,
+  privacyZoneBox,
+} from '../src';
 
 const home = { lat: 34.05, lng: -118.25 };
 
@@ -39,5 +45,53 @@ describe('isInAnyPrivacyZone', () => {
     const far = { lat: 0, lng: 0, radiusM: 10 };
     expect(isInAnyPrivacyZone(home, [far, { ...home, radiusM: 1 }])).toBe(true);
     expect(isInAnyPrivacyZone(home, [far])).toBe(false);
+  });
+});
+
+describe('privacyZoneBox', () => {
+  it('contains every point of the circle', () => {
+    for (const zone of [
+      { ...home, radiusM: 500 },
+      { lat: 64.15, lng: -21.94, radiusM: 5000 },
+      { lat: -33.87, lng: 151.21, radiusM: 50 },
+      { lat: 0, lng: 0, radiusM: 3000 },
+    ]) {
+      const box = privacyZoneBox(zone);
+      for (let bearing = 0; bearing < 360; bearing += 15) {
+        // A point just inside the circle in this direction.
+        const d = (zone.radiusM * 0.999) / 6_371_008.8;
+        const b = (bearing * Math.PI) / 180;
+        const lat1 = (zone.lat * Math.PI) / 180;
+        const lat2 = Math.asin(
+          Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b),
+        );
+        const lng2 =
+          (zone.lng * Math.PI) / 180 +
+          Math.atan2(
+            Math.sin(b) * Math.sin(d) * Math.cos(lat1),
+            Math.cos(d) - Math.sin(lat1) * Math.sin(lat2),
+          );
+        const p = { lat: (lat2 * 180) / Math.PI, lng: (lng2 * 180) / Math.PI };
+        expect(isInPrivacyZone(p, zone)).toBe(true);
+        expect(boxContains(box, p.lat, p.lng)).toBe(true);
+      }
+    }
+  });
+
+  it('is not much larger than the circle', () => {
+    const box = privacyZoneBox({ ...home, radiusM: 500 });
+    expect(box.north - box.south).toBeLessThan(0.0105);
+    expect(box.east - box.west).toBeLessThan(0.0115);
+  });
+
+  it('covers all longitudes near the poles and at the antimeridian', () => {
+    expect(privacyZoneBox({ lat: 89.99, lng: 10, radiusM: 500 })).toMatchObject({
+      west: -180,
+      east: 180,
+    });
+    expect(privacyZoneBox({ lat: 10, lng: 179.999, radiusM: 500 })).toMatchObject({
+      west: -180,
+      east: 180,
+    });
   });
 });

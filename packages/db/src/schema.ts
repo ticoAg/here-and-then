@@ -37,6 +37,25 @@ export const SCAN_RUN_STATUSES = ['succeeded', 'failed'] as const;
 export const STORAGE_STATES = ['localOnly', 'cloudPrivate', 'cloudPublic'] as const;
 export const VISIBILITIES = STORAGE_STATES;
 /**
+ * The actual Cloud copy of a photo (`storage_state` is what the user wants, this is what exists):
+ * `none`, `pendingUpload`, `uploaded`, `pendingDelete`, `failed`. Only `applyStorageChange` moves
+ * a photo into `pendingUpload` / `pendingDelete`; the sync engine moves it on from there.
+ */
+export const REPLICA_STATES = [
+  'none',
+  'pendingUpload',
+  'uploaded',
+  'pendingDelete',
+  'failed',
+] as const;
+/** Size of the Cloud copy: the original file, or the long edge re-encoded to 2048 px. */
+export const REPLICA_QUALITIES = ['original', 'long2048'] as const;
+/** What a public photo shows (screen 14); the same values as `PublicOptions` in @hereandthen/core. */
+export const PUBLIC_LOCATIONS = ['exact', 'approx500m'] as const;
+export const PUBLIC_TIMES = ['minute', 'date'] as const;
+export const PUBLIC_SIZES = ['long2048', 'original'] as const;
+export const PRIVACY_ZONE_KINDS = ['home', 'work', 'other'] as const;
+/**
  * Trip lifecycle: `created` -> `active` (travel mode) -> `ended`. At most one trip is `active`
  * (unique index below). `ended` -> `active` is allowed ("继续旅行"); it clears `endAt` again.
  * A trip made after the fact (backfill) is created directly as `ended` with both times set.
@@ -57,6 +76,12 @@ export type AccessState = (typeof ACCESS_STATES)[number];
 export type ScanKind = (typeof SCAN_KINDS)[number];
 export type ScanTrigger = (typeof SCAN_TRIGGERS)[number];
 export type StorageState = (typeof STORAGE_STATES)[number];
+export type ReplicaState = (typeof REPLICA_STATES)[number];
+export type ReplicaQuality = (typeof REPLICA_QUALITIES)[number];
+export type PublicLocation = (typeof PUBLIC_LOCATIONS)[number];
+export type PublicTime = (typeof PUBLIC_TIMES)[number];
+export type PublicSize = (typeof PUBLIC_SIZES)[number];
+export type PrivacyZoneKind = (typeof PRIVACY_ZONE_KINDS)[number];
 export type TripStatus = (typeof TRIP_STATUSES)[number];
 export type NoteKind = (typeof NOTE_KINDS)[number];
 export type PoiProviderKind = (typeof POI_PROVIDERS)[number];
@@ -349,8 +374,32 @@ export const photoRecords = sqliteTable(
      */
     headingReviewed: integer('heading_reviewed', { mode: 'boolean' }).notNull().default(false),
 
+    /** What the user wants for the photo. Written only through `applyStorageChange`. */
     storageState: text('storage_state', { enum: STORAGE_STATES }).notNull().default('localOnly'),
     eventId: text('event_id').references(() => events.id),
+
+    // The Cloud copy (M3). `storageState` is the intent, `replicaState` the copy that exists.
+    // The sync engine owns these columns after `applyStorageChange` queued the work.
+    replicaState: text('replica_state', { enum: REPLICA_STATES }).notNull().default('none'),
+    /** Size the copy was (or will be) made at; null while there is none. */
+    replicaQuality: text('replica_quality', { enum: REPLICA_QUALITIES }),
+    /** Bytes of the uploaded copy, recorded so usage can be shown later (no quota in M3). */
+    replicaBytes: integer('replica_bytes'),
+    /** The last upload error, for the retry list; local only, never synced. */
+    replicaError: text('replica_error'),
+    /** Failed upload attempts since the last (re)queue; local only, never synced. */
+    replicaAttempts: integer('replica_attempts').notNull().default(0),
+
+    // What the public sees, chosen on the publish confirmation page. All null until the photo is
+    // published for the first time; kept (not cleared) when the photo is made private again.
+    publicLocation: text('public_location', { enum: PUBLIC_LOCATIONS }),
+    /** Show the shooting direction. */
+    publicHeading: integer('public_heading', { mode: 'boolean' }),
+    publicTime: text('public_time', { enum: PUBLIC_TIMES }),
+    /** Show make, model and focal length. */
+    publicDevice: integer('public_device', { mode: 'boolean' }),
+    publicSize: text('public_size', { enum: PUBLIC_SIZES }),
+    publishedAt: integer('published_at'),
 
     // Trip membership. See the notes on `trips`: a record belongs to at most one trip.
     /** The trip the photo is in; null when it is in none. */
@@ -376,7 +425,36 @@ export const photoRecords = sqliteTable(
     index('photo_records_source_status').on(t.dataSourceId, t.sourceStatus),
     index('photo_records_trip').on(t.tripId, t.takenAt),
     index('photo_records_poi').on(t.poiId),
+    index('photo_records_storage_state').on(t.storageState),
+    // The push query: rows changed since the last push.
+    index('photo_records_updated').on(t.updatedAt),
+    // The upload / delete queue: only rows with work to do, a small part of the table. SQLite uses
+    // a partial index only for queries that repeat its condition, so queue queries must AND in
+    // `replicaWorkSql` (storage.ts).
+    index('photo_records_replica_queue')
+      .on(t.replicaState, t.updatedAt)
+      .where(sql`${t.replicaState} NOT IN ('none', 'uploaded')`),
   ],
+);
+
+/**
+ * A place whose surroundings are never made public (家, 公司): a centre and a radius. Photos
+ * inside can be local or Cloud private but cannot be set public. Synced like photos (M3), and
+ * enforced again by the Worker. See `isInAnyPrivacyZone` in @hereandthen/core.
+ */
+export const privacyZones = sqliteTable(
+  'privacy_zones',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: PRIVACY_ZONE_KINDS }).notNull().default('other'),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    /** Radius in meters. */
+    radiusM: real('radius_m').notNull(),
+    ...sync,
+  },
+  (t) => [index('privacy_zones_updated').on(t.updatedAt)],
 );
 
 /**
@@ -473,6 +551,8 @@ export const notePhotos = sqliteTable(
   ],
 );
 
+export type PrivacyZoneRow = typeof privacyZones.$inferSelect;
+export type NewPrivacyZone = typeof privacyZones.$inferInsert;
 export type Trip = typeof trips.$inferSelect;
 export type NewTrip = typeof trips.$inferInsert;
 export type Poi = typeof pois.$inferSelect;
