@@ -13,17 +13,19 @@
     "photographers": "{{n}} photographers",
     "photographersOne": "{{n}} photographer",
     "truncated": "Showing the first {{n}}. Zoom in to see more",
-    "loading": "Loading public photos…"
+    "loading": "Loading public photos…",
+    "routes": "{{n}} public routes",
+    "routesOne": "{{n}} public route",
+    "blogs": "{{n}} travel notes",
+    "blogsOne": "{{n}} travel note",
+    "loadingBlogs": "Loading travel notes…",
+    "blogsTruncated": "Showing the newest {{n}}. Zoom in to see more"
   },
   "tabs": {
     "label": "Content type",
     "photos": "Photos",
     "routes": "Routes",
     "blogs": "Travel notes"
-  },
-  "later": {
-    "routes": "Public routes arrive with travel notes (M4).",
-    "blogs": "Public travel notes arrive with the travel notes feature (M4)."
   },
   "empty": "No public photos in this area yet",
   "state": {
@@ -40,16 +42,20 @@
     "approx": "≈500 m",
     "approxLabel": "Location is approximate (about 500 m)",
     "label": "Public photo by {{name}}, {{date}}, {{heading}}",
-    "open": "View larger"
-  },
-  "viewer": {
-    "close": "Close",
-    "failed": "The photo could not be loaded"
+    "days": "{{n}} days",
+    "daysOne": "{{n}} day",
+    "stops": "{{n}} stops",
+    "stopsOne": "{{n}} stop",
+    "km": "{{km}} km",
+    "routeLabel": "Route {{title}} by {{author}}, {{meta}}",
+    "blogLabel": "Travel note {{title}} by {{author}}, {{meta}}"
   },
   "legend": {
     "mine": "Mine",
     "public": "Public",
     "heading": "Heading",
     "unknown": "Unknown"
-  }
+  },
+  "emptyRoutes": "No public routes in this area yet",
+  "emptyBlogs": "No public travel notes in this area yet"
 }
