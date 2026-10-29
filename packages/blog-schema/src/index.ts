@@ -6,6 +6,8 @@ export * from './collect';
 export * from './doc';
 export * from './escape';
 export * from './gen-keys';
+export * from './generate';
+export * from './generate-edits';
 export * from './merge';
 export * from './public';
 export * from './render';
