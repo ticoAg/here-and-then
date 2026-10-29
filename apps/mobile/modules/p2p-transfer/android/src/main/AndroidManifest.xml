@@ -17,6 +17,11 @@
   <uses-permission
     android:name="android.permission.NEARBY_WIFI_DEVICES"
     android:usesPermissionFlags="neverForLocation" />
-  <!-- Android 12 and below: the same calls need the location permission. -->
+  <!--
+    Android 12 and below: the same calls need the location permission. On Android 12 the user may
+    answer a location request with "approximate" only, so the coarse permission is asked for
+    together with the fine one (a request for the fine one alone is not shown on 12).
+  -->
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" />
 </manifest>

@@ -3,6 +3,7 @@ package expo.modules.p2ptransfer
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.view.WindowManager
 import expo.modules.interfaces.permissions.PermissionsResponse
 import expo.modules.interfaces.permissions.PermissionsStatus
 import expo.modules.kotlin.Promise
@@ -61,21 +62,52 @@ class P2pTransferModule : Module() {
     }
   }
 
-  private fun permissionResult(response: PermissionsResponse?, permission: String): Map<String, Any?> {
-    val granted = response?.status == PermissionsStatus.GRANTED
+  /**
+   * `granted` when what the calls need on this path is granted (the coarse location permission is
+   * only asked for alongside the fine one); `missing` names what is not.
+   */
+  private fun permissionResult(result: Map<String, PermissionsResponse>, required: List<String>): Map<String, Any?> {
+    val missing = required.filter { result[it]?.status != PermissionsStatus.GRANTED }
     return mapOf(
-      "granted" to granted,
-      "missing" to if (granted) emptyList<String>() else listOf(NetworkRules.permissionName(permission)),
-      "canAskAgain" to (response?.canAskAgain ?: true),
+      "granted" to missing.isEmpty(),
+      "missing" to missing.map(NetworkRules::permissionName),
+      "canAskAgain" to missing.all { result[it]?.canAskAgain ?: true },
     )
   }
 
-  private fun permissionStatus(role: String, ask: Boolean, promise: Promise) {
+  /** The permission state for a role on a network path (`hotspot` or `lan`); the LAN path needs none. */
+  private fun permissionStatus(role: String, path: String, ask: Boolean, promise: Promise) {
     if (role != "sender" && role != "receiver") throw P2pException("invalid_payload", "Unknown role $role")
-    val permission = NetworkRules.requiredPermission(Build.VERSION.SDK_INT)
+    if (path != "hotspot" && path != "lan") throw P2pException("invalid_payload", "Unknown path $path")
+    val sdk = Build.VERSION.SDK_INT
+    val toAsk = NetworkRules.permissionsToAsk(sdk, path)
+    val required = NetworkRules.permissionsRequired(sdk, path)
+    if (toAsk.isEmpty()) {
+      promise.resolve(permissionResult(emptyMap(), required))
+      return
+    }
     val permissions = appContext.permissions ?: throw Exceptions.PermissionsModuleNotFound()
-    val listener = { result: Map<String, PermissionsResponse> -> promise.resolve(permissionResult(result[permission], permission)) }
-    if (ask) permissions.askForPermissions(listener, permission) else permissions.getPermissions(listener, permission)
+    val listener = { result: Map<String, PermissionsResponse> -> promise.resolve(permissionResult(result, required)) }
+    if (ask) permissions.askForPermissions(listener, *toAsk.toTypedArray()) else permissions.getPermissions(listener, *toAsk.toTypedArray())
+  }
+
+  /** The app's received photos: a file or folder inside `files/p2p/`, as a canonical path; anything else is refused. */
+  private fun receivedPath(uri: String): File {
+    val file = appPath(uri)
+    val root = File(context.filesDir, "p2p").canonicalPath + File.separator
+    if (!file.path.startsWith(root)) throw P2pError("invalid_payload", "The path is not a received photo")
+    return file
+  }
+
+  private var secureActivity: android.app.Activity? = null
+
+  /** `FLAG_SECURE` on the current window: no screenshot, no recents thumbnail, no screen recording of the QR code. */
+  private fun setScreenSecure(secure: Boolean) {
+    val activity = (if (secure) appContext.currentActivity else secureActivity) ?: return
+    secureActivity = if (secure) activity else null
+    activity.runOnUiThread {
+      if (secure) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
   }
 
   /** A `file://` URI of a file or folder inside the app's own storage, as a path; anything else is refused. */
@@ -102,6 +134,7 @@ class P2pTransferModule : Module() {
       synchronized(lock) {
         sender?.end()
         receiver?.shutdown()
+        setScreenSecure(false)
         sender = null
         receiver = null
       }
@@ -120,9 +153,11 @@ class P2pTransferModule : Module() {
       )
     }
 
-    AsyncFunction("getPermissionStatus") { role: String, promise: Promise -> permissionStatus(role, false, promise) }
+    AsyncFunction("getPermissionStatus") { role: String, path: String, promise: Promise -> permissionStatus(role, path, false, promise) }
 
-    AsyncFunction("requestPermissions") { role: String, promise: Promise -> permissionStatus(role, true, promise) }
+    AsyncFunction("requestPermissions") { role: String, path: String, promise: Promise -> permissionStatus(role, path, true, promise) }
+
+    AsyncFunction("setScreenSecure") { secure: Boolean -> setScreenSecure(secure) }
 
     // ---- sender ----
 
@@ -166,7 +201,7 @@ class P2pTransferModule : Module() {
 
     AsyncFunction("download") Coroutine { destDir: String, options: Map<String, Any?> ->
       io {
-        val dir = appPath(destDir)
+        val dir = receivedPath(destDir)
         val skip = JsonFields.list(options, "skipItemIds").orEmpty().filterIsInstance<String>().filter(P2p::isItemId).toSet()
         JsValues.of(receiverRuntime().download(dir, skip))
       }
@@ -178,10 +213,14 @@ class P2pTransferModule : Module() {
 
     AsyncFunction("saveToLibrary") Coroutine { uri: String, displayName: String, mime: String ->
       io {
-        val file = appPath(uri)
+        // Only a photo this module received: JavaScript cannot point it at the database or any other private file.
+        val file = receivedPath(uri)
         if (!file.isFile) throw P2pError("not_found", "No such file")
-        if (!P2p.MIME.matches(mime.lowercase())) throw P2pError("invalid_payload", "Not an image type")
-        mapOf("uri" to LibrarySaver(context).save(file, displayName, mime.lowercase()))
+        val type = mime.lowercase()
+        if (!P2p.MIME.matches(type)) throw P2pError("invalid_payload", "Not an image type")
+        val header = file.inputStream().use { input -> ByteArray(32).let { it.copyOf(input.readUpTo(it, it.size)) } }
+        if (!ImageRules.headerMatchesMime(header, type)) throw P2pError("invalid_payload", "The file is not the image its type says")
+        mapOf("uri" to LibrarySaver(context).save(file, displayName, type))
       }
     }
   }

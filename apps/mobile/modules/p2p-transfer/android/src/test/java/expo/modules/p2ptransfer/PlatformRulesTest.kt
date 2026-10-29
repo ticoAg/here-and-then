@@ -130,6 +130,54 @@ class PlatformRulesTest {
     assertEquals(NetworkRules.ACCESS_FINE_LOCATION, NetworkRules.requiredPermission(30))
     assertEquals("nearbyWifiDevices", NetworkRules.permissionName(NetworkRules.NEARBY_WIFI_DEVICES))
     assertEquals("fineLocation", NetworkRules.permissionName(NetworkRules.ACCESS_FINE_LOCATION))
+    assertEquals("coarseLocation", NetworkRules.permissionName(NetworkRules.ACCESS_COARSE_LOCATION))
+  }
+
+  @Test fun theHotspotPathAsksForCoarseLocationTogetherWithFineBeforeAndroid13() {
+    for (api in listOf(30, 31, 32)) {
+      assertEquals(listOf(NetworkRules.ACCESS_FINE_LOCATION, NetworkRules.ACCESS_COARSE_LOCATION), NetworkRules.permissionsToAsk(api, "hotspot"))
+      // Coarse alone does not start a hotspot, so it is asked for but not required.
+      assertEquals(listOf(NetworkRules.ACCESS_FINE_LOCATION), NetworkRules.permissionsRequired(api, "hotspot"))
+    }
+    for (api in listOf(33, 34, 36)) {
+      assertEquals(listOf(NetworkRules.NEARBY_WIFI_DEVICES), NetworkRules.permissionsToAsk(api, "hotspot"))
+      assertEquals(listOf(NetworkRules.NEARBY_WIFI_DEVICES), NetworkRules.permissionsRequired(api, "hotspot"))
+    }
+  }
+
+  @Test fun theLanPathNeedsNoPermissionAtAll() {
+    for (api in listOf(30, 32, 33, 36)) {
+      assertEquals(emptyList<String>(), NetworkRules.permissionsToAsk(api, "lan"))
+      assertEquals(emptyList<String>(), NetworkRules.permissionsRequired(api, "lan"))
+    }
+  }
+
+  @Test fun theManifestDeclaresBothLocationPermissionsUpToAndroid12() {
+    val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+    for (permission in listOf("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION")) {
+      assertTrue(permission, Regex("android.permission.$permission\"\\s+android:maxSdkVersion=\"32\"").containsMatchIn(manifest))
+    }
+  }
+
+  // ---- what may be copied into the photo library ----
+
+  private fun header(vararg values: Int) = ByteArray(32).also { values.forEachIndexed { i, v -> it[i] = v.toByte() } }
+
+  @Test fun onlyTheRealThingPassesAsAnImage() {
+    assertTrue(ImageRules.headerMatchesMime(header(0xFF, 0xD8, 0xFF, 0xE0), "image/jpeg"))
+    assertTrue(ImageRules.headerMatchesMime(header(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A), "image/png"))
+    assertTrue(ImageRules.headerMatchesMime("GIF89a".toByteArray(), "image/gif"))
+    assertTrue(ImageRules.headerMatchesMime("BM6".toByteArray(), "image/bmp"))
+    assertTrue(ImageRules.headerMatchesMime("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ".toByteArray(Charsets.ISO_8859_1), "image/webp"))
+    assertTrue(ImageRules.headerMatchesMime("\u0000\u0000\u0000\u0018ftypheic\u0000\u0000\u0000\u0000".toByteArray(Charsets.ISO_8859_1), "image/heic"))
+    assertTrue(ImageRules.headerMatchesMime("\u0000\u0000\u0000\u0018ftypavif\u0000\u0000\u0000\u0000".toByteArray(Charsets.ISO_8859_1), "image/avif"))
+    // A SQLite database, a text file, or a PNG named as a JPEG are not images of that type.
+    assertFalse(ImageRules.headerMatchesMime("SQLite format 3\u0000".toByteArray(Charsets.ISO_8859_1), "image/jpeg"))
+    assertFalse(ImageRules.headerMatchesMime("hello".toByteArray(), "image/png"))
+    assertFalse(ImageRules.headerMatchesMime(header(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A), "image/jpeg"))
+    assertFalse(ImageRules.headerMatchesMime("\u0000\u0000\u0000\u0018ftypmp42\u0000\u0000\u0000\u0000".toByteArray(Charsets.ISO_8859_1), "image/heic"))
+    assertFalse(ImageRules.headerMatchesMime(ByteArray(0), "image/jpeg"))
+    assertFalse(ImageRules.headerMatchesMime(header(0xFF, 0xD8, 0xFF), "image/x-unknown"))
   }
 
   // ---- library ----

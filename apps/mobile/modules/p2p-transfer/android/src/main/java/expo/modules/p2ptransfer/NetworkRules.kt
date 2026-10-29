@@ -50,11 +50,31 @@ object NetworkRules {
 
   const val NEARBY_WIFI_DEVICES = "android.permission.NEARBY_WIFI_DEVICES"
   const val ACCESS_FINE_LOCATION = "android.permission.ACCESS_FINE_LOCATION"
+  const val ACCESS_COARSE_LOCATION = "android.permission.ACCESS_COARSE_LOCATION"
 
-  /** The runtime permission both roles need on this API level (docs/tech-stack.md 7.5, decision 7). */
+  /** The runtime permission the hotspot calls need on this API level (docs/tech-stack.md 7.5, decision 7). */
   fun requiredPermission(apiLevel: Int): String = if (apiLevel >= 33) NEARBY_WIFI_DEVICES else ACCESS_FINE_LOCATION
 
+  /**
+   * The permissions the system prompt is shown for on a network path. The LAN path (both phones on
+   * one Wi-Fi network: the session code, or a QR with mode `l`) needs none; only the hotspot path
+   * does: starting a local-only hotspot, and joining one. Before Android 13 that is the location
+   * permission, and the coarse one is asked for with the fine one.
+   */
+  fun permissionsToAsk(apiLevel: Int, path: String): List<String> = when {
+    path == "lan" -> emptyList()
+    apiLevel >= 33 -> listOf(NEARBY_WIFI_DEVICES)
+    else -> listOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
+  }
+
+  /** What the calls themselves need on a network path (coarse location alone does not start a hotspot). */
+  fun permissionsRequired(apiLevel: Int, path: String): List<String> =
+    if (path == "lan") emptyList() else listOf(requiredPermission(apiLevel))
+
   /** The contract's name for a permission (`P2pPermission`). */
-  fun permissionName(permission: String): String =
-    if (permission == NEARBY_WIFI_DEVICES) "nearbyWifiDevices" else "fineLocation"
+  fun permissionName(permission: String): String = when (permission) {
+    NEARBY_WIFI_DEVICES -> "nearbyWifiDevices"
+    ACCESS_COARSE_LOCATION -> "coarseLocation"
+    else -> "fineLocation"
+  }
 }
