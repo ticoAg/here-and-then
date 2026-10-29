@@ -1,6 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { STOP_PROVIDERS } from '@hereandthen/blog-schema';
 import {
+  FAVORITE_KINDS,
+  PLACE_PROVIDERS,
   PRIVACY_ZONE_KINDS,
   PUBLIC_LOCATIONS,
   PUBLIC_SIZES,
@@ -8,9 +11,11 @@ import {
   REPLICA_QUALITIES,
   REPLICA_STATES,
   STORAGE_STATES,
+  type BlogTripSummary,
+  type SyncBlogDoc,
 } from '@hereandthen/core';
 
-// D1 schema of the Cloud backend (docs/tech-stack.md 3.8 and 7.3). Migrations are generated
+// D1 schema of the Cloud backend (docs/tech-stack.md 3.8, 7.3 and, for the M4 tables, 7.4). Migrations are generated
 // from this file with `pnpm --filter @hereandthen/api generate` into ./migrations.
 //
 // Better Auth's tables (`user`, `session`, `account`, `verification`) follow the field names the
@@ -210,6 +215,191 @@ export const privacyZones = sqliteTable(
 );
 
 /**
+ * A user's blog (M4, docs/tech-stack.md 7.4): every field of `SyncBlogRow`, plus the server's
+ * columns. Like `cloud_photos`, `id` is the app's UUIDv7 and the primary key, so writers must make
+ * an upsert conflict on `id` fail for another owner.
+ *
+ * What the public gets is never the stored `doc`: the routes build the public version when they
+ * serve (`toPublicDoc` of blog-schema, with the photos that are public right now and the owner's
+ * current privacy zones). The `pub_*` columns and `blog_stops` are prefilters for lists and the
+ * map, recomputed when the blog, its owner's zones or the visibility of a photo change; routes
+ * check again before they send anything.
+ */
+export const blogs = sqliteTable(
+  'blogs',
+  {
+    id: text('id').primaryKey(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+
+    title: text('title').notNull(),
+    coverPhotoId: text('cover_photo_id'),
+    tripSummary: text('trip_summary', { mode: 'json' }).$type<BlogTripSummary>().notNull(),
+    /** The author's full document (validated with `validateDoc` before it is stored). */
+    doc: text('doc', { mode: 'json' }).$type<SyncBlogDoc>().notNull(),
+    generatedAt: integer('generated_at'),
+
+    storageState: text('storage_state', { enum: STORAGE_STATES }).notNull(),
+    // What the owner chose on the blog's publish page; null = never published.
+    publicLocation: text('public_location', { enum: PUBLIC_LOCATIONS }),
+    publicHeading: integer('public_heading', { mode: 'boolean' }),
+    publicTime: text('public_time', { enum: PUBLIC_TIMES }),
+    publicDevice: integer('public_device', { mode: 'boolean' }),
+    publicSize: text('public_size', { enum: PUBLIC_SIZES }),
+    publishedAt: integer('published_at'),
+    // Sync (the client's clock; last write wins).
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+
+    // Prefilter columns, derived on write; all null / false unless `pub_visible`.
+    /** `storage_state = cloudPublic`, not deleted. The routes still re-derive what they show. */
+    pubVisible: integer('pub_visible', { mode: 'boolean' }).notNull().default(false),
+    /** Box around the public stops (after the privacy zones dropped some); null = no stops. */
+    pubMinLat: real('pub_min_lat'),
+    pubMinLng: real('pub_min_lng'),
+    pubMaxLat: real('pub_max_lat'),
+    pubMaxLng: real('pub_max_lng'),
+    /** `published_at`, copied so the newest-first list is one index. */
+    pubPublishedAt: integer('pub_published_at'),
+
+    /** Position in the change log of the server; the pull cursor. See `src/db/seq.ts`. */
+    serverSeq: integer('server_seq').notNull(),
+  },
+  (t) => [
+    // Pull: this owner's rows after a cursor.
+    index('blogs_owner_seq').on(t.ownerId, t.serverSeq),
+    // Newest public blogs, for the lists and the viewport query's candidates.
+    index('blogs_public_published').on(t.pubVisible, t.pubPublishedAt),
+    // Viewport query: public blogs whose box meets the area.
+    index('blogs_public_box').on(t.pubVisible, t.pubMinLat, t.pubMaxLat),
+    // An author's public blogs (the profile).
+    index('blogs_owner_public').on(t.ownerId, t.pubVisible, t.pubPublishedAt),
+  ],
+);
+
+/**
+ * The route of a public blog: its public stops in order (`extractStops(toPublicDoc(...))`).
+ * Rewritten together with the blog's `pub_*` columns; empty for a blog that is not public. The
+ * place page's 「经过这里的路线」 and the map's route tab read it. Custom places and points are
+ * stored with the approximated position the public document has.
+ */
+export const blogStops = sqliteTable(
+  'blog_stops',
+  {
+    blogId: text('blog_id')
+      .notNull()
+      .references(() => blogs.id, { onDelete: 'cascade' }),
+    /** Order in the route, from 0. */
+    ord: integer('ord').notNull(),
+    day: integer('day').notNull(),
+    provider: text('provider', { enum: STOP_PROVIDERS }).notNull(),
+    providerId: text('provider_id').notNull(),
+    name: text('name').notNull(),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    kind: text('kind'),
+    onSite: integer('on_site', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blogId, t.ord] }),
+    // Routes through a place.
+    index('blog_stops_place').on(t.provider, t.providerId),
+  ],
+);
+
+/** A user's favorite place or blog. `target` is a blog id, or `placeTarget()` (`osm:node/123`). */
+export const favorites = sqliteTable(
+  'favorites',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: FAVORITE_KINDS }).notNull(),
+    target: text('target').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.kind, t.target] }),
+    // Counts per target.
+    index('favorites_target').on(t.kind, t.target),
+    // A user's list, newest first.
+    index('favorites_user_created').on(t.userId, t.createdAt),
+  ],
+);
+
+/** `follower_id` follows `followee_id`. */
+export const follows = sqliteTable(
+  'follows',
+  {
+    followerId: text('follower_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    followeeId: text('followee_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.followerId, t.followeeId] }),
+    index('follows_followee').on(t.followeeId),
+  ],
+);
+
+/**
+ * A comment on a public blog: plain text of at most `COMMENT_MAX_LENGTH` characters. The author
+ * of the comment and the owner of the blog can delete it (a soft delete: `deleted_at`). No
+ * moderation in M4 (friends only).
+ */
+export const comments = sqliteTable(
+  'comments',
+  {
+    id: text('id').primaryKey(),
+    blogId: text('blog_id')
+      .notNull()
+      .references(() => blogs.id, { onDelete: 'cascade' }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    createdAt: integer('created_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (t) => [
+    index('comments_blog_created').on(t.blogId, t.createdAt),
+    index('comments_author').on(t.authorId),
+  ],
+);
+
+/**
+ * A cache of places the server knows by name: the stops of blogs that were pushed (an `osm` card
+ * carries its name and position) and places that were looked up through the POI proxy. The place
+ * page reads its title and position here and finds the places near it. Not authoritative:
+ * a row is overwritten by newer information, and the page works from `lat` / `lng` hints when a
+ * place has no row yet.
+ */
+export const places = sqliteTable(
+  'places',
+  {
+    provider: text('provider', { enum: PLACE_PROVIDERS }).notNull(),
+    providerId: text('provider_id').notNull(),
+    /** BCP 47 tag to name, for example `{"en":"Broken Bridge","zh-Hans":"断桥"}`. */
+    names: text('names', { mode: 'json' }).$type<Record<string, string>>().notNull(),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    kind: text('kind'),
+    /** Secondary line: street, district or city. */
+    subtitle: text('subtitle'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.provider, t.providerId] }),
+    // Nearby places: a bounding-box query.
+    index('places_lat_lng').on(t.lat, t.lng),
+  ],
+);
+
+/**
  * Counters. One row, `server_seq`, is the last sequence number handed out. D1 runs the statements
  * of a `batch()` in one transaction and has a single writer, so bumping the counter and writing
  * the rows that use its value in the same batch gives every write a unique, increasing number
@@ -228,6 +418,11 @@ export type UserRow = typeof user.$inferSelect;
 export type SessionRow = typeof session.$inferSelect;
 export type CloudPhotoRow = typeof cloudPhotos.$inferSelect;
 export type NewCloudPhoto = typeof cloudPhotos.$inferInsert;
+export type BlogRow = typeof blogs.$inferSelect;
+export type NewBlog = typeof blogs.$inferInsert;
+export type BlogStopRow = typeof blogStops.$inferSelect;
+export type CommentRow = typeof comments.$inferSelect;
+export type PlaceRow = typeof places.$inferSelect;
 export type PrivacyZoneRow = typeof privacyZones.$inferSelect;
 export type NewPrivacyZone = typeof privacyZones.$inferInsert;
 export type InviteCodeRow = typeof inviteCodes.$inferSelect;

@@ -191,6 +191,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@hereandthen/blog-schema':
+        specifier: workspace:*
+        version: link:../../packages/blog-schema
       '@hereandthen/core':
         specifier: workspace:*
         version: link:../../packages/core
