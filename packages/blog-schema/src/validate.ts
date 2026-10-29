@@ -348,3 +348,15 @@ export function validateDoc(json: unknown): ValidationResult {
     return { ok: false, error: 'doc: not a valid document' };
   }
 }
+
+/** Which limit of `BLOG_LIMITS` a `validateDoc` error is about, for a message the user can act on. */
+export type DocLimit = 'size' | 'blocks' | 'text' | 'photos' | 'days' | 'other';
+
+export function docLimitOf(error: string): DocLimit {
+  if (/too large/.test(error)) return 'size';
+  if (/too many blocks/.test(error)) return 'blocks';
+  if (/too much text|text too long|longer than|too many inline/.test(error)) return 'text';
+  if (/too many photos/.test(error)) return 'photos';
+  if (/too many days/.test(error)) return 'days';
+  return 'other';
+}
