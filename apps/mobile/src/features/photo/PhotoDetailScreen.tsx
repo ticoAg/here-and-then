@@ -429,11 +429,11 @@ export function PhotoDetailScreen({ id }: { id: string }) {
             onPress={() => router.push(routes.fix([id]))}
             style={styles.action}
           />
-          {/* Sharing arrives in M5. */}
           <PrimaryButton
             label={t('actions.share')}
-            onPress={() => {}}
-            disabled
+            onPress={() =>
+              router.push(routes.shareNew({ scope: 'manual', requestId: putSelection([id]) }))
+            }
             style={styles.action}
           />
         </View>
