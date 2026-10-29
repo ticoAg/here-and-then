@@ -3,6 +3,7 @@ import {
   ON_SITE_RADIUS_M,
   PLACE_NEARBY_MAX,
   PLACE_NEARBY_RADIUS_M,
+  pickPlaceName,
   privacyZoneBox,
   type Language,
   type LatLng,
@@ -11,7 +12,6 @@ import {
 import { and, eq, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 
 import { cloudPhotos, places, type Db } from '../db';
-import { pickPlaceName } from './place-info';
 
 // 附近: other cached places within `PLACE_NEARBY_RADIUS_M` that have on-site photos. The photo
 // counts are a cheap approximation of the page's own rule, not a copy of it: they are counted in

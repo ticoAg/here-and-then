@@ -1,41 +1,10 @@
-import type { Language, PlaceProvider } from '@hereandthen/core';
+import type { PlaceProvider } from '@hereandthen/core';
 import { and, eq } from 'drizzle-orm';
 
 import { places, type Db } from '../db';
 
 // Who and where a place page is about: the `places` cache row, or, for a place the server has
 // not cached yet, the `lat` / `lng` / `name` hints of the request (docs/tech-stack.md 7.4).
-
-/** Tags tried for a UI language, best first, before falling back to English and then any name. */
-const NAME_TAGS: Record<Language, readonly string[]> = {
-  'zh-Hans': ['zh-Hans', 'zh', 'zh-CN'],
-  ja: ['ja'],
-  en: ['en'],
-};
-
-/**
- * The display name of a place for a UI language: the cached name in that language, else the
- * English one, else the first name by tag (stable), else `fallback`. Blank names are skipped.
- */
-export function pickPlaceName(
-  names: Record<string, string> | null | undefined,
-  language: Language,
-  fallback = '',
-): string {
-  const usable = (tag: string): string | null => {
-    const value = names?.[tag];
-    return typeof value === 'string' && value.trim() !== '' ? value : null;
-  };
-  for (const tag of [...NAME_TAGS[language], 'en']) {
-    const name = usable(tag);
-    if (name) return name;
-  }
-  for (const tag of Object.keys(names ?? {}).sort()) {
-    const name = usable(tag);
-    if (name) return name;
-  }
-  return fallback;
-}
 
 /** A place as the page needs it. `cached` is false when it was built from the request's hints. */
 export type ResolvedPlace = {

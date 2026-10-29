@@ -2,7 +2,6 @@ import { haversineMeters, ON_SITE_RADIUS_M } from '@hereandthen/core';
 import { describe, expect, it } from 'vitest';
 
 import { tripDayCount } from '../src/public/place-blogs';
-import { pickPlaceName } from '../src/public/place-info';
 import {
   afterCursor,
   compareOnSite,
@@ -27,21 +26,6 @@ const photo = (id: string, sortKey: number): OnSitePhoto => ({
     width: 1,
     height: 1,
   },
-});
-
-describe('pickPlaceName', () => {
-  const names = { en: 'West Lake', 'zh-Hans': '西湖', ja: '西湖', de: 'Westsee' };
-  it('prefers the UI language, then English, then the first tag, then the fallback', () => {
-    expect(pickPlaceName(names, 'zh-Hans')).toBe('西湖');
-    expect(pickPlaceName({ zh: '西湖', en: 'West Lake' }, 'zh-Hans')).toBe('西湖');
-    expect(pickPlaceName({ en: 'West Lake', de: 'Westsee' }, 'ja')).toBe('West Lake');
-    expect(pickPlaceName({ fr: 'Lac', de: 'Westsee' }, 'en')).toBe('Westsee');
-    expect(pickPlaceName({}, 'en', 'Somewhere')).toBe('Somewhere');
-    expect(pickPlaceName(null, 'en')).toBe('');
-  });
-  it('skips blank names', () => {
-    expect(pickPlaceName({ ja: '  ', en: 'West Lake' }, 'ja')).toBe('West Lake');
-  });
 });
 
 describe('sortKeyOf', () => {

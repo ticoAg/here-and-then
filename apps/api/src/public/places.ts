@@ -5,6 +5,7 @@ import {
   parsePlaceRef,
   parsePublicPlaceQuery,
   PHOTO_PAGE_DEFAULT_LIMIT,
+  pickPlaceName,
   placeHeadings,
   placeTarget,
   type Language,
@@ -18,7 +19,7 @@ import { languageOf } from '../auth/mail';
 import { optionalUser } from '../auth/session';
 import { createDb, favorites, type Db } from '../db';
 import type { AppEnv } from '../index';
-import { pickPlaceName, resolvePlace } from './place-info';
+import { resolvePlace } from './place-info';
 import { nearbyPlaces } from './place-nearby';
 import { afterCursor, loadOnSitePhotos } from './place-photos';
 import { routesThrough } from './place-blogs';

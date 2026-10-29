@@ -14,6 +14,7 @@ export * from './note-membership';
 export * from './proc-memory';
 export * from './poi-match';
 export * from './place-photos';
+export * from './place-view';
 export * from './poi-search';
 export * from './privacy';
 export * from './public-api';
