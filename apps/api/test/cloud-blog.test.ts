@@ -428,7 +428,7 @@ describe('the public route of a blog', () => {
     expect(await storedStops(theirs.id)).toHaveLength(4);
   });
 
-  it('adds the places of OSM stops once, and does not overwrite real names', async () => {
+  it('only hints at places: adds a missing well-formed OSM id, never changes a row', async () => {
     const { token } = await createTestUser(env);
     const suffix = counter + 1000;
     const zheduo = `node/${suffix}1`;
@@ -464,21 +464,44 @@ describe('the public route of a blog', () => {
     const known = await db().select().from(places).where(eq(places.providerId, litang)).get();
     expect(known).toMatchObject({
       names: { en: 'Litang County', 'zh-Hans': '理塘县' },
+      lat: 29.99,
       updatedAt: 1,
     });
     // Custom places and points have no place page and no row.
     const all = await db().select().from(places);
     expect(all.some((p) => p.providerId === 'poi-camp' || p.providerId === '')).toBe(false);
 
-    // A later blog by the same name refreshes a place only a blog has described.
+    // A later blog (by anyone) cannot rename or move a row that exists, not even a hint's.
+    const other = await createTestUser(env);
     const renamed = sampleDoc();
     const moved = renamed.content.flatMap((d) => d.content).filter((x) => x.type === 'poiCard');
     Object.assign(moved[0]!.attrs, { providerId: zheduo, name: 'Zheduo Shan', lat: 30.08 });
+    Object.assign(moved[2]!.attrs, { providerId: litang, name: 'Free tickets here', lat: 1 });
     const b2 = blog(id('b-places2'), publishedWith({ doc: renamed }));
-    await pushWithBlogs(token, { blogs: [b2] });
+    await pushWithBlogs(other.token, { blogs: [b2] });
     expect(
       await db().select().from(places).where(eq(places.providerId, zheduo)).get(),
-    ).toMatchObject({ names: { und: 'Zheduo Shan' }, lat: 30.08 });
+    ).toMatchObject({ names: { und: 'Zheduo Pass' }, lat: 30.0712 });
+    expect(
+      await db().select().from(places).where(eq(places.providerId, litang)).get(),
+    ).toMatchObject({ names: { en: 'Litang County', 'zh-Hans': '理塘县' }, lat: 29.99 });
+  });
+
+  it('adds no place row for an id that is not a well-formed OSM id', async () => {
+    const { token } = await createTestUser(env);
+    const doc = sampleDoc();
+    const cards = doc.content.flatMap((d) => d.content).filter((x) => x.type === 'poiCard');
+    const garbage = ['node/abc', 'node/0123', 'a b', 'relation/1/2', 'x'.repeat(40)];
+    const osm = cards.filter((c) => (c.attrs as { provider: string }).provider === 'osm');
+    expect(osm.length).toBeGreaterThanOrEqual(2);
+    for (const [i, card] of osm.entries()) {
+      (card.attrs as { providerId: string }).providerId = garbage[i]!;
+    }
+    const before = (await db().select().from(places)).length;
+    const b = blog(id('b-garbage'), publishedWith({ doc }));
+    const res = await pushWithBlogs(token, { blogs: [b] });
+    expect(res.accepted.blogs).toEqual([b.id]);
+    expect((await db().select().from(places)).length).toBe(before);
   });
 
   it('adds no places for a private blog or for a stop in a privacy zone', async () => {

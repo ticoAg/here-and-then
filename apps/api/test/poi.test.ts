@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createDb, places } from '../src/db';
 import app from '../src/index';
 import type { PoiBindings } from '../src/poi/routes';
 import { TokenBucket } from '../src/poi/rate-limit';
@@ -448,6 +449,73 @@ describe('GET /poi/search', () => {
   it('answers 502 when Photon fails', async () => {
     mockPhoton(() => 429);
     expect((await get('/poi/search?q=tokyo')).status).toBe(502);
+  });
+});
+
+describe('the places cache the POI proxy fills', () => {
+  const db = () => createDb(env.DB);
+  const rows = () => db().select().from(places);
+
+  beforeEach(async () => {
+    await db().delete(places);
+  });
+
+  it('upserts what Photon returned on a miss: names per language, position, kind', async () => {
+    mockPhoton(reverseAnswer);
+    const res = await get('/poi/nearby?lat=35.6586&lng=139.7454&radius=500&lang=en');
+    expect(res.headers.get('X-Cache')).toBe('MISS');
+    const tower = (await rows()).find((r) => r.providerId === 'relation/4247312');
+    expect(tower).toMatchObject({
+      provider: 'osm',
+      names: { ja: '東京タワー', en: 'Tokyo Tower' },
+      lat: 35.6584,
+      lng: 139.7455,
+      kind: 'tower',
+    });
+    expect((await rows()).map((r) => r.providerId).sort()).toEqual([
+      'node/4',
+      'relation/4247312',
+      'way/5',
+    ]);
+  });
+
+  it('replaces a hint a blog made, and writes nothing on a cache hit', async () => {
+    await db()
+      .insert(places)
+      .values({
+        provider: 'osm',
+        providerId: 'relation/4247312',
+        names: { und: 'Free tickets here' },
+        lat: 1,
+        lng: 2,
+        kind: null,
+        subtitle: null,
+        updatedAt: 5,
+      });
+    mockPhoton(reverseAnswer);
+    await get('/poi/nearby?lat=35.6586&lng=139.7454&radius=500');
+    expect((await rows()).find((r) => r.providerId === 'relation/4247312')).toMatchObject({
+      names: { ja: '東京タワー', en: 'Tokyo Tower' },
+      lat: 35.6584,
+      kind: 'tower',
+    });
+
+    // The answer is cached now: the second request is a hit and leaves the table alone.
+    await db().delete(places);
+    const again = await get('/poi/nearby?lat=35.6586&lng=139.7454&radius=500');
+    expect(again.headers.get('X-Cache')).toBe('HIT');
+    expect(await rows()).toEqual([]);
+  });
+
+  it('fills it from searches too, and still answers when the write fails', async () => {
+    mockPhoton((url) => (url.searchParams.get('lang') === 'en' ? EN : LOCAL));
+    const res = await get('/poi/search?q=tokyo%20tower&lang=en');
+    expect(res.status).toBe(200);
+    expect((await rows()).some((r) => r.providerId === 'relation/4247312')).toBe(true);
+
+    const noDb = { ...bindings(), DB: undefined } as PoiBindings;
+    const other = await get('/poi/search?q=tower%20two&lang=en', noDb);
+    expect(other.status).toBe(200);
   });
 });
 

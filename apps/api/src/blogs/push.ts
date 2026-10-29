@@ -153,7 +153,7 @@ export async function pushBlogRows(
       }
     }
 
-    const extra: BatchItem<'sqlite'>[] = await placeStatements(db, derived.stops, ctx.now);
+    const extra: BatchItem<'sqlite'>[] = placeStatements(db, derived.stops, ctx.now);
     const statements = blogWriteStatements(db, userId, row, derived, extra);
     await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
     accepted.push(row.id);
