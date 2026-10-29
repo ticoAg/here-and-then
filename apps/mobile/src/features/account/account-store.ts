@@ -3,7 +3,9 @@ import { create } from 'zustand';
 
 import { routes, type SignInReason } from '@/navigation/routes';
 import { appConfig } from '@/platform/app-config';
-import { authProvider, type AuthSession } from '@/platform/auth';
+import { authProvider, updateStoredSession, type AuthSession } from '@/platform/auth';
+
+import { fetchMe } from './account-api';
 
 // The account state every feature reads. The sign-in flow itself belongs to the account feature
 // (issue #23): it calls `setSession` / `refreshAccount` / `finishSignInRequest`. Other features
@@ -35,9 +37,52 @@ export function setSession(session: AuthSession | null) {
   );
 }
 
-/** Reads the stored session from the AuthProvider into the store. Call once at app start. */
+/**
+ * Reads the stored session from the AuthProvider into the store. Call once at app start. The
+ * stored session is read from the phone, so the app never waits for the network; afterwards
+ * (not awaited) the Worker is asked whether the session still holds, and the name and email are
+ * refreshed from it.
+ */
 export async function refreshAccount() {
-  setSession(await authProvider.getSession());
+  const stored = await authProvider.getSession();
+  setSession(stored);
+  if (stored) void revalidate(stored);
+}
+
+/**
+ * A session the Worker no longer knows (revoked, expired, deleted account) is dropped here, so the
+ * UI does not show Cloud as available. Local data is untouched. Offline or any other failure
+ * keeps the stored session.
+ */
+async function revalidate(stored: AuthSession) {
+  const result = await fetchMe();
+  // The user may have signed out or in again while the request was running.
+  if (getAccount().user?.userId !== stored.userId) return;
+  if (result.ok) {
+    if (result.me.name !== stored.name || result.me.email !== stored.email) {
+      const next = { userId: stored.userId, email: result.me.email, name: result.me.name };
+      setSession(next);
+      await updateStoredSession(next).catch(() => {});
+    }
+  } else if (result.reason === 'unauthorized') {
+    await authProvider.signOut();
+    setSession(null);
+  }
+}
+
+/** Changes the shown and stored display name after the Worker accepted it. */
+export async function applyDisplayName(name: string) {
+  const user = getAccount().user;
+  if (!user) return;
+  const next = { ...user, name };
+  setSession(next);
+  await updateStoredSession(next).catch(() => {});
+}
+
+/** Signs out: the Worker session ends (best effort), the phone forgets it, local data stays. */
+export async function signOut() {
+  await authProvider.signOut();
+  setSession(null);
 }
 
 /** Plain read for code outside React (sync engine, actions). */

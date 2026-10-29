@@ -1,0 +1,83 @@
+{
+  "signIn": {
+    "titleSignIn": "登录",
+    "titleSignUp": "注册",
+    "reason": {
+      "cloudStorage": "把照片放到 Cloud 需要账号。登录后，选中的照片会备份到你的私人 Cloud，只有你能看到。",
+      "autoSync": "要让新照片自动同步到 Cloud，需要先登录账号。",
+      "publish": "公开照片前需要账号：公开地图上会显示你的拍摄者名。",
+      "privacyZones": "隐私区域不登录也能用。登录后，它们会同步到你的账号，其他设备上也生效。",
+      "account": "登录后可以使用 Cloud 同步和公开地图。本地模式不需要账号，照片和数据始终在这部手机上。"
+    },
+    "localNote": "本机已有的照片和数据会归入这个账号，不会丢失。只有你主动设为 Cloud 的照片才会上传。",
+    "mode": {
+      "signIn": "登录",
+      "signUp": "用邀请码注册"
+    },
+    "email": {
+      "label": "邮箱",
+      "placeholder": "name@example.com",
+      "hint": "我们会向这个邮箱发送 6 位验证码，不需要密码。"
+    },
+    "invite": {
+      "label": "邀请码",
+      "placeholder": "AB12-CD34",
+      "hint": "向邀请你的人索取。邀请码有使用次数和有效期。"
+    },
+    "name": {
+      "label": "昵称",
+      "placeholder": "拍摄者名",
+      "hint": "公开照片时，地图上会显示这个名字。之后可以修改。"
+    },
+    "send": "发送验证码",
+    "sending": "发送中…",
+    "code": {
+      "title": "输入验证码",
+      "sent": "验证码已发送到 {{email}}，{{minutes}} 分钟内有效。没收到的话，看看垃圾邮件。",
+      "label": "6 位验证码",
+      "verifySignIn": "登录",
+      "verifySignUp": "创建账号",
+      "verifying": "验证中…",
+      "resend": "重新发送",
+      "resendIn": "{{s}} 秒后可重新发送",
+      "resent": "验证码已重新发送。",
+      "changeEmail": "更换邮箱"
+    },
+    "errors": {
+      "unsupported": "此版本没有配置服务器，暂时不能使用账号。",
+      "network": "连不上服务器。请检查网络后重试。",
+      "invalidEmail": "邮箱格式不对，请检查后再试。",
+      "noAccount": "这个邮箱还没有账号。如果你有邀请码，可以用邀请码注册。",
+      "noAccountAction": "去注册",
+      "accountExists": "这个邮箱已经注册过了，请直接登录。",
+      "accountExistsAction": "去登录",
+      "invalidCode": "验证码不对或已过期。请重新输入，或重新发送一个。",
+      "invalidInvite": "邀请码无效、已被用完或已过期。请向邀请你的人确认。",
+      "rateLimited": "操作太频繁了，请等一分钟再试。",
+      "sendFailed": "没能发出验证码邮件。请稍后再试。",
+      "unknown": "出了点问题，请稍后再试。"
+    }
+  },
+  "account": {
+    "title": "账号",
+    "emailLabel": "邮箱",
+    "nameLabel": "拍摄者名",
+    "nameHint": "公开照片时，地图上显示的就是这个名字。",
+    "namePlaceholder": "拍摄者名",
+    "save": "保存",
+    "saving": "保存中…",
+    "saved": "已保存",
+    "nameInvalid": "名字需要 1 到 40 个字符。",
+    "saveNetwork": "连不上服务器，名字没有保存。",
+    "saveFailed": "没能保存，请稍后再试。",
+    "signOut": "退出登录",
+    "signOutConfirmTitle": "退出登录？",
+    "signOutConfirmMessage": "这部手机上的照片和数据都会保留，不会被删除。退出后 Cloud 同步会停止，重新登录后继续。",
+    "signedOut": {
+      "title": "还没有登录",
+      "lead": "登录后可以使用 Cloud 同步和公开地图。本地模式不需要账号。",
+      "action": "登录或注册"
+    },
+    "unavailable": "此版本没有配置服务器，账号和 Cloud 暂时不可用。"
+  }
+}

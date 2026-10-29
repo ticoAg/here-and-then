@@ -58,8 +58,11 @@ export interface AuthProvider {
   isSupported(): boolean;
   /** The stored session, or null when signed out. Does not reject. */
   getSession(): Promise<AuthSession | null>;
-  /** Emails a one-time code. Rejects with `AuthError`. */
-  requestCode(email: string, intent: AuthIntent): Promise<void>;
+  /**
+   * Emails a one-time code. Rejects with `AuthError`. `signUp` is required for the `signUp`
+   * intent: the Worker checks the invite code and the name before it sends the mail.
+   */
+  requestCode(email: string, intent: AuthIntent, signUp?: SignUpDetails): Promise<void>;
   /**
    * Checks the code and signs in; `signUp` is given when the account is new, and creates it.
    * Rejects with `AuthError`. Resolves with the session.
