@@ -1,0 +1,13 @@
+# Copy to .dev.vars (git-ignored) for `wrangler dev`. In deployed environments set them with
+# `wrangler secret put <NAME> --env dev|prod`. Never commit real values.
+
+# Any long random string, e.g. `openssl rand -base64 32`.
+BETTER_AUTH_SECRET=
+# Resend (https://resend.com): API key and a From address on a verified domain.
+RESEND_API_KEY=
+MAIL_FROM="HereAndThen <login@example.com>"
+# R2 S3 API token (Cloudflare dashboard, R2, Manage API tokens) for the PHOTOS bucket.
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_ACCOUNT_ID=
+R2_BUCKET=
